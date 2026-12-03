@@ -1,0 +1,108 @@
+import { useState, useEffect } from "react"
+import { supabase } from "@/lib/supabase"
+import LogInChart from "./components/LogInChart"
+
+function App() {
+  const [user, setUser] = useState(null)
+
+  useEffect(() => {
+    // 1. Revisar si ya hay una sesión guardada al cargar
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setUser(session?.user ?? null)
+    })
+
+    // 2. Escuchar cambios (cuando inicia o cierra sesión)
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null)
+    })
+
+    return () => subscription.unsubscribe()
+  }, [])
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut()
+    setUser(null)
+  }
+
+  if (user) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-[#f2f2f2] p-4 text-[#222222]">
+        <div className="w-full max-w-md rounded-xl border border-[#e2c6bc] bg-[#ffffff] p-6 text-center shadow-lg">
+          <h1 className="text-xl font-bold text-[#222222]">¡Bienvenido a Glow!</h1>
+          <p className="mt-2 text-sm text-[#733a22]">
+            Sesión iniciada como: <span className="font-semibold">{user.email}</span>
+          </p>
+          <button
+            onClick={handleLogout}
+            className="mt-6 cursor-pointer rounded-md bg-[#a86d43] px-4 py-2 text-sm font-medium text-[#ffffff] transition-colors hover:bg-[#733a22]"
+          >
+            Cerrar sesión
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#f2f2f2] px-4 text-[#222222]">
+      {/* Tu código de fondo, Logo, LogInChart y Footer exactamente como lo tienes */}
+      <div className="absolute inset-0 bg-[linear-gradient(to_right,#e2c6bc66_1px,transparent_1px),linear-gradient(to_bottom,#e2c6bc66_1px,transparent_1px)] bg-[size:4rem_4rem] [mask-image:radial-gradient(ellipse_65%_55%_at_50%_50%,#000_70%,transparent_100%)]" />
+      <div className="pointer-events-none absolute -top-24 left-1/3 h-96 w-96 rounded-full bg-[#e2c6bc]/55 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-24 right-1/3 h-96 w-96 rounded-full bg-[#a86d43]/20 blur-3xl" />
+
+      <div className="relative z-10 flex w-full max-w-sm flex-col items-center gap-6">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#a86d43] to-[#733a22] text-lg font-bold text-[#ffffff] shadow-md shadow-[#733a22]/25">
+            G
+          </div>
+          <div className="flex flex-col">
+            <span className="text-xl font-bold tracking-tight text-[#222222] leading-none">
+              Glow
+            </span>
+            <span className="text-[11px] font-semibold tracking-widest text-[#a86d43] uppercase">
+              Cosméticos
+            </span>
+          </div>
+        </div>
+
+        <LogInChart onLoginSuccess={(userData) => setUser(userData)} />
+
+        <p className="text-center text-xs text-[#733a22]/80">
+          Portal de gestión interna • Glow Cosméticos
+        </p>
+      </div>
+
+      <footer className="relative z-10 mt-8 w-full max-w-md border-t border-[#e2c6bc] pt-4 text-center">
+        <div className="flex flex-col items-center justify-between gap-2 text-xs text-[#733a22] sm:flex-row">
+          <p className="font-medium text-[#222222]">
+            © 2026 Glow Cosméticos
+          </p>
+
+          <div className="flex items-center gap-4">
+            <a
+              href="https://glowcosmeticoscol.com"
+              target="_blank"
+              rel="noreferrer"
+              className="transition-colors hover:text-[#a86d43] hover:underline underline-offset-4"
+            >
+              Tienda oficial
+            </a>
+            <span className="text-[#e2c6bc]">•</span>
+            <a
+              href="#"
+              className="transition-colors hover:text-[#a86d43] hover:underline underline-offset-4"
+            >
+              Soporte IT
+            </a>
+          </div>
+        </div>
+
+        <p className="mt-2 text-[11px] text-[#733a22]/75">
+          Sistema de gestión interna • Uso exclusivo del equipo autorizado
+        </p>
+      </footer>
+    </div>
+  )
+}
+
+export default App

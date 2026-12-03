@@ -1,0 +1,100 @@
+import { useState } from "react"
+import LogInChart from "./components/LogInChart"
+import DashboardLayout from "./components/DashboardLayout"
+import MainPage from "./components/MainPage"
+import { getCurrentProfile, isAuthenticated, logout } from "./services/authService"
+
+function App() {
+  // Recupera la sesión si ya había iniciado antes de recargar
+  const [user, setUser] = useState(() =>
+    isAuthenticated() ? getCurrentProfile() : null
+  )
+
+  const handleLogout = () => {
+    logout()
+    setUser(null)
+  }
+
+  // Si ya inició sesión, mostramos el back-office completo
+  if (user) {
+    return (
+      <DashboardLayout user={user} onLogout={handleLogout}>
+        {(activeTab) => {
+          if (activeTab === "inventory") {
+            return <MainPage />
+          }
+
+          return null
+        }}
+      </DashboardLayout>
+    )
+  }
+
+  // Si NO ha iniciado sesión, mostramos tu vista de Login intacta
+  return (
+    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#f2f2f2] px-4 text-[#222222]">
+      {/* Patrón de cuadrícula sutil usando #e2c6bc */}
+      <div className="absolute inset-0 bg-[linear-gradient(to_right,#e2c6bc66_1px,transparent_1px),linear-gradient(to_bottom,#e2c6bc66_1px,transparent_1px)] bg-size-[4rem_4rem] mask-[radial-gradient(ellipse_65%_55%_at_50%_50%,#000_70%,transparent_100%)]" />
+
+      {/* Destellos ambientales cálidos ("Glow") */}
+      <div className="pointer-events-none absolute -top-24 left-1/3 h-96 w-96 rounded-full bg-[#e2c6bc]/55 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-24 right-1/3 h-96 w-96 rounded-full bg-[#a86d43]/20 blur-3xl" />
+
+      {/* Contenedor principal */}
+      <div className="relative z-10 flex w-full max-w-sm flex-col items-center gap-6">
+        {/* Identidad de Glow Cosméticos */}
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-linear-to-br from-[#a86d43] to-[#733a22] text-lg font-bold text-[#ffffff] shadow-md shadow-[#733a22]/25">
+            G
+          </div>
+          <div className="flex flex-col">
+            <span className="text-xl font-bold leading-none tracking-tight text-[#222222]">
+              Glow
+            </span>
+            <span className="text-[11px] font-semibold tracking-widest text-[#a86d43] uppercase">
+              Cosméticos
+            </span>
+          </div>
+        </div>
+
+        <LogInChart onLoginSuccess={(userData) => setUser(userData)} />
+
+        <p className="text-center text-xs text-[#733a22]/80">
+          Portal de gestión interna • Glow Cosméticos
+        </p>
+      </div>
+
+      <footer className="relative z-10 mt-8 w-full max-w-md border-t border-[#e2c6bc] pt-4 text-center">
+        <div className="flex flex-col items-center justify-between gap-2 text-xs text-[#733a22] sm:flex-row">
+          <p className="font-medium text-[#222222]">
+            © 2026 Glow Cosméticos
+          </p>
+
+          <div className="flex items-center gap-4">
+            <a
+              href="https://glowcosmeticoscol.com"
+              target="_blank"
+              rel="noreferrer"
+              className="underline-offset-4 transition-colors hover:text-[#a86d43] hover:underline"
+            >
+              Tienda oficial
+            </a>
+            <span className="text-[#e2c6bc]">•</span>
+            <a
+              href="#"
+              className="underline-offset-4 transition-colors hover:text-[#a86d43] hover:underline"
+            >
+              Soporte IT
+            </a>
+          </div>
+        </div>
+
+        <p className="mt-2 text-[11px] text-[#733a22]/75">
+          Sistema de gestión interna • Uso exclusivo del equipo autorizado
+        </p>
+      </footer>
+    </div>
+  )
+}
+
+export default App
