@@ -55,11 +55,10 @@ export default function DashboardLayout({ user, onLogout, children }) {
                 <button
                   key={item.id}
                   onClick={() => setActiveTab(item.id)}
-                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer ${
-                    isActive
+                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer ${isActive
                       ? "bg-[#a86d43] text-white shadow-xs"
                       : "text-[#733a22] hover:bg-[#e2c6bc]/30"
-                  }`}
+                    }`}
                 >
                   <Icon className="w-4 h-4" />
                   {item.label}

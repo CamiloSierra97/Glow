@@ -198,11 +198,10 @@ export default function InventoryView({
         <button
           type="button"
           onClick={() => setSelectedBrand("ALL")}
-          className={`px-3.5 py-1.5 rounded-lg text-sm font-medium transition ${
-            selectedBrand === "ALL"
+          className={`px-3.5 py-1.5 rounded-lg text-sm font-medium transition ${selectedBrand === "ALL"
               ? "bg-amber-900 text-white"
               : "bg-stone-100 text-stone-700 hover:bg-stone-200"
-          }`}
+            }`}
         >
           Todas las marcas ({products.length})
         </button>
@@ -214,11 +213,10 @@ export default function InventoryView({
               key={b.key}
               type="button"
               onClick={() => setSelectedBrand(b.key)}
-              className={`px-3.5 py-1.5 rounded-lg text-sm font-medium transition ${
-                active
+              className={`px-3.5 py-1.5 rounded-lg text-sm font-medium transition ${active
                   ? "bg-amber-900 text-white"
                   : "bg-stone-100 text-stone-700 hover:bg-stone-200"
-              }`}
+                }`}
             >
               {b.label} ({b.count})
             </button>
@@ -314,8 +312,8 @@ export default function InventoryView({
                   m.stock === 0
                     ? "bg-rose-100 text-rose-800"
                     : m.stock === 1
-                    ? "bg-amber-100 text-amber-800"
-                    : "bg-emerald-100 text-emerald-800";
+                      ? "bg-amber-100 text-amber-800"
+                      : "bg-emerald-100 text-emerald-800";
 
                 return (
                   <tr key={p.id} className="hover:bg-stone-50/70">

@@ -27,8 +27,8 @@ const LogInChart = ({ onLoginSuccess }) => {
     } catch (err) {
       setError(
         err.response?.data?.error_description ||
-          err.message ||
-          "Correo o contraseña incorrectos. Verifica tus datos."
+        err.message ||
+        "Correo o contraseña incorrectos. Verifica tus datos."
       )
     } finally {
       setIsLoading(false)

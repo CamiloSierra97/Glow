@@ -316,15 +316,15 @@ export default function MainPage({ onAddProduct, onCreateProduct }) {
                 type="button"
                 onClick={() => setSelectedBrand(tab.name)}
                 className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${isActive
-                    ? "bg-[#733a22] text-white shadow-2xs"
-                    : "bg-[#e2c6bc]/25 text-[#733a22] hover:bg-[#d1a798]/80"
+                  ? "bg-[#733a22] text-white shadow-2xs"
+                  : "bg-[#e2c6bc]/25 text-[#733a22] hover:bg-[#d1a798]/80"
                   }`}
               >
                 {tab.name === "TODAS" ? "Todas las marcas" : tab.name}{" "}
                 <span
                   className={`ml-1 px-1.5 py-0.2 rounded-full text-[11px] ${isActive
-                      ? "bg-white/20 text-white"
-                      : "bg-white/80 text-[#733a22]"
+                    ? "bg-white/20 text-white"
+                    : "bg-white/80 text-[#733a22]"
                     }`}
                 >
                   {tab.count}
@@ -444,10 +444,10 @@ export default function MainPage({ onAddProduct, onCreateProduct }) {
                           </button>
                           <span
                             className={`min-w-[2.2rem] text-center font-semibold px-2 py-0.5 rounded-md text-xs ${qty === 0
-                                ? "bg-rose-100 text-rose-700"
-                                : qty <= 1
-                                  ? "bg-amber-100 text-amber-800"
-                                  : "bg-emerald-100 text-emerald-800"
+                              ? "bg-rose-100 text-rose-700"
+                              : qty <= 1
+                                ? "bg-amber-100 text-amber-800"
+                                : "bg-emerald-100 text-emerald-800"
                               }`}
                           >
                             {qty}
