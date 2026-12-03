@@ -7,6 +7,7 @@ import {
   Plus,
   Minus,
   Layers,
+  FileSpreadsheet,
 } from "lucide-react";
 import { getProducts, updateProductStock } from "../services/inventoryService";
 
@@ -17,15 +18,31 @@ const formatCOP = (value) =>
     maximumFractionDigits: 0,
   }).format(Number.isFinite(Number(value)) ? Number(value) : 0);
 
+const formatPct = (value) =>
+  `${(Number.isFinite(Number(value)) ? Number(value) : 0).toFixed(1)}%`;
+
 const getBrandLabel = (product) =>
   product?.brands?.name ?? product?.brand_name ?? product?.brand ?? "Sin marca";
 
-export default function MainPage() {
+export default function MainPage({ onAddProduct, onCreateProduct }) {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [selectedBrand, setSelectedBrand] = useState("TODAS");
   const [onlyOutOfStock, setOnlyOutOfStock] = useState(false);
+
+  // Modal de respaldo para agregar producto si no se pasa onAddProduct desde un padre
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [savingProduct, setSavingProduct] = useState(false);
+  const [newProduct, setNewProduct] = useState({
+    brand_name: "",
+    name: "",
+    variant_name: "",
+    sku: "",
+    stock_qty: 0,
+    unit_cost: "",
+    unit_price: "",
+  });
 
   useEffect(() => {
     loadInventory();
@@ -60,11 +77,18 @@ export default function MainPage() {
     }
   };
 
-  const brands = useMemo(() => {
-    const unique = Array.from(
-      new Set(products.map((p) => getBrandLabel(p)).filter(Boolean))
-    ).sort((a, b) => a.localeCompare(b, "es"));
-    return ["TODAS", ...unique];
+  const brandTabs = useMemo(() => {
+    const counts = new Map();
+    for (const p of products) {
+      const label = getBrandLabel(p);
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+    }
+
+    const sorted = Array.from(counts.entries())
+      .sort(([a], [b]) => a.localeCompare(b, "es"))
+      .map(([name, count]) => ({ name, count }));
+
+    return [{ name: "TODAS", count: products.length }, ...sorted];
   }, [products]);
 
   const filteredProducts = useMemo(() => {
@@ -109,8 +133,107 @@ export default function MainPage() {
     );
   }, [filteredProducts]);
 
+  const kpiCostMarkupPct =
+    kpis.investment > 0 ? (kpis.profit / kpis.investment) * 100 : 0;
+
+  // Vista previa en vivo del modal de nuevo producto (% sobre costo)
+  const preview = useMemo(() => {
+    const qty = Number(newProduct.stock_qty || 0);
+    const cost = Number(newProduct.unit_cost || 0);
+    const price = Number(newProduct.unit_price || 0);
+    const unitProfit = price - cost;
+    const totalInv = qty * cost;
+    const totalProfit = unitProfit * qty;
+    const unitMarkupPct = cost > 0 ? (unitProfit / cost) * 100 : 0;
+
+    return { unitProfit, totalInv, totalProfit, unitMarkupPct };
+  }, [newProduct.stock_qty, newProduct.unit_cost, newProduct.unit_price]);
+
+  const handleOpenAddProduct = () => {
+    if (typeof onAddProduct === "function") {
+      onAddProduct();
+      return;
+    }
+    setNewProduct((prev) => ({
+      ...prev,
+      brand_name: selectedBrand !== "TODAS" ? selectedBrand : "",
+    }));
+    setIsAddModalOpen(true);
+  };
+
+  const handleSaveNewProduct = async (e) => {
+    e.preventDefault();
+    if (!newProduct.name.trim()) return;
+
+    const payload = {
+      brand_name: newProduct.brand_name.trim() || "Sin marca",
+      name: newProduct.name.trim(),
+      variant_name: newProduct.variant_name.trim() || null,
+      sku: newProduct.sku.trim() || null,
+      stock_qty: Number(newProduct.stock_qty || 0),
+      unit_cost: Number(newProduct.unit_cost || 0),
+      unit_price: Number(newProduct.unit_price || 0),
+    };
+
+    try {
+      setSavingProduct(true);
+      if (typeof onCreateProduct === "function") {
+        await onCreateProduct(payload);
+        await loadInventory();
+      } else {
+        // Si aún no hay endpoint de crear en servicio, lo agrega al estado local
+        setProducts((prev) => [
+          {
+            id: `temp-${Date.now()}`,
+            brands: { name: payload.brand_name },
+            ...payload,
+          },
+          ...prev,
+        ]);
+      }
+      setIsAddModalOpen(false);
+      setNewProduct({
+        brand_name: "",
+        name: "",
+        variant_name: "",
+        sku: "",
+        stock_qty: 0,
+        unit_cost: "",
+        unit_price: "",
+      });
+    } finally {
+      setSavingProduct(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
+      {/* Encabezado de sección + Agregar producto */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-bold text-[#222222]">
+            Inventario{" "}
+            {selectedBrand !== "TODAS" && (
+              <span className="text-[#733a22] font-semibold">
+                · {selectedBrand}
+              </span>
+            )}
+          </h2>
+          <p className="text-xs text-[#733a22]/80">
+            Vista por marca y cálculo de ganancia y % de incremento sobre el costo.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleOpenAddProduct}
+          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#733a22] hover:bg-[#5c2d19] text-white text-sm font-medium transition shadow-xs cursor-pointer"
+        >
+          <Plus className="w-4 h-4" />
+          Agregar producto
+        </button>
+      </div>
+
       {/* KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-5 shadow-xs">
@@ -125,7 +248,9 @@ export default function MainPage() {
           <p className="text-2xl font-bold text-[#222222] mt-3">
             {formatCOP(kpis.investment)}
           </p>
-          <p className="text-xs text-[#733a22]/80 mt-1">{kpis.units} unidades físicas</p>
+          <p className="text-xs text-[#733a22]/80 mt-1">
+            {kpis.units} unidades físicas
+          </p>
         </div>
 
         <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-5 shadow-xs">
@@ -158,10 +283,7 @@ export default function MainPage() {
             {formatCOP(kpis.profit)}
           </p>
           <p className="text-xs text-[#733a22]/80 mt-1">
-            Margen:{" "}
-            {kpis.potentialSale > 0
-              ? `${((kpis.profit / kpis.potentialSale) * 100).toFixed(1)}%`
-              : "0%"}
+            +{formatPct(kpiCostMarkupPct)} sobre costo
           </p>
         </div>
 
@@ -174,8 +296,48 @@ export default function MainPage() {
               <AlertTriangle className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-2xl font-bold text-rose-700 mt-3">{kpis.outOfStock}</p>
-          <p className="text-xs text-[#733a22]/80 mt-1">Referencias con 0 unidades</p>
+          <p className="text-2xl font-bold text-rose-700 mt-3">
+            {kpis.outOfStock}
+          </p>
+          <p className="text-xs text-[#733a22]/80 mt-1">
+            Referencias con 0 unidades
+          </p>
+        </div>
+      </div>
+
+      {/* Pestañas tipo "hojas" por marca */}
+      <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-3 shadow-xs">
+        <div className="flex items-center gap-2 pb-1">
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[#733a22] px-2 shrink-0">
+            <FileSpreadsheet className="w-3.5 h-3.5 text-[#a86d43]" />
+            Hojas:
+          </span>
+          {brandTabs.map((tab) => {
+            const isActive = selectedBrand === tab.name;
+            return (
+              <button
+                key={tab.name}
+                type="button"
+                onClick={() => setSelectedBrand(tab.name)}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+                  isActive
+                    ? "bg-[#733a22] text-white shadow-2xs"
+                    : "bg-[#e2c6bc]/25 text-[#733a22] hover:bg-[#e2c6bc]/50"
+                }`}
+              >
+                {tab.name === "TODAS" ? "Todas las marcas" : tab.name}{" "}
+                <span
+                  className={`ml-1 px-1.5 py-0.2 rounded-full text-[11px] ${
+                    isActive
+                      ? "bg-white/20 text-white"
+                      : "bg-white/80 text-[#733a22]"
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -198,9 +360,9 @@ export default function MainPage() {
             onChange={(e) => setSelectedBrand(e.target.value)}
             className="bg-white border border-[#e2c6bc] rounded-xl px-3 py-2 text-sm text-[#222222] focus:outline-none focus:border-[#a86d43]"
           >
-            {brands.map((brand) => (
-              <option key={brand} value={brand}>
-                {brand === "TODAS" ? "Todas las marcas" : brand}
+            {brandTabs.map((tab) => (
+              <option key={tab.name} value={tab.name}>
+                {tab.name === "TODAS" ? "Todas las marcas" : tab.name}
               </option>
             ))}
           </select>
@@ -230,19 +392,22 @@ export default function MainPage() {
                 <th className="py-3.5 px-4 text-right">Costo Unit.</th>
                 <th className="py-3.5 px-4 text-right">P. Venta</th>
                 <th className="py-3.5 px-4 text-right">Ganancia Unit.</th>
+                <th className="py-3.5 px-4 text-right">% Gan. Unit.</th>
                 <th className="py-3.5 px-4 text-right">Total Inv.</th>
+                <th className="py-3.5 px-4 text-right">Gan. Total Stock</th>
+                <th className="py-3.5 px-4 text-right">% Gan. Total</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#e2c6bc]/40 text-sm">
               {loading ? (
                 <tr>
-                  <td colSpan="8" className="py-10 text-center text-[#733a22]/80">
+                  <td colSpan="11" className="py-10 text-center text-[#733a22]/80">
                     Cargando inventario...
                   </td>
                 </tr>
               ) : filteredProducts.length === 0 ? (
                 <tr>
-                  <td colSpan="8" className="py-10 text-center text-[#733a22]/80">
+                  <td colSpan="11" className="py-10 text-center text-[#733a22]/80">
                     No hay productos que coincidan con el filtro.
                   </td>
                 </tr>
@@ -253,6 +418,12 @@ export default function MainPage() {
                   const price = Number(p.unit_price ?? 0);
                   const unitProfit = price - cost;
                   const totalInv = qty * cost;
+                  const totalStockProfit = unitProfit * qty;
+
+                  // Cuánto más en % es el precio de venta frente al costo (x)
+                  const unitMarkupPct = cost > 0 ? (unitProfit / cost) * 100 : 0;
+                  const totalMarkupPct =
+                    totalInv > 0 ? (totalStockProfit / totalInv) * 100 : 0;
 
                   return (
                     <tr key={p.id} className="hover:bg-[#f2f2f2]/70 transition">
@@ -306,8 +477,17 @@ export default function MainPage() {
                       <td className="py-3 px-4 text-right font-medium text-[#733a22]">
                         {formatCOP(unitProfit)}
                       </td>
+                      <td className="py-3 px-4 text-right font-medium text-[#222222]">
+                        {formatPct(unitMarkupPct)}
+                      </td>
                       <td className="py-3 px-4 text-right text-[#222222]">
                         {formatCOP(totalInv)}
+                      </td>
+                      <td className="py-3 px-4 text-right font-semibold text-emerald-700">
+                        {formatCOP(totalStockProfit)}
+                      </td>
+                      <td className="py-3 px-4 text-right font-semibold text-emerald-700">
+                        {formatPct(totalMarkupPct)}
                       </td>
                     </tr>
                   );
@@ -317,6 +497,174 @@ export default function MainPage() {
           </table>
         </div>
       </div>
+
+      {/* Modal para agregar producto */}
+      {isAddModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-[#e2c6bc] bg-white p-6 shadow-xl space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-[#222222]">
+                Agregar producto
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsAddModalOpen(false)}
+                className="text-xs font-medium text-[#733a22] hover:underline cursor-pointer"
+              >
+                Cerrar
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveNewProduct} className="space-y-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-[#733a22] mb-1">
+                  Marca
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newProduct.brand_name}
+                  onChange={(e) =>
+                    setNewProduct({ ...newProduct, brand_name: e.target.value })
+                  }
+                  placeholder="Ej. Girly, The Ordinary..."
+                  className="w-full border border-[#e2c6bc] rounded-xl px-3.5 py-2 text-sm text-[#222222]"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[#733a22] mb-1">
+                    Producto
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={newProduct.name}
+                    onChange={(e) =>
+                      setNewProduct({ ...newProduct, name: e.target.value })
+                    }
+                    placeholder="Ej. Ácido Glicólico"
+                    className="w-full border border-[#e2c6bc] rounded-xl px-3.5 py-2 text-sm text-[#222222]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#733a22] mb-1">
+                    Variante
+                  </label>
+                  <input
+                    type="text"
+                    value={newProduct.variant_name}
+                    onChange={(e) =>
+                      setNewProduct({
+                        ...newProduct,
+                        variant_name: e.target.value,
+                      })
+                    }
+                    placeholder="Ej. 100 ml, Tónico..."
+                    className="w-full border border-[#e2c6bc] rounded-xl px-3.5 py-2 text-sm text-[#222222]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[#733a22] mb-1">
+                    Stock
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    required
+                    value={newProduct.stock_qty}
+                    onChange={(e) =>
+                      setNewProduct({
+                        ...newProduct,
+                        stock_qty: e.target.value,
+                      })
+                    }
+                    className="w-full border border-[#e2c6bc] rounded-xl px-3 py-2 text-sm text-[#222222]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#733a22] mb-1">
+                    Costo Unit.
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    required
+                    value={newProduct.unit_cost}
+                    onChange={(e) =>
+                      setNewProduct({
+                        ...newProduct,
+                        unit_cost: e.target.value,
+                      })
+                    }
+                    className="w-full border border-[#e2c6bc] rounded-xl px-3 py-2 text-sm text-[#222222]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#733a22] mb-1">
+                    P. Venta
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    required
+                    value={newProduct.unit_price}
+                    onChange={(e) =>
+                      setNewProduct({
+                        ...newProduct,
+                        unit_price: e.target.value,
+                      })
+                    }
+                    className="w-full border border-[#e2c6bc] rounded-xl px-3 py-2 text-sm text-[#222222]"
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-[#e2c6bc] bg-[#e2c6bc]/20 p-3 grid grid-cols-3 gap-2 text-xs">
+                <div>
+                  <span className="text-[#733a22]/80 block">Ganancia Unit.</span>
+                  <strong className="text-[#222222]">
+                    {formatCOP(preview.unitProfit)}
+                  </strong>
+                </div>
+                <div>
+                  <span className="text-[#733a22]/80 block">% sobre costo</span>
+                  <strong className="text-[#733a22]">
+                    {formatPct(preview.unitMarkupPct)}
+                  </strong>
+                </div>
+                <div>
+                  <span className="text-[#733a22]/80 block">Gan. Total Stock</span>
+                  <strong className="text-emerald-700">
+                    {formatCOP(preview.totalProfit)}
+                  </strong>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsAddModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-[#e2c6bc] text-xs font-semibold text-[#733a22] hover:bg-[#e2c6bc]/20 cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingProduct}
+                  className="px-4 py-2 rounded-xl bg-[#733a22] hover:bg-[#5c2d19] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                >
+                  {savingProduct ? "Guardando..." : "Guardar producto"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

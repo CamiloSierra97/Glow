@@ -1,520 +1,543 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { supabase } from '../lib/supabaseClient'; // Ajusta la ruta a tu cliente de Supabase
+import { useMemo, useState } from "react";
 
-const formatCOP = (value) => {
-  const num = Number(value ?? 0);
-  return new Intl.NumberFormat('es-CO', {
-    style: 'currency',
-    currency: 'COP',
-    maximumFractionDigits: 0,
-  }).format(Number.isFinite(num) ? num : 0);
-};
+export function calcProductMetrics(product) {
+  const stock = Number(product?.stock_qty ?? 0);
+  const cost = Number(product?.unit_cost ?? 0);
+  const price = Number(product?.unit_price ?? 0);
 
-const emptyToNull = (val) => {
-  if (typeof val !== 'string') return val ?? null;
-  const trimmed = val.trim();
-  return trimmed === '' ? null : trimmed;
-};
+  const unitProfit = price - cost;
+  const totalInvestment = cost * stock;
+  const totalPotentialSale = price * stock;
+  const totalProfit = unitProfit * stock;
 
-const INITIAL_FORM = {
-  id: null,
-  brand_id: '',
-  name: '',
-  variant_name: '',
-  sku: '',
-  stock_qty: 0,
-  unit_cost: 0,
-  unit_price: 0,
-  active: true,
-};
+  // Cuánto más en % es el precio de venta (y) frente al costo (x)
+  const unitIncreasePct = cost > 0 ? (unitProfit / cost) * 100 : 0;
 
-export default function InventoryView({ onBack }) {
-  const [products, setProducts] = useState([]);
-  const [brands, setBrands] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [errorMsg, setErrorMsg] = useState(null);
+  // Para el total de unidades en stock: cuánto más es la venta total frente a la inversión total
+  const totalIncreasePct =
+    totalInvestment > 0 ? (totalProfit / totalInvestment) * 100 : 0;
 
-  // Filtros
-  const [search, setSearch] = useState('');
-  const [selectedBrand, setSelectedBrand] = useState('ALL');
+  return {
+    stock,
+    cost,
+    price,
+    unitProfit,
+    totalInvestment,
+    totalPotentialSale,
+    totalProfit,
+    unitIncreasePct,
+    totalIncreasePct,
+  };
+}
+
+export default function InventoryView({
+  products = [],
+  onUpdateStock,
+  onAddProduct,
+  onCreateProduct,
+}) {
+  const [selectedBrand, setSelectedBrand] = useState("ALL");
+  const [searchTerm, setSearchTerm] = useState("");
   const [onlyOutOfStock, setOnlyOutOfStock] = useState(false);
-
-  // Modal crear / editar
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState(INITIAL_FORM);
 
-  const loadInventoryData = async () => {
-    setLoading(true);
-    setErrorMsg(null);
+  const [form, setForm] = useState({
+    brand_name: "",
+    name: "",
+    variant_name: "",
+    sku: "",
+    stock_qty: 0,
+    unit_cost: "",
+    unit_price: "",
+  });
 
-    try {
-      const [{ data: brandsData, error: brandsError }, { data: productsData, error: productsError }] =
-        await Promise.all([
-          supabase.from('brands').select('id, name, active').order('name', { ascending: true }),
-          supabase
-            .from('products')
-            .select(`
-              id,
-              brand_id,
-              name,
-              variant_name,
-              sku,
-              stock_qty,
-              unit_cost,
-              unit_price,
-              active,
-              created_at,
-              brands (
-                name,
-                active
-              )
-            `)
-            .order('name', { ascending: true }),
-        ]);
-
-      if (brandsError) throw brandsError;
-      if (productsError) throw productsError;
-
-      setBrands(brandsData ?? []);
-      setProducts(productsData ?? []);
-    } catch (err) {
-      setErrorMsg(err.message || 'Error al cargar el inventario.');
-    } finally {
-      setLoading(false);
+  const brands = useMemo(() => {
+    const map = new Map();
+    for (const p of products) {
+      const brandName = p.brands?.name || "Sin marca";
+      const key = p.brand_id ?? brandName;
+      if (!map.has(key)) {
+        map.set(key, { key, label: brandName, count: 0 });
+      }
+      map.get(key).count += 1;
     }
-  };
-
-  useEffect(() => {
-    loadInventoryData();
-  }, []);
+    return Array.from(map.values()).sort((a, b) =>
+      a.label.localeCompare(b.label, "es")
+    );
+  }, [products]);
 
   const filteredProducts = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = searchTerm.trim().toLowerCase();
 
-    return products.filter((item) => {
-      const brandName = item.brands?.name ?? '';
-      const variant = item.variant_name ?? '';
-      const sku = item.sku ?? '';
-      const name = item.name ?? '';
-
-      if (selectedBrand !== 'ALL' && item.brand_id !== selectedBrand) {
+    return products.filter((p) => {
+      const brandKey = String(p.brand_id ?? p.brands?.name ?? "Sin marca");
+      if (selectedBrand !== "ALL" && brandKey !== String(selectedBrand)) {
         return false;
       }
 
-      if (onlyOutOfStock && Number(item.stock_qty ?? 0) > 0) {
+      if (onlyOutOfStock && Number(p.stock_qty ?? 0) > 0) {
         return false;
       }
 
       if (!q) return true;
 
-      return (
-        name.toLowerCase().includes(q) ||
-        variant.toLowerCase().includes(q) ||
-        brandName.toLowerCase().includes(q) ||
-        sku.toLowerCase().includes(q)
-      );
+      const haystack = [
+        p.name,
+        p.variant_name,
+        p.sku,
+        p.brands?.name,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+
+      return haystack.includes(q);
     });
-  }, [products, search, selectedBrand, onlyOutOfStock]);
+  }, [products, selectedBrand, onlyOutOfStock, searchTerm]);
 
   const summary = useMemo(() => {
-    const totalRefs = products.length;
-    const totalUnits = products.reduce((acc, p) => acc + Number(p.stock_qty ?? 0), 0);
-    const outOfStockCount = products.filter((p) => Number(p.stock_qty ?? 0) === 0).length;
-    const stockValueCost = products.reduce(
-      (acc, p) => acc + Number(p.stock_qty ?? 0) * Number(p.unit_cost ?? 0),
-      0
+    return filteredProducts.reduce(
+      (acc, p) => {
+        const m = calcProductMetrics(p);
+        acc.investment += m.totalInvestment;
+        acc.potentialSale += m.totalPotentialSale;
+        acc.profit += m.totalProfit;
+        acc.units += m.stock;
+        return acc;
+      },
+      { investment: 0, potentialSale: 0, profit: 0, units: 0 }
     );
-    return { totalRefs, totalUnits, outOfStockCount, stockValueCost };
-  }, [products]);
+  }, [filteredProducts]);
 
-  const openCreateModal = () => {
-    setForm({
-      ...INITIAL_FORM,
-      brand_id: brands[0]?.id ?? '',
+  // % global de incremento sobre la inversión total de la vista activa
+  const summaryIncreasePct =
+    summary.investment > 0 ? (summary.profit / summary.investment) * 100 : 0;
+
+  // Vista previa en vivo dentro del modal de crear producto
+  const previewMetrics = useMemo(() => {
+    return calcProductMetrics({
+      stock_qty: Number(form.stock_qty || 0),
+      unit_cost: Number(form.unit_cost || 0),
+      unit_price: Number(form.unit_price || 0),
     });
+  }, [form.stock_qty, form.unit_cost, form.unit_price]);
+
+  const handleOpenAdd = () => {
+    if (typeof onAddProduct === "function") {
+      onAddProduct();
+      return;
+    }
     setIsModalOpen(true);
   };
 
-  const openEditModal = (product) => {
-    setForm({
-      id: product.id,
-      brand_id: product.brand_id,
-      name: product.name ?? '',
-      variant_name: product.variant_name ?? '',
-      sku: product.sku ?? '',
-      stock_qty: Number(product.stock_qty ?? 0),
-      unit_cost: Number(product.unit_cost ?? 0),
-      unit_price: Number(product.unit_price ?? 0),
-      active: Boolean(product.active),
-    });
-    setIsModalOpen(true);
+  const handleStepStock = (product, delta) => {
+    if (!onUpdateStock) return;
+    const nextQty = Math.max(0, Number(product.stock_qty ?? 0) + delta);
+    onUpdateStock(product.id, nextQty, product);
   };
 
-  const handleSaveProduct = async (e) => {
+  const handleSubmitNewProduct = async (e) => {
     e.preventDefault();
-    setSaving(true);
-    setErrorMsg(null);
+    if (!form.name.trim()) return;
 
     const payload = {
-      brand_id: form.brand_id,
+      brand_name: form.brand_name.trim(),
       name: form.name.trim(),
-      variant_name: emptyToNull(form.variant_name),
-      sku: emptyToNull(form.sku),
-      stock_qty: Math.max(0, Math.trunc(Number(form.stock_qty) || 0)),
-      unit_cost: Math.max(0, Number(form.unit_cost) || 0),
-      unit_price: Math.max(0, Number(form.unit_price) || 0),
-      active: Boolean(form.active),
+      variant_name: form.variant_name.trim() || null,
+      sku: form.sku.trim() || null,
+      stock_qty: Number(form.stock_qty || 0),
+      unit_cost: Number(form.unit_cost || 0),
+      unit_price: Number(form.unit_price || 0),
     };
 
     try {
-      if (!payload.brand_id || !payload.name) {
-        throw new Error('Selecciona una marca y escribe el nombre del producto.');
+      setSaving(true);
+      if (typeof onCreateProduct === "function") {
+        await onCreateProduct(payload);
       }
-
-      if (form.id) {
-        const { error } = await supabase.from('products').update(payload).eq('id', form.id);
-        if (error) throw error;
-      } else {
-        const { error } = await supabase.from('products').insert(payload);
-        if (error) throw error;
-      }
-
+      setForm({
+        brand_name: "",
+        name: "",
+        variant_name: "",
+        sku: "",
+        stock_qty: 0,
+        unit_cost: "",
+        unit_price: "",
+      });
       setIsModalOpen(false);
-      await loadInventoryData();
-    } catch (err) {
-      setErrorMsg(err.message || 'No se pudo guardar el producto.');
     } finally {
       setSaving(false);
     }
   };
 
-  const handleQuickStockDelta = async (product, delta) => {
-    const nextQty = Math.max(0, Number(product.stock_qty ?? 0) + delta);
-    if (nextQty === Number(product.stock_qty ?? 0)) return;
-
-    setErrorMsg(null);
-    const { error } = await supabase
-      .from('products')
-      .update({ stock_qty: nextQty })
-      .eq('id', product.id);
-
-    if (error) {
-      setErrorMsg(error.message || 'Error al actualizar stock.');
-      return;
-    }
-
-    setProducts((prev) =>
-      prev.map((p) => (p.id === product.id ? { ...p, stock_qty: nextQty } : p))
-    );
-  };
-
   return (
-    <section className="space-y-5 bg-[#f2f2f2] p-4 md:p-6 rounded-2xl text-[#1f1916]">
-      {/* Encabezado */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-xl border border-[#e2c6bc]/60">
+    <div className="space-y-5">
+      {/* Encabezado de sección con botón Agregar producto */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-[#733a22]">Inventario</h2>
-          <p className="text-sm text-neutral-600">
-            Referencias, variantes, existencias y precios unitarios
+          <h2 className="text-lg font-semibold text-stone-900">
+            Inventario por marca
+          </h2>
+          <p className="text-xs text-stone-500">
+            Consulta existencias, ganancia unitaria, ganancia total en stock y % sobre costo.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          {onBack && (
+        <button
+          type="button"
+          onClick={handleOpenAdd}
+          className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-amber-900 text-white text-sm font-medium hover:bg-amber-950 transition shadow-sm"
+        >
+          <span>+ Agregar producto</span>
+        </button>
+      </div>
+
+      {/* Pestañas tipo "hojas" por marca */}
+      <div className="flex flex-wrap gap-2 border-b border-stone-200 pb-3">
+        <button
+          type="button"
+          onClick={() => setSelectedBrand("ALL")}
+          className={`px-3.5 py-1.5 rounded-lg text-sm font-medium transition ${
+            selectedBrand === "ALL"
+              ? "bg-amber-900 text-white"
+              : "bg-stone-100 text-stone-700 hover:bg-stone-200"
+          }`}
+        >
+          Todas las marcas ({products.length})
+        </button>
+
+        {brands.map((b) => {
+          const active = String(selectedBrand) === String(b.key);
+          return (
             <button
+              key={b.key}
               type="button"
-              onClick={onBack}
-              className="px-3.5 py-2 rounded-lg text-sm font-medium border border-[#e2c6bc] bg-white hover:bg-[#f2f2f2] transition"
+              onClick={() => setSelectedBrand(b.key)}
+              className={`px-3.5 py-1.5 rounded-lg text-sm font-medium transition ${
+                active
+                  ? "bg-amber-900 text-white"
+                  : "bg-stone-100 text-stone-700 hover:bg-stone-200"
+              }`}
             >
-              Volver al Bento
+              {b.label} ({b.count})
             </button>
-          )}
-          <button
-            type="button"
-            onClick={openCreateModal}
-            className="px-4 py-2 rounded-lg text-sm font-semibold bg-[#733a22] text-white hover:bg-[#a86d43] transition"
-          >
-            + Nuevo producto
-          </button>
-        </div>
+          );
+        })}
       </div>
 
-      {/* Mini métricas */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-white p-4 rounded-xl border border-[#e2c6bc]/60">
-          <p className="text-xs uppercase tracking-wide text-neutral-500">Referencias</p>
-          <p className="text-2xl font-bold text-[#733a22] mt-1">{summary.totalRefs}</p>
-        </div>
-        <div className="bg-white p-4 rounded-xl border border-[#e2c6bc]/60">
-          <p className="text-xs uppercase tracking-wide text-neutral-500">Unidades en stock</p>
-          <p className="text-2xl font-bold text-[#1f1916] mt-1">{summary.totalUnits}</p>
-        </div>
-        <div className="bg-white p-4 rounded-xl border border-[#e2c6bc]/60">
-          <p className="text-xs uppercase tracking-wide text-neutral-500">Sin stock (0)</p>
-          <p className="text-2xl font-bold text-red-700 mt-1">{summary.outOfStockCount}</p>
-        </div>
-        <div className="bg-white p-4 rounded-xl border border-[#e2c6bc]/60">
-          <p className="text-xs uppercase tracking-wide text-neutral-500">Valor inventario (coste)</p>
-          <p className="text-xl font-bold text-[#a86d43] mt-1">
-            {formatCOP(summary.stockValueCost)}
-          </p>
-        </div>
-      </div>
-
-      {/* Barra de búsqueda y filtros */}
-      <div className="flex flex-col md:flex-row gap-3 bg-white p-4 rounded-xl border border-[#e2c6bc]/60">
+      {/* Buscador y filtro de agotados */}
+      <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between bg-white p-3 rounded-xl border border-stone-200">
         <input
           type="text"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Buscar por nombre, variante, marca o SKU..."
-          className="flex-1 px-3.5 py-2 rounded-lg border border-neutral-300 text-sm focus:outline-none focus:border-[#a86d43]"
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          placeholder="Buscar producto, variante, SKU o marca..."
+          className="flex-1 px-3.5 py-2 text-sm rounded-lg border border-stone-200 focus:outline-none focus:border-amber-800"
         />
 
-        <select
-          value={selectedBrand}
-          onChange={(e) => setSelectedBrand(e.target.value)}
-          className="px-3.5 py-2 rounded-lg border border-neutral-300 text-sm bg-white focus:outline-none focus:border-[#a86d43]"
-        >
-          <option value="ALL">Todas las marcas</option>
-          {brands.map((b) => (
-            <option key={b.id} value={b.id}>
-              {b.name}
-            </option>
-          ))}
-        </select>
-
-        <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-neutral-300 text-sm cursor-pointer select-none">
+        <label className="inline-flex items-center gap-2 text-sm text-stone-700 cursor-pointer select-none px-1">
           <input
             type="checkbox"
             checked={onlyOutOfStock}
             onChange={(e) => setOnlyOutOfStock(e.target.checked)}
-            className="accent-[#733a22]"
+            className="rounded border-stone-300 text-amber-900 focus:ring-amber-800"
           />
-          Solo sin stock
+          <span>Solo agotados</span>
         </label>
       </div>
 
-      {/* Mensajes de error */}
-      {errorMsg && (
-        <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-sm text-red-800">
-          {errorMsg}
-        </div>
-      )}
-
-      {/* Tabla de productos */}
-      <div className="bg-white rounded-xl border border-[#e2c6bc]/60 overflow-x-auto">
-        {loading ? (
-          <div className="p-8 text-center text-sm text-neutral-500">Cargando inventario...</div>
-        ) : filteredProducts.length === 0 ? (
-          <div className="p-8 text-center text-sm text-neutral-500">
-            No hay productos que coincidan con el filtro.
+      {/* Resumen de la "hoja" activa */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="p-3.5 rounded-xl bg-white border border-stone-200">
+          <div className="text-xs text-stone-500">Inversión en stock</div>
+          <div className="text-lg font-semibold text-stone-900">
+            ${summary.investment.toLocaleString("es-CO")}
           </div>
-        ) : (
-          <table className="w-full text-left border-collapse text-sm">
-            <thead>
-              <tr className="border-b border-[#e2c6bc] bg-[#e2c6bc]/25 text-[#733a22]">
-                <th className="py-3 px-4 font-semibold">Marca</th>
-                <th className="py-3 px-4 font-semibold">Producto</th>
-                <th className="py-3 px-4 font-semibold">Variante</th>
-                <th className="py-3 px-4 font-semibold">Stock</th>
-                <th className="py-3 px-4 font-semibold">Coste</th>
-                <th className="py-3 px-4 font-semibold">Precio</th>
-                <th className="py-3 px-4 font-semibold text-right">Acciones</th>
+        </div>
+
+        <div className="p-3.5 rounded-xl bg-white border border-stone-200">
+          <div className="text-xs text-stone-500">Venta potencial</div>
+          <div className="text-lg font-semibold text-stone-900">
+            ${summary.potentialSale.toLocaleString("es-CO")}
+          </div>
+        </div>
+
+        <div className="p-3.5 rounded-xl bg-white border border-stone-200">
+          <div className="text-xs text-stone-500">Ganancia total en stock</div>
+          <div className="text-lg font-semibold text-emerald-700">
+            ${summary.profit.toLocaleString("es-CO")}
+          </div>
+        </div>
+
+        <div className="p-3.5 rounded-xl bg-white border border-stone-200">
+          <div className="text-xs text-stone-500">% Ganancia sobre costo</div>
+          <div className="text-lg font-semibold text-stone-900">
+            {summaryIncreasePct.toFixed(1)}%
+          </div>
+        </div>
+      </div>
+
+      {/* Tabla de inventario */}
+      <div className="overflow-x-auto bg-white rounded-xl border border-stone-200">
+        <table className="w-full text-sm text-left">
+          <thead className="bg-stone-50 text-stone-600 border-b border-stone-200 text-xs uppercase">
+            <tr>
+              <th className="py-3 px-3">Marca</th>
+              <th className="py-3 px-3">Producto</th>
+              <th className="py-3 px-3">Variante</th>
+              <th className="py-3 px-3 text-center">Stock</th>
+              <th className="py-3 px-3 text-right">Costo Unit.</th>
+              <th className="py-3 px-3 text-right">P. Venta</th>
+              <th className="py-3 px-3 text-right">Ganancia Unit.</th>
+              <th className="py-3 px-3 text-right">% Gan. Unit.</th>
+              <th className="py-3 px-3 text-right">Total Inv.</th>
+              <th className="py-3 px-3 text-right">Ganancia Total Stock</th>
+              <th className="py-3 px-3 text-right">% Gan. Total</th>
+            </tr>
+          </thead>
+
+          <tbody className="divide-y divide-stone-100">
+            {filteredProducts.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={11}
+                  className="py-8 px-4 text-center text-sm text-stone-500"
+                >
+                  No hay productos que coincidan con este filtro.
+                </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-neutral-100">
-              {filteredProducts.map((item) => {
-                const qty = Number(item.stock_qty ?? 0);
-                const isZero = qty === 0;
+            ) : (
+              filteredProducts.map((p) => {
+                const m = calcProductMetrics(p);
+                const stockBadgeClass =
+                  m.stock === 0
+                    ? "bg-rose-100 text-rose-800"
+                    : m.stock === 1
+                    ? "bg-amber-100 text-amber-800"
+                    : "bg-emerald-100 text-emerald-800";
 
                 return (
-                  <tr key={item.id} className="hover:bg-[#f2f2f2]/60 transition">
-                    <td className="py-3 px-4 font-medium text-[#733a22]">
-                      {item.brands?.name ?? 'Sin marca'}
-                    </td>
-                    <td className="py-3 px-4 font-medium">{item.name ?? '—'}</td>
-                    <td className="py-3 px-4 text-neutral-600">{item.variant_name ?? '—'}</td>
-                    <td className="py-3 px-4">
-                      <span
-                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                          isZero
-                            ? 'bg-red-100 text-red-700'
-                            : 'bg-emerald-100 text-emerald-800'
-                        }`}
-                      >
-                        {qty} und.
+                  <tr key={p.id} className="hover:bg-stone-50/70">
+                    <td className="py-2.5 px-3">
+                      <span className="inline-block px-2.5 py-0.5 rounded-full text-xs bg-stone-100 text-stone-700">
+                        {p.brands?.name || "Sin marca"}
                       </span>
                     </td>
-                    <td className="py-3 px-4 text-neutral-700">{formatCOP(item.unit_cost)}</td>
-                    <td className="py-3 px-4 font-semibold text-[#1f1916]">
-                      {formatCOP(item.unit_price)}
+                    <td className="py-2.5 px-3 font-medium text-stone-900">
+                      {p.name}
                     </td>
-                    <td className="py-3 px-4">
-                      <div className="flex items-center justify-end gap-1.5">
+                    <td className="py-2.5 px-3 text-stone-500">
+                      {p.variant_name || "—"}
+                    </td>
+                    <td className="py-2.5 px-3">
+                      <div className="inline-flex items-center gap-1.5">
                         <button
                           type="button"
-                          onClick={() => handleQuickStockDelta(item, -1)}
-                          disabled={qty <= 0}
-                          title="Restar 1"
-                          className="w-7 h-7 rounded-md border border-neutral-300 hover:bg-neutral-100 disabled:opacity-40 font-bold"
+                          onClick={() => handleStepStock(p, -1)}
+                          disabled={!onUpdateStock || m.stock <= 0}
+                          className="w-6 h-6 rounded-full border border-stone-300 text-stone-600 hover:bg-stone-100 disabled:opacity-40"
                         >
                           -
                         </button>
+                        <span
+                          className={`min-w-[2rem] text-center px-2 py-0.5 rounded-full text-xs font-semibold ${stockBadgeClass}`}
+                        >
+                          {m.stock}
+                        </span>
                         <button
                           type="button"
-                          onClick={() => handleQuickStockDelta(item, 1)}
-                          title="Sumar 1"
-                          className="w-7 h-7 rounded-md border border-neutral-300 hover:bg-neutral-100 font-bold"
+                          onClick={() => handleStepStock(p, 1)}
+                          disabled={!onUpdateStock}
+                          className="w-6 h-6 rounded-full border border-stone-300 text-stone-600 hover:bg-stone-100 disabled:opacity-40"
                         >
                           +
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(item)}
-                          className="ml-2 px-2.5 py-1 rounded-md text-xs font-medium bg-[#e2c6bc]/50 hover:bg-[#e2c6bc] text-[#733a22] transition"
-                        >
-                          Editar
-                        </button>
                       </div>
+                    </td>
+                    <td className="py-2.5 px-3 text-right">
+                      ${m.cost.toLocaleString("es-CO")}
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-medium">
+                      ${m.price.toLocaleString("es-CO")}
+                    </td>
+                    <td className="py-2.5 px-3 text-right">
+                      ${m.unitProfit.toLocaleString("es-CO")}
+                    </td>
+                    <td className="py-2.5 px-3 text-right text-stone-700">
+                      {m.unitIncreasePct.toFixed(1)}%
+                    </td>
+                    <td className="py-2.5 px-3 text-right">
+                      ${m.totalInvestment.toLocaleString("es-CO")}
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-semibold text-emerald-700">
+                      ${m.totalProfit.toLocaleString("es-CO")}
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-medium text-emerald-700">
+                      {m.totalIncreasePct.toFixed(1)}%
                     </td>
                   </tr>
                 );
-              })}
-            </tbody>
-          </table>
-        )}
+              })
+            )}
+          </tbody>
+        </table>
       </div>
 
-      {/* Modal Crear / Editar */}
+      {/* Modal integrado para agregar producto (si no se maneja desde el padre) */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <form
-            onSubmit={handleSaveProduct}
-            className="w-full max-w-lg bg-white rounded-2xl p-6 space-y-4 shadow-xl border border-[#e2c6bc]"
-          >
-            <h3 className="text-lg font-bold text-[#733a22]">
-              {form.id ? 'Editar producto' : 'Nuevo producto'}
-            </h3>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold mb-1">Marca *</label>
-                <select
-                  required
-                  value={form.brand_id}
-                  onChange={(e) => setForm({ ...form, brand_id: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-neutral-300 text-sm bg-white"
-                >
-                  {brands.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold mb-1">Nombre *</label>
-                <input
-                  type="text"
-                  required
-                  value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-neutral-300 text-sm"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold mb-1">Variante (opcional)</label>
-                <input
-                  type="text"
-                  value={form.variant_name}
-                  onChange={(e) => setForm({ ...form, variant_name: e.target.value })}
-                  placeholder="Ej. Tono 02, 100 ml..."
-                  className="w-full px-3 py-2 rounded-lg border border-neutral-300 text-sm"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold mb-1">SKU (opcional)</label>
-                <input
-                  type="text"
-                  value={form.sku}
-                  onChange={(e) => setForm({ ...form, sku: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-neutral-300 text-sm"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold mb-1">Stock</label>
-                <input
-                  type="number"
-                  min={0}
-                  step={1}
-                  value={form.stock_qty}
-                  onChange={(e) => setForm({ ...form, stock_qty: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-neutral-300 text-sm"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold mb-1">Coste unitario</label>
-                <input
-                  type="number"
-                  min={0}
-                  step="any"
-                  value={form.unit_cost}
-                  onChange={(e) => setForm({ ...form, unit_cost: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-neutral-300 text-sm"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold mb-1">Precio unitario</label>
-                <input
-                  type="number"
-                  min={0}
-                  step="any"
-                  value={form.unit_price}
-                  onChange={(e) => setForm({ ...form, unit_price: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-neutral-300 text-sm"
-                />
-              </div>
-
-              <div className="flex items-end pb-2">
-                <label className="inline-flex items-center gap-2 text-sm cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={form.active}
-                    onChange={(e) => setForm({ ...form, active: e.target.checked })}
-                    className="accent-[#733a22]"
-                  />
-                  Producto activo
-                </label>
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
+          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl border border-stone-200 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-semibold text-stone-900">
+                Agregar producto
+              </h3>
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="px-4 py-2 rounded-lg text-sm border border-neutral-300 hover:bg-neutral-50"
+                className="text-stone-400 hover:text-stone-700 text-sm"
               >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="px-4 py-2 rounded-lg text-sm font-semibold bg-[#733a22] text-white hover:bg-[#a86d43] disabled:opacity-50"
-              >
-                {saving ? 'Guardando...' : 'Guardar'}
+                Cerrar
               </button>
             </div>
-          </form>
+
+            <form onSubmit={handleSubmitNewProduct} className="space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-stone-600 mb-1">
+                  Marca
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={form.brand_name}
+                  onChange={(e) =>
+                    setForm({ ...form, brand_name: e.target.value })
+                  }
+                  placeholder="Ej. Girly, The Ordinary..."
+                  className="w-full px-3 py-2 text-sm rounded-lg border border-stone-200"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-stone-600 mb-1">
+                    Producto
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={form.name}
+                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                    placeholder="Ej. Ácido Glicólico"
+                    className="w-full px-3 py-2 text-sm rounded-lg border border-stone-200"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-stone-600 mb-1">
+                    Variante
+                  </label>
+                  <input
+                    type="text"
+                    value={form.variant_name}
+                    onChange={(e) =>
+                      setForm({ ...form, variant_name: e.target.value })
+                    }
+                    placeholder="Ej. 100 ml, Tónico..."
+                    className="w-full px-3 py-2 text-sm rounded-lg border border-stone-200"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-stone-600 mb-1">
+                    Stock inicial
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    required
+                    value={form.stock_qty}
+                    onChange={(e) =>
+                      setForm({ ...form, stock_qty: e.target.value })
+                    }
+                    className="w-full px-3 py-2 text-sm rounded-lg border border-stone-200"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-stone-600 mb-1">
+                    Costo Unit.
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    required
+                    value={form.unit_cost}
+                    onChange={(e) =>
+                      setForm({ ...form, unit_cost: e.target.value })
+                    }
+                    className="w-full px-3 py-2 text-sm rounded-lg border border-stone-200"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-stone-600 mb-1">
+                    P. Venta
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    required
+                    value={form.unit_price}
+                    onChange={(e) =>
+                      setForm({ ...form, unit_price: e.target.value })
+                    }
+                    className="w-full px-3 py-2 text-sm rounded-lg border border-stone-200"
+                  />
+                </div>
+              </div>
+
+              {/* Cálculo en vivo antes de guardar */}
+              <div className="rounded-xl bg-stone-50 border border-stone-200 p-3 grid grid-cols-3 gap-2 text-xs">
+                <div>
+                  <span className="text-stone-500 block">Ganancia Unit.</span>
+                  <strong className="text-stone-900">
+                    ${previewMetrics.unitProfit.toLocaleString("es-CO")}
+                  </strong>
+                </div>
+                <div>
+                  <span className="text-stone-500 block">% sobre costo</span>
+                  <strong className="text-emerald-700">
+                    {previewMetrics.unitIncreasePct.toFixed(1)}%
+                  </strong>
+                </div>
+                <div>
+                  <span className="text-stone-500 block">Gan. Total Stock</span>
+                  <strong className="text-emerald-700">
+                    ${previewMetrics.totalProfit.toLocaleString("es-CO")}
+                  </strong>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsModalOpen(false)}
+                  className="px-3.5 py-2 text-sm rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-50"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="px-4 py-2 text-sm rounded-lg bg-amber-900 text-white font-medium hover:bg-amber-950 disabled:opacity-50"
+                >
+                  {saving ? "Guardando..." : "Guardar producto"}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
-    </section>
+    </div>
   );
 }
