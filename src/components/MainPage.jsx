@@ -220,7 +220,7 @@ export default function MainPage({ onAddProduct, onCreateProduct }) {
             )}
           </h2>
           <p className="text-xs text-[#733a22]/80">
-            Vista por marca y cálculo de ganancia y % de incremento sobre el costo.
+            Vista por marca, cálculo de ganancia y % de incremento sobre el costo.
           </p>
         </div>
 
@@ -307,11 +307,7 @@ export default function MainPage({ onAddProduct, onCreateProduct }) {
 
       {/* Pestañas tipo "hojas" por marca */}
       <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-3 shadow-xs">
-        <div className="flex items-center gap-2 pb-1">
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[#733a22] px-2 shrink-0">
-            <FileSpreadsheet className="w-3.5 h-3.5 text-[#a86d43]" />
-            Hojas:
-          </span>
+        <div className="flex flex-wrap items-center gap-2 pb-1 gap-x-4 gap-y-3">
           {brandTabs.map((tab) => {
             const isActive = selectedBrand === tab.name;
             return (
@@ -319,19 +315,17 @@ export default function MainPage({ onAddProduct, onCreateProduct }) {
                 key={tab.name}
                 type="button"
                 onClick={() => setSelectedBrand(tab.name)}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
-                  isActive
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${isActive
                     ? "bg-[#733a22] text-white shadow-2xs"
-                    : "bg-[#e2c6bc]/25 text-[#733a22] hover:bg-[#e2c6bc]/50"
-                }`}
+                    : "bg-[#e2c6bc]/25 text-[#733a22] hover:bg-[#d1a798]/80"
+                  }`}
               >
                 {tab.name === "TODAS" ? "Todas las marcas" : tab.name}{" "}
                 <span
-                  className={`ml-1 px-1.5 py-0.2 rounded-full text-[11px] ${
-                    isActive
+                  className={`ml-1 px-1.5 py-0.2 rounded-full text-[11px] ${isActive
                       ? "bg-white/20 text-white"
                       : "bg-white/80 text-[#733a22]"
-                  }`}
+                    }`}
                 >
                   {tab.count}
                 </span>
@@ -380,9 +374,9 @@ export default function MainPage({ onAddProduct, onCreateProduct }) {
       </div>
 
       {/* Tabla */}
-      <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] shadow-xs overflow-hidden">
+      <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] shadow-xs">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
+          <table className="w-full text-left border-collapse table-fixed">
             <thead>
               <tr className="border-b border-[#e2c6bc] text-xs uppercase text-[#733a22] bg-[#e2c6bc]/25">
                 <th className="py-3.5 px-4">Marca</th>
@@ -426,16 +420,16 @@ export default function MainPage({ onAddProduct, onCreateProduct }) {
                     totalInv > 0 ? (totalStockProfit / totalInv) * 100 : 0;
 
                   return (
-                    <tr key={p.id} className="hover:bg-[#f2f2f2]/70 transition">
+                    <tr key={p.id} className="hover:bg-[#d1c9c9]/60 transition">
                       <td className="py-3 px-4">
                         <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#e2c6bc]/45 text-[#733a22]">
                           {getBrandLabel(p)}
                         </span>
                       </td>
-                      <td className="py-3 px-4 font-medium text-[#222222]">
+                      <td className="py-3 px-4 font-medium text-[#222222] wrap-break-word">
                         {p.name ?? "—"}
                       </td>
-                      <td className="py-3 px-4 text-[#733a22]/80">
+                      <td className="py-3 px-4 text-[#733a22]/80 wrap-break-word text-xs">
                         {p.variant_name ?? "—"}
                       </td>
                       <td className="py-3 px-4">
@@ -449,13 +443,12 @@ export default function MainPage({ onAddProduct, onCreateProduct }) {
                             <Minus className="w-3.5 h-3.5" />
                           </button>
                           <span
-                            className={`min-w-[2.2rem] text-center font-semibold px-2 py-0.5 rounded-md text-xs ${
-                              qty === 0
+                            className={`min-w-[2.2rem] text-center font-semibold px-2 py-0.5 rounded-md text-xs ${qty === 0
                                 ? "bg-rose-100 text-rose-700"
                                 : qty <= 1
-                                ? "bg-amber-100 text-amber-800"
-                                : "bg-emerald-100 text-emerald-800"
-                            }`}
+                                  ? "bg-amber-100 text-amber-800"
+                                  : "bg-emerald-100 text-emerald-800"
+                              }`}
                           >
                             {qty}
                           </span>

@@ -41,7 +41,7 @@ function App() {
       <div className="pointer-events-none absolute -bottom-24 right-1/3 h-96 w-96 rounded-full bg-[#a86d43]/20 blur-3xl" />
 
       {/* Contenedor principal */}
-      <div className="relative z-10 flex w-full max-w-sm flex-col items-center gap-6">
+      <div className="relative z-10 flex w-full max-w-sm flex-col items-center gap-6 py-6">
         {/* Identidad de Glow Cosméticos */}
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-linear-to-br from-[#a86d43] to-[#733a22] text-lg font-bold text-[#ffffff] shadow-md shadow-[#733a22]/25">

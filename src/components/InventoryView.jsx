@@ -279,7 +279,7 @@ export default function InventoryView({
       </div>
 
       {/* Tabla de inventario */}
-      <div className="overflow-x-auto bg-white rounded-xl border border-stone-200">
+      <div className="bg-white rounded-xl border border-stone-200">
         <table className="w-full text-sm text-left">
           <thead className="bg-stone-50 text-stone-600 border-b border-stone-200 text-xs uppercase">
             <tr>
