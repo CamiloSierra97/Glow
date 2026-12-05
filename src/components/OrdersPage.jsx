@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { supabaseRest } from "../lib/supabaseApi"
+import { calculateOrderFinancials, EPAYCO_METHODS } from "../lib/paymentRules"
 import { createOrder, getOrders, updateOrderStatus } from "../services/ordersService"
+import { settleOrdersPayout } from "../services/cashInflowsService"
 
 const EMPTY_LABEL = "No proporciona"
 
@@ -61,25 +63,23 @@ export default function OrdersPage({ preselectedCustomer, onClearPreselectedCust
 
     const [search, setSearch] = useState("")
     const [statusFilter, setStatusFilter] = useState("ALL")
+    const [payoutFilter, setPayoutFilter] = useState("ALL")
 
     // Modal nuevo pedido
     const [isCreateOpen, setIsCreateOpen] = useState(false)
     const [customerInput, setCustomerInput] = useState("")
     const [selectedCustomer, setSelectedCustomer] = useState(null)
 
-    // Datos extra opcionales si el cliente no existe y se crea al guardar
     const [showNewCustomerFields, setShowNewCustomerFields] = useState(false)
     const [newCustomerDoc, setNewCustomerDoc] = useState("")
     const [newCustomerPhone, setNewCustomerPhone] = useState("")
     const [newCustomerCity, setNewCustomerCity] = useState("")
     const [newCustomerAddress, setNewCustomerAddress] = useState("")
 
-    // Ítems del pedido (obligatorio al menos 1)
     const [selectedProductId, setSelectedProductId] = useState("")
     const [itemQty, setItemQty] = useState(1)
     const [orderItemsDraft, setOrderItemsDraft] = useState([])
 
-    // Campos del pedido
     const [orderDate, setOrderDate] = useState(() => new Date().toISOString().slice(0, 10))
     const [channel, setChannel] = useState("WhatsApp")
     const [paymentMethod, setPaymentMethod] = useState("Transferencia")
@@ -88,6 +88,16 @@ export default function OrdersPage({ preselectedCustomer, onClearPreselectedCust
     const [notes, setNotes] = useState("")
     const [saving, setSaving] = useState(false)
     const [formError, setFormError] = useState("")
+
+    // Modal conciliar desembolso -> cash_inflows
+    const [isSettleOpen, setIsSettleOpen] = useState(false)
+    const [settleGateway, setSettleGateway] = useState("Sistecredito")
+    const [selectedOrderIdsToSettle, setSelectedOrderIdsToSettle] = useState([])
+    const [settleDate, setSettleDate] = useState(() => new Date().toISOString().slice(0, 10))
+    const [settleAmountOverride, setSettleAmountOverride] = useState("")
+    const [settleReason, setSettleReason] = useState("")
+    const [settling, setSettling] = useState(false)
+    const [settleError, setSettleError] = useState("")
 
     const loadData = useCallback(async () => {
         setLoading(true)
@@ -179,6 +189,45 @@ export default function OrdersPage({ preselectedCustomer, onClearPreselectedCust
         return itemsSubtotal
     }, [totalOverride, itemsSubtotal])
 
+    const draftFinancials = useMemo(
+        () =>
+            calculateOrderFinancials({
+                totalAmount: effectiveTotal,
+                paymentMethod,
+                orderDate,
+                status,
+            }),
+        [effectiveTotal, paymentMethod, orderDate, status]
+    )
+
+    const kpis = useMemo(() => {
+        return orders.reduce(
+            (acc, o) => {
+                if (o.status === "Cancelado") return acc
+                const gross = Number(o.total_amount ?? 0)
+                const fee = Number(o.gateway_fee ?? 0)
+                const net = Number(o.net_amount ?? gross - fee)
+
+                acc.totalGross += gross
+                acc.totalFees += fee
+                if (o.payout_status === "Por cobrar") {
+                    acc.receivableNet += net
+                    acc.receivableCount += 1
+                } else if (o.payout_status === "Recibido") {
+                    acc.receivedNet += net
+                }
+                return acc
+            },
+            {
+                totalGross: 0,
+                totalFees: 0,
+                receivableNet: 0,
+                receivableCount: 0,
+                receivedNet: 0,
+            }
+        )
+    }, [orders])
+
     const handleAddItem = () => {
         const qty = Number(itemQty || 0)
         if (!selectedProductId || qty <= 0) return
@@ -244,6 +293,9 @@ export default function OrdersPage({ preselectedCustomer, onClearPreselectedCust
             if (statusFilter !== "ALL" && String(order.status || "") !== statusFilter) {
                 return false
             }
+            if (payoutFilter !== "ALL" && String(order.payout_status || "") !== payoutFilter) {
+                return false
+            }
             if (!q) return true
             const haystack = [
                 order.customers?.full_name,
@@ -254,17 +306,26 @@ export default function OrdersPage({ preselectedCustomer, onClearPreselectedCust
                 order.notes,
                 order.payment_method,
                 order.channel,
+                order.payout_status,
             ]
                 .filter(Boolean)
                 .join(" ")
                 .toLowerCase()
             return haystack.includes(q)
         })
-    }, [orders, search, statusFilter])
+    }, [orders, search, statusFilter, payoutFilter])
 
     const handleStatusChange = async (orderId, nextStatus) => {
         setOrders((prev) =>
-            prev.map((o) => (o.id === orderId ? { ...o, status: nextStatus } : o))
+            prev.map((o) =>
+                o.id === orderId
+                    ? {
+                        ...o,
+                        status: nextStatus,
+                        ...(nextStatus === "Cancelado" ? { payout_status: "No aplica" } : {}),
+                    }
+                    : o
+            )
         )
         try {
             await updateOrderStatus(orderId, nextStatus)
@@ -378,57 +439,211 @@ export default function OrdersPage({ preselectedCustomer, onClearPreselectedCust
         }
     }
 
+    // Lógica de conciliación de abonos (Por cobrar -> cash_inflows + Recibido)
+    const pendingOrdersForGateway = useMemo(() => {
+        return orders.filter((o) => {
+            if (o.payout_status !== "Por cobrar" || o.status === "Cancelado") return false
+            if (settleGateway === "ALL") return true
+            if (settleGateway === "ePayco") return EPAYCO_METHODS.includes(o.payment_method)
+            return o.payment_method === settleGateway
+        })
+    }, [orders, settleGateway])
+
+    const selectedSettleOrders = useMemo(
+        () => pendingOrdersForGateway.filter((o) => selectedOrderIdsToSettle.includes(o.id)),
+        [pendingOrdersForGateway, selectedOrderIdsToSettle]
+    )
+
+    const suggestedSettleTotal = useMemo(
+        () =>
+            selectedSettleOrders.reduce(
+                (acc, o) => acc + Number(o.net_amount ?? Number(o.total_amount || 0) - Number(o.gateway_fee || 0)),
+                0
+            ),
+        [selectedSettleOrders]
+    )
+
+    const openSettleModal = () => {
+        setSettleError("")
+        setSettleGateway("Sistecredito")
+        setSelectedOrderIdsToSettle([])
+        setSettleDate(new Date().toISOString().slice(0, 10))
+        setSettleAmountOverride("")
+        setSettleReason("")
+        setIsSettleOpen(true)
+    }
+
+    const toggleOrderToSettle = (orderId) => {
+        setSelectedOrderIdsToSettle((prev) =>
+            prev.includes(orderId) ? prev.filter((id) => id !== orderId) : [...prev, orderId]
+        )
+    }
+
+    const handleConfirmSettle = async (e) => {
+        e.preventDefault()
+        setSettleError("")
+
+        if (selectedOrderIdsToSettle.length === 0) {
+            setSettleError("Selecciona al menos un pedido por cobrar para conciliar.")
+            return
+        }
+
+        const finalAmount =
+            settleAmountOverride !== "" && Number.isFinite(Number(settleAmountOverride))
+                ? Number(settleAmountOverride)
+                : suggestedSettleTotal
+
+        if (finalAmount <= 0) {
+            setSettleError("El monto recibido debe ser mayor a $0.")
+            return
+        }
+
+        const defaultReason = `Desembolso ${settleGateway === "ALL" ? "pasarela" : settleGateway} (${selectedOrderIdsToSettle.length} pedido${selectedOrderIdsToSettle.length > 1 ? "s" : ""})`
+
+        setSettling(true)
+        try {
+            await settleOrdersPayout({
+                orderIds: selectedOrderIdsToSettle,
+                inflow_date: settleDate,
+                amount: finalAmount,
+                source_reason: settleReason.trim() || defaultReason,
+            })
+            setIsSettleOpen(false)
+            await loadData()
+        } catch (err) {
+            setSettleError(
+                err?.response?.data?.message ||
+                err?.message ||
+                "No se pudo registrar el abono."
+            )
+        } finally {
+            setSettling(false)
+        }
+    }
+
     const hasTypedNewCustomer =
         !selectedCustomer?.id && !exactNameMatch?.id && customerInput.trim().length > 0
 
     return (
         <section className="space-y-5 text-[#222222]">
+            {/* Resumen financiero de pedidos */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-4 shadow-xs">
+                    <p className="text-[11px] font-semibold tracking-wide text-[#733a22] uppercase">
+                        Ventas Brutas
+                    </p>
+                    <p className="mt-1 text-xl font-bold text-[#222222]">
+                        {formatCOP(kpis.totalGross)}
+                    </p>
+                    <p className="mt-0.5 text-xs text-[#733a22]/80">Total facturado en pedidos</p>
+                </div>
+
+                <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-4 shadow-xs">
+                    <p className="text-[11px] font-semibold tracking-wide text-[#733a22] uppercase">
+                        Comisiones Pasarela
+                    </p>
+                    <p className="mt-1 text-xl font-bold text-[#a86d43]">
+                        {formatCOP(kpis.totalFees)}
+                    </p>
+                    <p className="mt-0.5 text-xs text-[#733a22]/80">Sistecrédito 3% / ePayco</p>
+                </div>
+
+                <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 shadow-xs">
+                    <p className="text-[11px] font-semibold tracking-wide text-amber-800 uppercase">
+                        Por Cobrar (En tránsito)
+                    </p>
+                    <p className="mt-1 text-xl font-bold text-amber-900">
+                        {formatCOP(kpis.receivableNet)}
+                    </p>
+                    <p className="mt-0.5 text-xs text-amber-800/80">
+                        {kpis.receivableCount} pedidos pendientes de abono
+                    </p>
+                </div>
+
+                <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 shadow-xs">
+                    <p className="text-[11px] font-semibold tracking-wide text-emerald-800 uppercase">
+                        Neto Recibido en Caja
+                    </p>
+                    <p className="mt-1 text-xl font-bold text-emerald-900">
+                        {formatCOP(kpis.receivedNet)}
+                    </p>
+                    <p className="mt-0.5 text-xs text-emerald-800/80">Plata efectiva conciliada</p>
+                </div>
+            </div>
+
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex flex-wrap items-center gap-2.5">
                     <p className="text-xs text-[#733a22]/85 sm:text-sm">
-                        Cada pedido exige cliente, al menos un producto y valores estándar por defecto.
+                        Control de ventas, comisiones y liquidaciones de pasarela.
                     </p>
                     <span className="rounded-full bg-[#e2c6bc]/45 px-2.5 py-0.5 text-xs font-semibold text-[#733a22]">
                         {filteredOrders.length} pedidos
                     </span>
                 </div>
 
-                <button
-                    type="button"
-                    onClick={() => {
-                        resetOrderForm()
-                        setIsCreateOpen(true)
-                    }}
-                    className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl bg-linear-to-r from-[#a86d43] to-[#733a22] px-4 py-2.5 text-sm font-semibold text-[#ffffff] shadow-sm transition hover:opacity-95"
-                >
-                    <span>+</span>
-                    <span>Nuevo pedido</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                    <button
+                        type="button"
+                        onClick={openSettleModal}
+                        className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#a86d43] bg-white px-4 py-2.5 text-sm font-semibold text-[#733a22] transition hover:bg-[#e2c6bc]/25"
+                    >
+                        <span>Conciliar abono</span>
+                        {kpis.receivableCount > 0 && (
+                            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">
+                                {kpis.receivableCount}
+                            </span>
+                        )}
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => {
+                            resetOrderForm()
+                            setIsCreateOpen(true)
+                        }}
+                        className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl bg-linear-to-r from-[#a86d43] to-[#733a22] px-4 py-2.5 text-sm font-semibold text-[#ffffff] shadow-sm transition hover:opacity-95"
+                    >
+                        <span>+</span>
+                        <span>Nuevo pedido</span>
+                    </button>
+                </div>
             </div>
 
             {/* Filtros */}
             <div className="grid grid-cols-1 gap-3 rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-4 shadow-xs sm:grid-cols-12">
-                <div className="sm:col-span-8">
+                <div className="sm:col-span-6">
                     <input
                         type="text"
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
-                        placeholder="Buscar por cliente, teléfono, ciudad, referencia o producto..."
+                        placeholder="Buscar por cliente, teléfono, ciudad, método o producto..."
                         className="w-full rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/65 px-3.5 py-2.5 text-sm outline-none focus:border-[#a86d43] focus:bg-[#ffffff]"
                     />
                 </div>
-                <div className="sm:col-span-4">
+                <div className="sm:col-span-3">
                     <select
                         value={statusFilter}
                         onChange={(e) => setStatusFilter(e.target.value)}
                         className="w-full cursor-pointer rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/65 px-3 py-2.5 text-sm outline-none focus:border-[#a86d43] focus:bg-[#ffffff]"
                     >
-                        <option value="ALL">Todos los estados</option>
+                        <option value="ALL">Estado pedido: Todos</option>
                         {ORDER_STATUSES.map((st) => (
                             <option key={st.value} value={st.value}>
                                 {st.label}
                             </option>
                         ))}
+                    </select>
+                </div>
+                <div className="sm:col-span-3">
+                    <select
+                        value={payoutFilter}
+                        onChange={(e) => setPayoutFilter(e.target.value)}
+                        className="w-full cursor-pointer rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/65 px-3 py-2.5 text-sm outline-none focus:border-[#a86d43] focus:bg-[#ffffff]"
+                    >
+                        <option value="ALL">Cobro: Todos</option>
+                        <option value="Por cobrar">Por cobrar</option>
+                        <option value="Recibido">Recibido</option>
+                        <option value="No aplica">No aplica</option>
                     </select>
                 </div>
             </div>
@@ -457,50 +672,97 @@ export default function OrdersPage({ preselectedCustomer, onClearPreselectedCust
                             <thead>
                                 <tr className="border-b border-[#e2c6bc] bg-[#f2f2f2]/75 text-xs font-semibold tracking-wide text-[#733a22] uppercase">
                                     <th className="px-4 py-3.5">Fecha</th>
-                                    <th className="px-4 py-3.5">Cliente</th>
+                                    <th className="px-4 py-3.5">Cliente / Pago</th>
                                     <th className="px-4 py-3.5">Detalle / Productos</th>
-                                    <th className="px-4 py-3.5">Total</th>
+                                    <th className="px-4 py-3.5">Bruto / Neto</th>
+                                    <th className="px-4 py-3.5">Cobro</th>
                                     <th className="px-4 py-3.5">Estado</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-[#e2c6bc]/55">
-                                {filteredOrders.map((order) => (
-                                    <tr key={order.id} className="hover:bg-[#e2c6bc]/15">
-                                        <td className="px-4 py-3.5 text-xs font-medium whitespace-nowrap">
-                                            {order.order_date || String(order.created_at || "").slice(0, 10)}
-                                        </td>
-                                        <td className="px-4 py-3.5">
-                                            <p className="font-semibold text-[#222222]">
-                                                {order.customers?.full_name || "Cliente sin asignar"}
-                                            </p>
-                                            <p className="text-xs text-[#733a22]/80">
-                                                {order.customers?.phone || "Sin teléfono"} •{" "}
-                                                {order.customers?.city || "Sin ciudad"} • {order.channel}
-                                            </p>
-                                        </td>
-                                        <td className="max-w-xs px-4 py-3.5 text-xs text-[#222222]/85">
-                                            <p className="line-clamp-2">
-                                                {order.notes || order.external_ref || "Sin notas"}
-                                            </p>
-                                        </td>
-                                        <td className="px-4 py-3.5 font-bold whitespace-nowrap text-[#222222]">
-                                            {formatCOP(order.total_amount)}
-                                        </td>
-                                        <td className="px-4 py-3.5 whitespace-nowrap">
-                                            <select
-                                                value={String(order.status || "Pagado")}
-                                                onChange={(e) => handleStatusChange(order.id, e.target.value)}
-                                                className="cursor-pointer rounded-lg border border-[#e2c6bc] bg-[#f2f2f2]/70 px-2.5 py-1 text-xs font-semibold text-[#733a22] outline-none"
-                                            >
-                                                {ORDER_STATUSES.map((st) => (
-                                                    <option key={st.value} value={st.value}>
-                                                        {st.label}
-                                                    </option>
-                                                ))}
-                                            </select>
-                                        </td>
-                                    </tr>
-                                ))}
+                                {filteredOrders.map((order) => {
+                                    const fee = Number(order.gateway_fee ?? 0)
+                                    const net = Number(
+                                        order.net_amount ?? Number(order.total_amount || 0) - fee
+                                    )
+                                    const payoutStatus = order.payout_status || "Recibido"
+
+                                    return (
+                                        <tr key={order.id} className="hover:bg-[#e2c6bc]/15">
+                                            <td className="px-4 py-3.5 text-xs font-medium whitespace-nowrap">
+                                                {order.order_date || String(order.created_at || "").slice(0, 10)}
+                                            </td>
+                                            <td className="px-4 py-3.5">
+                                                <p className="font-semibold text-[#222222]">
+                                                    {order.customers?.full_name || "Cliente sin asignar"}
+                                                </p>
+                                                <p className="text-xs text-[#733a22]/80">
+                                                    {order.payment_method} • {order.channel}
+                                                    {order.customers?.city ? ` • ${order.customers.city}` : ""}
+                                                </p>
+                                            </td>
+                                            <td className="max-w-xs px-4 py-3.5 text-xs text-[#222222]/85">
+                                                <p className="line-clamp-2">
+                                                    {order.notes || order.external_ref || "Sin notas"}
+                                                </p>
+                                            </td>
+                                            <td className="px-4 py-3.5 whitespace-nowrap">
+                                                <p className="font-bold text-[#222222]">
+                                                    {formatCOP(net)}
+                                                </p>
+                                                {fee > 0 ? (
+                                                    <p className="text-[11px] text-[#733a22]/80">
+                                                        Bruto {formatCOP(order.total_amount)} (-{formatCOP(fee)})
+                                                    </p>
+                                                ) : (
+                                                    <p className="text-[11px] text-[#733a22]/60">Sin comisión</p>
+                                                )}
+                                            </td>
+                                            <td className="px-4 py-3.5 whitespace-nowrap">
+                                                {payoutStatus === "Por cobrar" ? (
+                                                    <div>
+                                                        <span className="inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
+                                                            Por cobrar
+                                                        </span>
+                                                        {order.expected_payout_date && (
+                                                            <p className="mt-0.5 text-[11px] text-[#733a22]/80">
+                                                                Est: {order.expected_payout_date}
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                ) : payoutStatus === "Recibido" ? (
+                                                    <div>
+                                                        <span className="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-900">
+                                                            Recibido
+                                                        </span>
+                                                        {order.payout_date && (
+                                                            <p className="mt-0.5 text-[11px] text-[#733a22]/80">
+                                                                {order.payout_date}
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                ) : (
+                                                    <span className="inline-flex rounded-full bg-gray-100 px-2.5 py-0.5 text-[11px] font-semibold text-gray-600">
+                                                        No aplica
+                                                    </span>
+                                                )}
+                                            </td>
+                                            <td className="px-4 py-3.5 whitespace-nowrap">
+                                                <select
+                                                    value={String(order.status || "Pagado")}
+                                                    onChange={(e) => handleStatusChange(order.id, e.target.value)}
+                                                    className="cursor-pointer rounded-lg border border-[#e2c6bc] bg-[#f2f2f2]/70 px-2.5 py-1 text-xs font-semibold text-[#733a22] outline-none"
+                                                >
+                                                    {ORDER_STATUSES.map((st) => (
+                                                        <option key={st.value} value={st.value}>
+                                                            {st.label}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </td>
+                                        </tr>
+                                    )
+                                })}
                             </tbody>
                         </table>
                     </div>
@@ -515,7 +777,7 @@ export default function OrdersPage({ preselectedCustomer, onClearPreselectedCust
                             <div>
                                 <h2 className="text-lg font-bold text-[#222222]">Registrar pedido</h2>
                                 <p className="text-xs text-[#733a22]/80">
-                                    Obligatorio: cliente (existente o nuevo) y al menos 1 producto.
+                                    Calcula automáticamente comisión, neto y plazo de liquidación.
                                 </p>
                             </div>
                             <button
@@ -650,7 +912,7 @@ export default function OrdersPage({ preselectedCustomer, onClearPreselectedCust
                                 )}
                             </div>
 
-                            {/* 2. Ítems del pedido (obligatorio) */}
+                            {/* 2. Ítems del pedido */}
                             <div className="rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/45 p-3.5">
                                 <label className="mb-2 block text-xs font-semibold text-[#222222]">
                                     Productos del pedido (order_items) <span className="text-[#a86d43]">*</span>
@@ -717,7 +979,7 @@ export default function OrdersPage({ preselectedCustomer, onClearPreselectedCust
                                 )}
                             </div>
 
-                            {/* 3. Datos obvios por defecto */}
+                            {/* 3. Datos del pedido */}
                             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                                 <div>
                                     <label className="mb-1 block text-xs font-semibold">Fecha</label>
@@ -788,6 +1050,30 @@ export default function OrdersPage({ preselectedCustomer, onClearPreselectedCust
                                 </div>
                             </div>
 
+                            {/* Vista previa de comisión y desembolso */}
+                            <div className="grid grid-cols-3 gap-2 rounded-xl border border-[#e2c6bc] bg-[#e2c6bc]/20 p-3 text-xs">
+                                <div>
+                                    <span className="block text-[#733a22]/80">Comisión pasarela</span>
+                                    <strong className="text-[#a86d43]">
+                                        -{formatCOP(draftFinancials.gateway_fee)}
+                                    </strong>
+                                </div>
+                                <div>
+                                    <span className="block text-[#733a22]/80">Neto real Glow</span>
+                                    <strong className="text-emerald-800">
+                                        {formatCOP(draftFinancials.net_amount)}
+                                    </strong>
+                                </div>
+                                <div>
+                                    <span className="block text-[#733a22]/80">Liquidación</span>
+                                    <strong className="text-[#222222]">
+                                        {draftFinancials.payout_status === "Recibido"
+                                            ? "Inmediata"
+                                            : draftFinancials.expected_payout_date || "Por cobrar"}
+                                    </strong>
+                                </div>
+                            </div>
+
                             <div>
                                 <label className="mb-1 block text-xs font-semibold">Notas (opcional)</label>
                                 <textarea
@@ -801,7 +1087,7 @@ export default function OrdersPage({ preselectedCustomer, onClearPreselectedCust
 
                             <div className="flex items-center justify-between border-t border-[#e2c6bc]/70 pt-3">
                                 <span className="text-sm font-bold text-[#222222]">
-                                    Total: {formatCOP(effectiveTotal)}
+                                    Bruto: {formatCOP(effectiveTotal)} • Neto: {formatCOP(draftFinancials.net_amount)}
                                 </span>
                                 <div className="flex gap-2">
                                     <button
@@ -817,6 +1103,190 @@ export default function OrdersPage({ preselectedCustomer, onClearPreselectedCust
                                         className="cursor-pointer rounded-xl bg-linear-to-r from-[#a86d43] to-[#733a22] px-4 py-2 text-xs font-semibold text-white"
                                     >
                                         {saving ? "Guardando..." : "Guardar pedido"}
+                                    </button>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* Modal conciliar desembolso (cash_inflows) */}
+            {isSettleOpen && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#222222]/45 p-4 backdrop-blur-[1px]">
+                    <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#e2c6bc] bg-[#ffffff] shadow-2xl">
+                        <div className="flex items-center justify-between border-b border-[#e2c6bc] bg-[#f2f2f2]/70 px-5 py-4">
+                            <div>
+                                <h2 className="text-lg font-bold text-[#222222]">Conciliar abono a caja</h2>
+                                <p className="text-xs text-[#733a22]/80">
+                                    Selecciona los pedidos que ya te pagaron para registrar el ingreso real en caja.
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setIsSettleOpen(false)}
+                                className="cursor-pointer rounded-xl border border-[#e2c6bc] bg-[#ffffff] px-2.5 py-1.5 text-xs font-bold text-[#733a22]"
+                            >
+                                ✕
+                            </button>
+                        </div>
+
+                        <form onSubmit={handleConfirmSettle} className="space-y-4 overflow-y-auto p-5">
+                            {settleError && (
+                                <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700">
+                                    {settleError}
+                                </div>
+                            )}
+
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                <div>
+                                    <label className="mb-1 block text-xs font-semibold">Pasarela / Medio</label>
+                                    <select
+                                        value={settleGateway}
+                                        onChange={(e) => {
+                                            setSettleGateway(e.target.value)
+                                            setSelectedOrderIdsToSettle([])
+                                        }}
+                                        className="w-full rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/60 px-3 py-2 text-xs"
+                                    >
+                                        <option value="Sistecredito">Sistecredito</option>
+                                        <option value="Contraentrega">Contraentrega</option>
+                                        <option value="ePayco">ePayco (PSE / Tarjeta / Efecty)</option>
+                                        <option value="ALL">Todos los pendientes</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label className="mb-1 block text-xs font-semibold">Fecha en que entró al banco</label>
+                                    <input
+                                        type="date"
+                                        required
+                                        value={settleDate}
+                                        onChange={(e) => setSettleDate(e.target.value)}
+                                        className="w-full rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/60 px-3 py-2 text-xs"
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/40 p-3">
+                                <div className="mb-2 flex items-center justify-between">
+                                    <span className="text-xs font-semibold text-[#222222]">
+                                        Pedidos &ldquo;Por cobrar&rdquo; ({pendingOrdersForGateway.length})
+                                    </span>
+                                    {pendingOrdersForGateway.length > 0 && (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                if (selectedOrderIdsToSettle.length === pendingOrdersForGateway.length) {
+                                                    setSelectedOrderIdsToSettle([])
+                                                } else {
+                                                    setSelectedOrderIdsToSettle(pendingOrdersForGateway.map((o) => o.id))
+                                                }
+                                            }}
+                                            className="cursor-pointer text-xs font-semibold text-[#a86d43] underline"
+                                        >
+                                            {selectedOrderIdsToSettle.length === pendingOrdersForGateway.length
+                                                ? "Deseleccionar todos"
+                                                : "Seleccionar todos"}
+                                        </button>
+                                    )}
+                                </div>
+
+                                {pendingOrdersForGateway.length === 0 ? (
+                                    <p className="py-4 text-center text-xs text-[#733a22]/80">
+                                        No hay pedidos pendientes de cobro para este filtro.
+                                    </p>
+                                ) : (
+                                    <div className="max-h-52 divide-y divide-[#e2c6bc]/60 overflow-y-auto rounded-xl border border-[#e2c6bc] bg-white">
+                                        {pendingOrdersForGateway.map((o) => {
+                                            const checked = selectedOrderIdsToSettle.includes(o.id)
+                                            const net = Number(
+                                                o.net_amount ?? Number(o.total_amount || 0) - Number(o.gateway_fee || 0)
+                                            )
+                                            return (
+                                                <label
+                                                    key={o.id}
+                                                    className="flex cursor-pointer items-center justify-between gap-3 px-3 py-2.5 text-xs hover:bg-[#e2c6bc]/15"
+                                                >
+                                                    <div className="flex items-center gap-2.5">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={checked}
+                                                            onChange={() => toggleOrderToSettle(o.id)}
+                                                            className="h-4 w-4 accent-[#733a22]"
+                                                        />
+                                                        <div>
+                                                            <p className="font-semibold text-[#222222]">
+                                                                {o.customers?.full_name || "Cliente"} • {o.order_date}
+                                                            </p>
+                                                            <p className="text-[11px] text-[#733a22]/80">
+                                                                {o.payment_method} • Bruto {formatCOP(o.total_amount)}
+                                                                {Number(o.gateway_fee || 0) > 0
+                                                                    ? ` • Comisión -${formatCOP(o.gateway_fee)}`
+                                                                    : ""}
+                                                            </p>
+                                                        </div>
+                                                    </div>
+                                                    <span className="font-bold text-emerald-800">
+                                                        {formatCOP(net)}
+                                                    </span>
+                                                </label>
+                                            )
+                                        })}
+                                    </div>
+                                )}
+                            </div>
+
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                <div>
+                                    <label className="mb-1 block text-xs font-semibold">
+                                        Monto recibido en banco (sugerido: {formatCOP(suggestedSettleTotal)})
+                                    </label>
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        value={settleAmountOverride}
+                                        onChange={(e) => setSettleAmountOverride(e.target.value)}
+                                        placeholder={String(suggestedSettleTotal)}
+                                        className="w-full rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/60 px-3 py-2 text-xs"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="mb-1 block text-xs font-semibold">
+                                        Concepto en flujo de caja (opcional)
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={settleReason}
+                                        onChange={(e) => setSettleReason(e.target.value)}
+                                        placeholder={`Ej. Liquidación ${settleGateway}`}
+                                        className="w-full rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/60 px-3 py-2 text-xs"
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="flex items-center justify-between border-t border-[#e2c6bc]/70 pt-3">
+                                <span className="text-xs font-bold text-[#222222]">
+                                    {selectedOrderIdsToSettle.length} pedido(s) • Total a registrar:{" "}
+                                    {formatCOP(
+                                        settleAmountOverride !== ""
+                                            ? Number(settleAmountOverride)
+                                            : suggestedSettleTotal
+                                    )}
+                                </span>
+                                <div className="flex gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsSettleOpen(false)}
+                                        className="cursor-pointer rounded-xl border border-[#e2c6bc] px-4 py-2 text-xs font-semibold text-[#733a22]"
+                                    >
+                                        Cancelar
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        disabled={settling || selectedOrderIdsToSettle.length === 0}
+                                        className="cursor-pointer rounded-xl bg-linear-to-r from-[#a86d43] to-[#733a22] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                                    >
+                                        {settling ? "Conciliando..." : "Registrar abono en caja"}
                                     </button>
                                 </div>
                             </div>

@@ -1,5 +1,6 @@
 import axios from "axios";
 import { supabaseRest, ACCESS_TOKEN_KEY } from "../lib/supabaseApi";
+import { calculateOrderFinancials } from "../lib/paymentRules";
 
 const SUPABASE_URL =
     import.meta.env.SUPABASE_URL ||
@@ -34,8 +35,29 @@ export async function getOrders() {
 
 export async function createOrder(payload) {
     const hasWcNumber = Boolean(payload.wc_order_number);
+    const financials = calculateOrderFinancials({
+        totalAmount: payload.total_amount,
+        paymentMethod: payload.payment_method,
+        orderDate: payload.order_date,
+        status: payload.status,
+    });
 
-    const { data } = await axios.post(`${SUPABASE_URL}/rest/v1/orders`, payload, {
+    const body = {
+        ...payload,
+        gateway_fee: payload.gateway_fee ?? financials.gateway_fee,
+        net_amount: payload.net_amount ?? financials.net_amount,
+        payout_status: payload.payout_status ?? financials.payout_status,
+        expected_payout_date:
+            payload.expected_payout_date !== undefined
+                ? payload.expected_payout_date
+                : financials.expected_payout_date,
+        payout_date:
+            payload.payout_date !== undefined
+                ? payload.payout_date
+                : financials.payout_date,
+    };
+
+    const { data } = await axios.post(`${SUPABASE_URL}/rest/v1/orders`, body, {
         params: hasWcNumber ? { on_conflict: "wc_order_number" } : undefined,
         headers: getAuthHeaders({
             Prefer: hasWcNumber
@@ -48,9 +70,14 @@ export async function createOrder(payload) {
 }
 
 export async function updateOrderStatus(id, status) {
+    const patchBody =
+        status === "Cancelado"
+            ? { status, payout_status: "No aplica" }
+            : { status };
+
     const { data } = await axios.patch(
         `${SUPABASE_URL}/rest/v1/orders`,
-        { status },
+        patchBody,
         {
             params: { id: `eq.${id}` },
             headers: getAuthHeaders({

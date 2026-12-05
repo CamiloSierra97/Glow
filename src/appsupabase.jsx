@@ -46,13 +46,13 @@ function App() {
   return (
     <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#f2f2f2] px-4 text-[#222222]">
       {/* Tu código de fondo, Logo, LogInChart y Footer exactamente como lo tienes */}
-      <div className="absolute inset-0 bg-[linear-gradient(to_right,#e2c6bc66_1px,transparent_1px),linear-gradient(to_bottom,#e2c6bc66_1px,transparent_1px)] bg-[size:4rem_4rem] [mask-image:radial-gradient(ellipse_65%_55%_at_50%_50%,#000_70%,transparent_100%)]" />
+      <div className="absolute inset-0 bg-[linear-gradient(to_right,#e2c6bc66_1px,transparent_1px),linear-gradient(to_bottom,#e2c6bc66_1px,transparent_1px)] bg-size[4rem_4rem] mask-[radial-gradient(ellipse_65%_55%_at_50%_50%,#000_70%,transparent_100%)]" />
       <div className="pointer-events-none absolute -top-24 left-1/3 h-96 w-96 rounded-full bg-[#e2c6bc]/55 blur-3xl" />
       <div className="pointer-events-none absolute -bottom-24 right-1/3 h-96 w-96 rounded-full bg-[#a86d43]/20 blur-3xl" />
 
       <div className="relative z-10 flex w-full max-w-sm flex-col items-center gap-6">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#a86d43] to-[#733a22] text-lg font-bold text-[#ffffff] shadow-md shadow-[#733a22]/25">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-linear-to-br from-[#a86d43] to-[#733a22] text-lg font-bold text-[#ffffff] shadow-md shadow-[#733a22]/25">
             G
           </div>
           <div className="flex flex-col">
