@@ -6,7 +6,6 @@ import {
   Users,
   Receipt,
   LogOut,
-  Plus,
   TrendingUp,
   AlertTriangle,
   Wallet,
@@ -98,19 +97,9 @@ export default function DashboardLayout({ user, onLogout, children }) {
       <div className="flex-1 flex flex-col min-w-0">
         {/* Topbar */}
         <header className="h-16 bg-[#ffffff]/80 backdrop-blur border-b border-[#e2c6bc] px-6 flex items-center justify-between sticky top-0 z-10">
-          <div>
-            <h1 className="text-lg font-bold text-[#222222] capitalize">
-              {NAV_ITEMS.find((n) => n.id === activeTab)?.label}
-            </h1>
-          </div>
-
-          <button
-            onClick={() => setActiveTab("orders")}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#a86d43] hover:bg-[#733a22] text-white text-sm font-medium px-4 py-2 shadow-xs transition cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            Nuevo Pedido
-          </button>
+          <h1 className="text-lg font-bold text-[#222222] capitalize">
+            {NAV_ITEMS.find((n) => n.id === activeTab)?.label}
+          </h1>
         </header>
 
         {/* Contenido dinámico */}

@@ -3,6 +3,7 @@ import LogInChart from "./components/LogInChart"
 import DashboardLayout from "./components/DashboardLayout"
 import MainPage from "./components/MainPage"
 import CustomersPage from "./components/customers/CustomersPage"
+import ExpensesPage from "./components/ExpensesPage"
 import { getCurrentProfile, isAuthenticated, logout } from "./services/authService"
 
 function App() {
@@ -27,6 +28,10 @@ function App() {
 
           if (activeTab === "customers") {
             return <CustomersPage />
+          }
+
+          if (activeTab === "expenses") {
+            return <ExpensesPage />
           }
 
           return null

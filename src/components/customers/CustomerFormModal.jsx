@@ -2,8 +2,6 @@ import { useEffect, useState } from "react"
 import { supabaseRest } from "../../lib/supabaseApi"
 import { isMissingValue } from "./CustomersPage"
 
-const EMPTY_LABEL = "No proporciona"
-
 const INITIAL_FORM = {
     full_name: "",
     document_id: "",

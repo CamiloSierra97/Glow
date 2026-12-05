@@ -7,7 +7,6 @@ import {
   Plus,
   Minus,
   Layers,
-  FileSpreadsheet,
 } from "lucide-react";
 import { getProducts, updateProductStock } from "../services/inventoryService";
 
@@ -136,7 +135,6 @@ export default function MainPage({ onAddProduct, onCreateProduct }) {
   const kpiCostMarkupPct =
     kpis.investment > 0 ? (kpis.profit / kpis.investment) * 100 : 0;
 
-  // Vista previa en vivo del modal de nuevo producto (% sobre costo)
   const preview = useMemo(() => {
     const qty = Number(newProduct.stock_qty || 0);
     const cost = Number(newProduct.unit_cost || 0);
@@ -181,7 +179,6 @@ export default function MainPage({ onAddProduct, onCreateProduct }) {
         await onCreateProduct(payload);
         await loadInventory();
       } else {
-        // Si aún no hay endpoint de crear en servicio, lo agrega al estado local
         setProducts((prev) => [
           {
             id: `temp-${Date.now()}`,
@@ -208,26 +205,23 @@ export default function MainPage({ onAddProduct, onCreateProduct }) {
 
   return (
     <div className="space-y-6">
-      {/* Encabezado de sección + Agregar producto */}
+      {/* Barra de contexto y acción */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-bold text-[#222222]">
-            Inventario{" "}
-            {selectedBrand !== "TODAS" && (
-              <span className="text-[#733a22] font-semibold">
-                · {selectedBrand}
-              </span>
-            )}
-          </h2>
-          <p className="text-xs text-[#733a22]/80">
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-sm text-[#733a22]/85">
             Vista por marca, cálculo de ganancia y % de incremento sobre el costo.
           </p>
+          {selectedBrand !== "TODAS" && (
+            <span className="rounded-full bg-[#e2c6bc]/45 px-2.5 py-0.5 text-xs font-semibold text-[#733a22]">
+              {selectedBrand}
+            </span>
+          )}
         </div>
 
         <button
           type="button"
           onClick={handleOpenAddProduct}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#733a22] hover:bg-[#5c2d19] text-white text-sm font-medium transition shadow-xs cursor-pointer"
+          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#733a22] hover:bg-[#5c2d19] text-white text-sm font-medium transition shadow-xs cursor-pointer shrink-0"
         >
           <Plus className="w-4 h-4" />
           Agregar producto
@@ -316,15 +310,15 @@ export default function MainPage({ onAddProduct, onCreateProduct }) {
                 type="button"
                 onClick={() => setSelectedBrand(tab.name)}
                 className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${isActive
-                  ? "bg-[#733a22] text-white shadow-2xs"
-                  : "bg-[#e2c6bc]/25 text-[#733a22] hover:bg-[#d1a798]/80"
+                    ? "bg-[#733a22] text-white shadow-2xs"
+                    : "bg-[#e2c6bc]/25 text-[#733a22] hover:bg-[#d1a798]/80"
                   }`}
               >
                 {tab.name === "TODAS" ? "Todas las marcas" : tab.name}{" "}
                 <span
                   className={`ml-1 px-1.5 py-0.2 rounded-full text-[11px] ${isActive
-                    ? "bg-white/20 text-white"
-                    : "bg-white/80 text-[#733a22]"
+                      ? "bg-white/20 text-white"
+                      : "bg-white/80 text-[#733a22]"
                     }`}
                 >
                   {tab.count}
@@ -414,7 +408,6 @@ export default function MainPage({ onAddProduct, onCreateProduct }) {
                   const totalInv = qty * cost;
                   const totalStockProfit = unitProfit * qty;
 
-                  // Cuánto más en % es el precio de venta frente al costo (x)
                   const unitMarkupPct = cost > 0 ? (unitProfit / cost) * 100 : 0;
                   const totalMarkupPct =
                     totalInv > 0 ? (totalStockProfit / totalInv) * 100 : 0;
@@ -444,10 +437,10 @@ export default function MainPage({ onAddProduct, onCreateProduct }) {
                           </button>
                           <span
                             className={`min-w-[2.2rem] text-center font-semibold px-2 py-0.5 rounded-md text-xs ${qty === 0
-                              ? "bg-rose-100 text-rose-700"
-                              : qty <= 1
-                                ? "bg-amber-100 text-amber-800"
-                                : "bg-emerald-100 text-emerald-800"
+                                ? "bg-rose-100 text-rose-700"
+                                : qty <= 1
+                                  ? "bg-amber-100 text-amber-800"
+                                  : "bg-emerald-100 text-emerald-800"
                               }`}
                           >
                             {qty}

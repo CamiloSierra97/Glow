@@ -167,26 +167,21 @@ export default function CustomersPage() {
 
     return (
         <section className="space-y-5 text-[#222222]">
-            {/* Encabezado */}
-            <div className="flex flex-col gap-3 rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                    <div className="flex items-center gap-2.5">
-                        <h1 className="text-xl font-bold tracking-tight text-[#222222] sm:text-2xl">
-                            Clientes
-                        </h1>
-                        <span className="rounded-full bg-[#e2c6bc]/45 px-2.5 py-0.5 text-xs font-semibold text-[#733a22]">
-                            {filteredCustomers.length} de {customers.length}
-                        </span>
-                    </div>
-                    <p className="mt-1 text-xs text-[#733a22]/85 sm:text-sm">
+            {/* Barra de contexto y acción */}
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-wrap items-center gap-2.5">
+                    <p className="text-xs text-[#733a22]/85 sm:text-sm">
                         Directorio de clientas, datos de contacto e historial de productos.
                     </p>
+                    <span className="rounded-full bg-[#e2c6bc]/45 px-2.5 py-0.5 text-xs font-semibold text-[#733a22]">
+                        {filteredCustomers.length} de {customers.length}
+                    </span>
                 </div>
 
                 <button
                     type="button"
                     onClick={handleOpenCreate}
-                    className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-linear-to-r from-[#a86d43] to-[#733a22] px-4 py-2.5 text-sm font-semibold text-[#ffffff] shadow-sm shadow-[#733a22]/20 transition hover:opacity-95"
+                    className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl bg-linear-to-r from-[#a86d43] to-[#733a22] px-4 py-2.5 text-sm font-semibold text-[#ffffff] shadow-sm shadow-[#733a22]/20 transition hover:opacity-95"
                 >
                     <span>+</span>
                     <span>Nuevo cliente</span>
