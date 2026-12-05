@@ -1,58 +1,139 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import LogInChart from "./components/LogInChart"
 import DashboardLayout from "./components/DashboardLayout"
 import MainPage from "./components/MainPage"
 import CustomersPage from "./components/customers/CustomersPage"
+import OrdersPage from "./components/OrdersPage"
 import ExpensesPage from "./components/ExpensesPage"
-import { getCurrentProfile, isAuthenticated, logout } from "./services/authService"
+import SessionExpiredModal from "./components/SessionExpiredModal"
+import {
+  getCurrentProfile,
+  getValidAccessToken,
+  isAuthenticated,
+  logout,
+  notifySessionExpired,
+  SESSION_EXPIRED_EVENT,
+} from "./services/authService"
 
 function App() {
-  // Recupera la sesión si ya había iniciado antes de recargar
   const [user, setUser] = useState(() =>
     isAuthenticated() ? getCurrentProfile() : null
   )
+  const [orderDraftCustomer, setOrderDraftCustomer] = useState(null)
+  const [sessionExpiredModal, setSessionExpiredModal] = useState({
+    open: false,
+    reason: "",
+    email: "",
+  })
+
+  useEffect(() => {
+    const handleExpired = (event) => {
+      const currentEmail = user?.email || getCurrentProfile()?.email || ""
+      setSessionExpiredModal({
+        open: true,
+        reason:
+          event?.detail?.reason ||
+          "Tu sesión ha expirado. Vuelve a iniciar sesión para continuar.",
+        email: currentEmail,
+      })
+    }
+
+    window.addEventListener(SESSION_EXPIRED_EVENT, handleExpired)
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handleExpired)
+  }, [user?.email])
+
+  useEffect(() => {
+    if (!user) return
+
+    const checkSessionHealth = async () => {
+      const token = await getValidAccessToken()
+      if (!token) {
+        notifySessionExpired(
+          "Tu sesión expiró mientras trabajabas. Inicia sesión de nuevo para seguir."
+        )
+      }
+    }
+
+    checkSessionHealth()
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        checkSessionHealth()
+      }
+    }
+
+    const interval = setInterval(checkSessionHealth, 5 * 60 * 1000)
+    document.addEventListener("visibilitychange", onVisibility)
+    return () => {
+      clearInterval(interval)
+      document.removeEventListener("visibilitychange", onVisibility)
+    }
+  }, [user])
 
   const handleLogout = () => {
     logout()
+    setOrderDraftCustomer(null)
+    setSessionExpiredModal({ open: false, reason: "", email: "" })
     setUser(null)
   }
 
-  // Si ya inició sesión, mostramos el back-office completo
   if (user) {
     return (
-      <DashboardLayout user={user} onLogout={handleLogout}>
-        {(activeTab) => {
-          if (activeTab === "inventory") {
-            return <MainPage />
-          }
+      <>
+        <DashboardLayout user={user} onLogout={handleLogout}>
+          {(activeTab, setActiveTab) => {
+            if (activeTab === "inventory") {
+              return <MainPage />
+            }
 
-          if (activeTab === "customers") {
-            return <CustomersPage />
-          }
+            if (activeTab === "orders") {
+              return (
+                <OrdersPage
+                  preselectedCustomer={orderDraftCustomer}
+                  onClearPreselectedCustomer={() => setOrderDraftCustomer(null)}
+                />
+              )
+            }
 
-          if (activeTab === "expenses") {
-            return <ExpensesPage />
-          }
+            if (activeTab === "customers") {
+              return (
+                <CustomersPage
+                  onCreateOrderForCustomer={(customer) => {
+                    setOrderDraftCustomer(customer)
+                    setActiveTab("orders")
+                  }}
+                />
+              )
+            }
 
-          return null
-        }}
-      </DashboardLayout>
+            if (activeTab === "expenses") {
+              return <ExpensesPage />
+            }
+
+            return null
+          }}
+        </DashboardLayout>
+
+        <SessionExpiredModal
+          isOpen={sessionExpiredModal.open}
+          reason={sessionExpiredModal.reason}
+          defaultEmail={sessionExpiredModal.email}
+          onReauthenticated={(freshProfile) => {
+            setUser(freshProfile)
+            setSessionExpiredModal({ open: false, reason: "", email: "" })
+          }}
+          onFullLogout={handleLogout}
+        />
+      </>
     )
   }
 
-  // Si NO ha iniciado sesión, mostramos tu vista de Login intacta
   return (
     <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#f2f2f2] px-4 text-[#222222]">
-      {/* Patrón de cuadrícula sutil usando #e2c6bc */}
       <div className="absolute inset-0 bg-[linear-gradient(to_right,#e2c6bc66_1px,transparent_1px),linear-gradient(to_bottom,#e2c6bc66_1px,transparent_1px)] bg-size-[4rem_4rem] mask-[radial-gradient(ellipse_65%_55%_at_50%_50%,#000_70%,transparent_100%)]" />
-
-      {/* Destellos ambientales cálidos ("Glow") */}
       <div className="pointer-events-none absolute -top-24 left-1/3 h-96 w-96 rounded-full bg-[#e2c6bc]/55 blur-3xl" />
       <div className="pointer-events-none absolute -bottom-24 right-1/3 h-96 w-96 rounded-full bg-[#a86d43]/20 blur-3xl" />
 
-      {/* Contenedor principal */}
       <div className="relative z-10 flex w-full max-w-sm flex-col items-center gap-6 py-6">
-        {/* Identidad de Glow Cosméticos */}
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-linear-to-br from-[#a86d43] to-[#733a22] text-lg font-bold text-[#ffffff] shadow-md shadow-[#733a22]/25">
             G

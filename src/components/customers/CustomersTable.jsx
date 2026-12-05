@@ -1,6 +1,13 @@
 import { useState } from "react"
 import { hasIncompleteCustomerData, isMissingValue } from "./CustomersPage"
 
+const formatCOP = (value) =>
+    new Intl.NumberFormat("es-CO", {
+        style: "currency",
+        currency: "COP",
+        maximumFractionDigits: 0,
+    }).format(Number.isFinite(Number(value)) ? Number(value) : 0)
+
 function FieldText({ value, fallback = "No proporciona", className = "" }) {
     if (isMissingValue(value)) {
         return (
@@ -19,6 +26,7 @@ function formatNotesPreview(notes) {
 
 export default function CustomersTable({
     customers,
+    orderStatsByCustomer = {},
     totalFiltered,
     loading,
     currentPage,
@@ -44,7 +52,6 @@ export default function CustomersTable({
         }
     }
 
-    // Estado de carga (Skeleton)
     if (loading) {
         return (
             <div className="overflow-hidden rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-5 shadow-xs">
@@ -60,7 +67,6 @@ export default function CustomersTable({
         )
     }
 
-    // Estado vacío
     if (totalFiltered === 0) {
         return (
             <div className="flex flex-col items-center justify-center rounded-2xl border border-[#e2c6bc] bg-[#ffffff] px-6 py-14 text-center shadow-xs">
@@ -97,7 +103,7 @@ export default function CustomersTable({
                             <th className="px-4 py-3.5">Cliente</th>
                             <th className="px-4 py-3.5">Contacto</th>
                             <th className="px-4 py-3.5">Ubicación</th>
-                            <th className="px-4 py-3.5">Historial / Notas</th>
+                            <th className="px-4 py-3.5">Compras / Notas</th>
                             <th className="px-4 py-3.5 text-right">Acciones</th>
                         </tr>
                     </thead>
@@ -105,6 +111,10 @@ export default function CustomersTable({
                         {customers.map((customer) => {
                             const incomplete = hasIncompleteCustomerData(customer)
                             const notesPreview = formatNotesPreview(customer.notes)
+                            const stats = orderStatsByCustomer[customer.id] || {
+                                count: 0,
+                                total: 0,
+                            }
 
                             return (
                                 <tr
@@ -114,7 +124,7 @@ export default function CustomersTable({
                                 >
                                     {/* Cliente + Documento */}
                                     <td className="px-4 py-3.5 align-top">
-                                        <div className="flex items-center gap-2">
+                                        <div className="flex flex-wrap items-center gap-1.5">
                                             <span className="font-semibold text-[#222222]">
                                                 <FieldText value={customer.full_name} />
                                             </span>
@@ -154,7 +164,7 @@ export default function CustomersTable({
                                                 </button>
                                             )}
                                         </div>
-                                        <div className="mt-0.5 max-w-[220px] truncate text-xs text-[#733a22]/85">
+                                        <div className="mt-0.5 max-w-55 truncate text-xs text-[#733a22]/85">
                                             <FieldText value={customer.email} className="text-xs" />
                                         </div>
                                     </td>
@@ -166,25 +176,41 @@ export default function CustomersTable({
                                         </div>
                                         <div
                                             title={customer.address || ""}
-                                            className="mt-0.5 max-w-[240px] truncate text-xs text-[#733a22]/85"
+                                            className="mt-0.5 max-w-60 truncate text-xs text-[#733a22]/85"
                                         >
                                             <FieldText value={customer.address} className="text-xs" />
                                         </div>
                                     </td>
 
-                                    {/* Notas / Historial */}
+                                    {/* Compras + Notas */}
                                     <td className="px-4 py-3.5 align-top">
-                                        {notesPreview ? (
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            <span
+                                                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${stats.count > 1
+                                                        ? "bg-[#733a22] text-white"
+                                                        : stats.count === 1
+                                                            ? "bg-[#e2c6bc]/65 text-[#733a22]"
+                                                            : "bg-[#f2f2f2] text-[#733a22]/70"
+                                                    }`}
+                                            >
+                                                {stats.count === 1
+                                                    ? "1 compra"
+                                                    : `${stats.count} compras`}
+                                            </span>
+                                            {stats.total > 0 && (
+                                                <span className="text-xs font-semibold text-[#222222]">
+                                                    {formatCOP(stats.total)}
+                                                </span>
+                                            )}
+                                        </div>
+
+                                        {notesPreview && (
                                             <p
                                                 title={notesPreview}
-                                                className="line-clamp-2 max-w-[260px] text-xs leading-relaxed text-[#222222]/85"
+                                                className="mt-1 line-clamp-1 max-w-65 text-xs text-[#222222]/80"
                                             >
                                                 {notesPreview}
                                             </p>
-                                        ) : (
-                                            <span className="text-xs italic text-[#733a22]/50">
-                                                No proporciona
-                                            </span>
                                         )}
                                     </td>
 
@@ -222,6 +248,10 @@ export default function CustomersTable({
                 {customers.map((customer) => {
                     const incomplete = hasIncompleteCustomerData(customer)
                     const notesPreview = formatNotesPreview(customer.notes)
+                    const stats = orderStatsByCustomer[customer.id] || {
+                        count: 0,
+                        total: 0,
+                    }
 
                     return (
                         <div
@@ -231,10 +261,20 @@ export default function CustomersTable({
                         >
                             <div className="flex items-start justify-between gap-2">
                                 <div>
-                                    <div className="flex flex-wrap items-center gap-2">
+                                    <div className="flex flex-wrap items-center gap-1.5">
                                         <h3 className="font-bold text-[#222222]">
                                             <FieldText value={customer.full_name} />
                                         </h3>
+                                        <span
+                                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${stats.count > 1
+                                                    ? "bg-[#733a22] text-white"
+                                                    : "bg-[#e2c6bc]/60 text-[#733a22]"
+                                                }`}
+                                        >
+                                            {stats.count === 1
+                                                ? "1 compra"
+                                                : `${stats.count} compras`}
+                                        </span>
                                         {incomplete && (
                                             <span className="rounded-full bg-[#e2c6bc]/50 px-2 py-0.5 text-[10px] font-semibold text-[#733a22]">
                                                 Incompleto
@@ -263,9 +303,11 @@ export default function CustomersTable({
                                 <span>
                                     Tel: <FieldText value={customer.phone} className="font-medium" />
                                 </span>
-                                <span className="truncate">
-                                    Correo: <FieldText value={customer.email} />
-                                </span>
+                                {stats.total > 0 && (
+                                    <span className="font-semibold text-[#733a22]">
+                                        Total: {formatCOP(stats.total)}
+                                    </span>
+                                )}
                             </div>
 
                             {notesPreview && (

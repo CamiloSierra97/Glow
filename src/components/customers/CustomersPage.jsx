@@ -27,8 +27,9 @@ export function hasIncompleteCustomerData(customer) {
     ].some(isMissingValue)
 }
 
-export default function CustomersPage() {
+export default function CustomersPage({ onCreateOrderForCustomer }) {
     const [customers, setCustomers] = useState([])
+    const [orders, setOrders] = useState([])
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState("")
 
@@ -44,19 +45,27 @@ export default function CustomersPage() {
     const [isFormOpen, setIsFormOpen] = useState(false)
     const [editingCustomer, setEditingCustomer] = useState(null)
 
-    const fetchCustomers = useCallback(async () => {
+    const fetchCustomersAndOrders = useCallback(async () => {
         setLoading(true)
         setError("")
 
         try {
-            const { data } = await supabaseRest.get("/customers", {
-                params: {
-                    select: "*",
-                    order: "created_at.desc",
-                },
-            })
+            const [customersRes, ordersRes] = await Promise.all([
+                supabaseRest.get("/customers", {
+                    params: {
+                        select: "*",
+                        order: "created_at.desc",
+                    },
+                }),
+                supabaseRest.get("/orders", {
+                    params: {
+                        select: "id,customer_id,total_amount",
+                    },
+                }),
+            ])
 
-            setCustomers(Array.isArray(data) ? data : [])
+            setCustomers(Array.isArray(customersRes.data) ? customersRes.data : [])
+            setOrders(Array.isArray(ordersRes.data) ? ordersRes.data : [])
         } catch (err) {
             const apiMsg =
                 err?.response?.data?.message ||
@@ -69,10 +78,22 @@ export default function CustomersPage() {
     }, [])
 
     useEffect(() => {
-        fetchCustomers()
-    }, [fetchCustomers])
+        fetchCustomersAndOrders()
+    }, [fetchCustomersAndOrders])
 
-    // Ciudades únicas disponibles para filtrar
+    const orderStatsByCustomer = useMemo(() => {
+        const map = {}
+        for (const o of orders) {
+            if (!o.customer_id) continue
+            if (!map[o.customer_id]) {
+                map[o.customer_id] = { count: 0, total: 0 }
+            }
+            map[o.customer_id].count += 1
+            map[o.customer_id].total += Number(o.total_amount ?? 0)
+        }
+        return map
+    }, [orders])
+
     const cityOptions = useMemo(() => {
         const cities = new Set()
         customers.forEach((c) => {
@@ -83,7 +104,6 @@ export default function CustomersPage() {
         return Array.from(cities).sort((a, b) => a.localeCompare(b, "es"))
     }, [customers])
 
-    // Filtrado en memoria rápido y limpio
     const filteredCustomers = useMemo(() => {
         const q = search.trim().toLowerCase()
 
@@ -152,7 +172,7 @@ export default function CustomersPage() {
     const handleSavedCustomer = async () => {
         setIsFormOpen(false)
         setEditingCustomer(null)
-        await fetchCustomers()
+        await fetchCustomersAndOrders()
     }
 
     const hasActiveFilters =
@@ -171,7 +191,7 @@ export default function CustomersPage() {
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex flex-wrap items-center gap-2.5">
                     <p className="text-xs text-[#733a22]/85 sm:text-sm">
-                        Directorio de clientas, datos de contacto e historial de productos.
+                        Directorio de clientas, datos de contacto e historial acumulado de compras.
                     </p>
                     <span className="rounded-full bg-[#e2c6bc]/45 px-2.5 py-0.5 text-xs font-semibold text-[#733a22]">
                         {filteredCustomers.length} de {customers.length}
@@ -201,13 +221,13 @@ export default function CustomersPage() {
                 onResetFilters={handleResetFilters}
             />
 
-            {/* Error de conexión / permisos */}
+            {/* Error */}
             {error && (
                 <div className="flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
                     <span>{error}</span>
                     <button
                         type="button"
-                        onClick={fetchCustomers}
+                        onClick={fetchCustomersAndOrders}
                         className="cursor-pointer font-semibold underline"
                     >
                         Reintentar
@@ -218,6 +238,7 @@ export default function CustomersPage() {
             {/* Tabla / Cards + Paginación */}
             <CustomersTable
                 customers={paginatedCustomers}
+                orderStatsByCustomer={orderStatsByCustomer}
                 totalFiltered={filteredCustomers.length}
                 loading={loading}
                 currentPage={safePage}
@@ -238,6 +259,14 @@ export default function CustomersPage() {
                     setIsDetailOpen(false)
                     handleOpenEdit(customer)
                 }}
+                onCreateOrderForCustomer={
+                    typeof onCreateOrderForCustomer === "function"
+                        ? (customer) => {
+                            setIsDetailOpen(false)
+                            onCreateOrderForCustomer(customer)
+                        }
+                        : undefined
+                }
             />
 
             {/* Modal de crear / editar */}
@@ -249,6 +278,9 @@ export default function CustomersPage() {
                     setEditingCustomer(null)
                 }}
                 onSaved={handleSavedCustomer}
+                onSelectExistingCustomer={(existing) => {
+                    setEditingCustomer(existing)
+                }}
             />
         </section>
     )

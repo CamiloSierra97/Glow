@@ -2,6 +2,8 @@ import { useEffect, useState } from "react"
 import { supabaseRest } from "../../lib/supabaseApi"
 import { isMissingValue } from "./CustomersPage"
 
+const EMPTY_LABEL = "No proporciona"
+
 const INITIAL_FORM = {
     full_name: "",
     document_id: "",
@@ -16,6 +18,14 @@ function toEditableInput(value) {
     return isMissingValue(value) ? "" : String(value).trim()
 }
 
+function normalizeDocumentId(value) {
+    const cleaned = String(value || "").trim()
+    if (!cleaned || cleaned.toLowerCase() === EMPTY_LABEL.toLowerCase()) {
+        return null
+    }
+    return cleaned
+}
+
 function toStoredField(value) {
     const cleaned = String(value || "").trim()
     return cleaned === "" ? EMPTY_LABEL : cleaned
@@ -26,17 +36,20 @@ export default function CustomerFormModal({
     customer,
     onClose,
     onSaved,
+    onSelectExistingCustomer,
 }) {
     const isEditing = Boolean(customer?.id)
 
     const [form, setForm] = useState(INITIAL_FORM)
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState("")
+    const [duplicateCustomer, setDuplicateCustomer] = useState(null)
 
     useEffect(() => {
         if (!isOpen) return
 
         setError("")
+        setDuplicateCustomer(null)
         if (customer) {
             setForm({
                 full_name: toEditableInput(customer.full_name),
@@ -55,10 +68,40 @@ export default function CustomerFormModal({
     if (!isOpen) return null
 
     const handleChange = (field) => (e) => {
+        if (field === "document_id") {
+            setDuplicateCustomer(null)
+        }
         setForm((prev) => ({
             ...prev,
             [field]: e.target.value,
         }))
+    }
+
+    const checkDuplicateDocument = async (docClean) => {
+        if (!docClean) return null
+        const { data } = await supabaseRest.get("/customers", {
+            params: {
+                select: "id,full_name,document_id,phone,email,city,address,notes,created_at",
+                document_id: `eq.${docClean}`,
+                limit: 5,
+            },
+        })
+        if (!Array.isArray(data)) return null
+        return data.find((row) => row.id !== customer?.id) || null
+    }
+
+    const handleDocumentBlur = async () => {
+        const docClean = normalizeDocumentId(form.document_id)
+        if (!docClean) {
+            setDuplicateCustomer(null)
+            return
+        }
+        try {
+            const existing = await checkDuplicateDocument(docClean)
+            setDuplicateCustomer(existing)
+        } catch {
+            // La validación definitiva se vuelve a ejecutar al enviar
+        }
     }
 
     const handleSubmit = async (e) => {
@@ -71,39 +114,61 @@ export default function CustomerFormModal({
             return
         }
 
-        const payload = {
-            full_name: trimmedName,
-            document_id: toStoredField(form.document_id),
-            phone: toStoredField(form.phone),
-            email: toStoredField(form.email).toLowerCase() === EMPTY_LABEL.toLowerCase()
-                ? EMPTY_LABEL
-                : toStoredField(form.email).toLowerCase(),
-            city: toStoredField(form.city),
-            address: toStoredField(form.address),
-            notes: toStoredField(form.notes),
-        }
+        const docClean = normalizeDocumentId(form.document_id)
+        const storedEmail = toStoredField(form.email)
 
         setSaving(true)
         try {
+            if (docClean) {
+                const existing = await checkDuplicateDocument(docClean)
+                if (existing) {
+                    setDuplicateCustomer(existing)
+                    setError(
+                        `La cédula ${docClean} ya pertenece a ${existing.full_name}. Puedes abrir su ficha para editarla o registrarle un pedido nuevo.`
+                    )
+                    setSaving(false)
+                    return
+                }
+            }
+
+            const payload = {
+                full_name: trimmedName,
+                document_id: docClean,
+                phone: toStoredField(form.phone),
+                email:
+                    storedEmail.toLowerCase() === EMPTY_LABEL.toLowerCase()
+                        ? EMPTY_LABEL
+                        : storedEmail.toLowerCase(),
+                city: toStoredField(form.city),
+                address: toStoredField(form.address),
+                notes: toStoredField(form.notes),
+            }
+
+            let savedRecord = null
             if (isEditing) {
-                await supabaseRest.patch("/customers", payload, {
+                const { data } = await supabaseRest.patch("/customers", payload, {
                     params: { id: `eq.${customer.id}` },
                     headers: { Prefer: "return=representation" },
                 })
+                savedRecord = Array.isArray(data) ? data[0] : data
             } else {
-                await supabaseRest.post("/customers", payload, {
+                const { data } = await supabaseRest.post("/customers", payload, {
                     headers: { Prefer: "return=representation" },
                 })
+                savedRecord = Array.isArray(data) ? data[0] : data
             }
 
             if (onSaved) {
-                await onSaved()
+                await onSaved(savedRecord)
             }
         } catch (err) {
+            const pgCode = err?.response?.data?.code
             const apiMsg =
-                err?.response?.data?.message ||
-                err?.message ||
-                "No se pudo guardar el cliente."
+                pgCode === "23505"
+                    ? "Ya existe un cliente registrado con ese número de cédula."
+                    : err?.response?.data?.message ||
+                    err?.message ||
+                    "No se pudo guardar el cliente."
             setError(apiMsg)
         } finally {
             setSaving(false)
@@ -144,7 +209,30 @@ export default function CustomerFormModal({
                             </div>
                         )}
 
-                        {/* Nombre completo (Obligatorio por CHECK constraint) */}
+                        {duplicateCustomer && (
+                            <div className="flex flex-col gap-2 rounded-xl border border-amber-300 bg-amber-50/90 p-3 text-xs text-amber-950 sm:flex-row sm:items-center sm:justify-between">
+                                <div>
+                                    <p className="font-bold">
+                                        Cédula ya registrada: {duplicateCustomer.full_name}
+                                    </p>
+                                    <p className="mt-0.5 text-amber-800">
+                                        Tel: {duplicateCustomer.phone || EMPTY_LABEL} •{" "}
+                                        {duplicateCustomer.city || EMPTY_LABEL}
+                                    </p>
+                                </div>
+                                {typeof onSelectExistingCustomer === "function" && (
+                                    <button
+                                        type="button"
+                                        onClick={() => onSelectExistingCustomer(duplicateCustomer)}
+                                        className="shrink-0 cursor-pointer rounded-lg bg-[#733a22] px-3 py-1.5 font-semibold text-white transition hover:bg-[#a86d43]"
+                                    >
+                                        Editar existente
+                                    </button>
+                                )}
+                            </div>
+                        )}
+
+                        {/* Nombre completo */}
                         <div>
                             <label className="mb-1 block text-xs font-semibold text-[#222222]">
                                 Nombre completo <span className="text-[#a86d43]">*</span>
@@ -169,7 +257,8 @@ export default function CustomerFormModal({
                                     type="text"
                                     value={form.document_id}
                                     onChange={handleChange("document_id")}
-                                    placeholder={EMPTY_LABEL}
+                                    onBlur={handleDocumentBlur}
+                                    placeholder="Sin puntos ni espacios"
                                     className="w-full rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/60 px-3.5 py-2.5 text-sm text-[#222222] placeholder-[#733a22]/45 outline-none transition focus:border-[#a86d43] focus:bg-[#ffffff]"
                                 />
                             </div>
@@ -231,10 +320,10 @@ export default function CustomerFormModal({
                             />
                         </div>
 
-                        {/* Notas / Historial */}
+                        {/* Notas */}
                         <div>
                             <label className="mb-1 block text-xs font-semibold text-[#222222]">
-                                Historial de productos / Notas
+                                Notas del cliente
                             </label>
                             <textarea
                                 rows={3}
@@ -244,7 +333,7 @@ export default function CustomerFormModal({
                                 className="w-full resize-y rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/60 px-3.5 py-2.5 text-sm text-[#222222] placeholder-[#733a22]/45 outline-none transition focus:border-[#a86d43] focus:bg-[#ffffff]"
                             />
                             <p className="mt-1 text-[11px] text-[#733a22]/75">
-                                Los campos opcionales que dejes vacíos se guardarán automáticamente como &ldquo;No proporciona&rdquo;.
+                                Si dejas la cédula vacía se guarda como NULL para evitar conflictos; los demás campos opcionales vacíos quedan como &ldquo;No proporciona&rdquo;.
                             </p>
                         </div>
                     </div>
