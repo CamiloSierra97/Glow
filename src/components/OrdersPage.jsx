@@ -117,6 +117,7 @@ export default function OrdersPage({ preselectedCustomer, onClearPreselectedCust
                     params: {
                         select: "id,name,variant_name,sku,stock_qty,unit_cost,unit_price,active",
                         active: "eq.true",
+                        deleted: "eq.false",
                         order: "name.asc",
                     },
                 }),
@@ -374,6 +375,7 @@ export default function OrdersPage({ preselectedCustomer, onClearPreselectedCust
                 params: {
                     select: "id,full_name,document_id,phone,city,address",
                     document_id: `eq.${docClean}`,
+                    deleted: "eq.false",
                     limit: 1,
                 },
             })

@@ -1,27 +1,4 @@
 import { supabaseRest } from "../lib/supabaseApi";
-import axios from "axios";
-
-const SUPABASE_URL =
-  import.meta.env.SUPABASE_URL ||
-  import.meta.env.VITE_SUPABASE_URL ||
-  "https://cxznyiscxyvovvhgdtak.supabase.co";
-
-const SUPABASE_ANON_KEY =
-  import.meta.env.SUPABASE_ANON_KEY ||
-  import.meta.env.VITE_SUPABASE_ANON_KEY ||
-  "";
-
-const TOKEN_KEY = "sb_access_token";
-
-function getHeaders(extra = {}) {
-  const token = localStorage.getItem(TOKEN_KEY);
-  return {
-    apikey: SUPABASE_ANON_KEY,
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    "Content-Type": "application/json",
-    ...extra,
-  };
-}
 
 export async function getProducts() {
   const { data } = await supabaseRest.get("/products", {
@@ -37,13 +14,12 @@ export async function getProducts() {
 }
 
 export async function updateProductStock(id, stock_qty) {
-  const response = await axios.patch(
-    `${SUPABASE_URL}/rest/v1/products`,
+  const response = await supabaseRest.patch(
+    "/products",
     { stock_qty },
     {
       params: { id: `eq.${id}` },
       headers: {
-        ...getHeaders(),
         Prefer: "return=representation",
       },
     }
@@ -55,26 +31,25 @@ export async function updateProductStock(id, stock_qty) {
 async function getOrCreateBrandId(brandName) {
   const cleanName = (brandName || "Sin marca").trim();
 
-  const { data: existing } = await axios.get(`${SUPABASE_URL}/rest/v1/brands`, {
+  const { data: existing } = await supabaseRest.get("/brands", {
     params: {
       select: "id,name",
       name: `ilike.${cleanName}`,
       limit: 1,
     },
-    headers: getHeaders(),
   });
 
   if (Array.isArray(existing) && existing.length > 0) {
     return existing[0].id;
   }
 
-  const { data: createdBrand } = await axios.post(
-    `${SUPABASE_URL}/rest/v1/brands`,
+  const { data: createdBrand } = await supabaseRest.post(
+    "/brands",
     { name: cleanName, active: true },
     {
-      headers: getHeaders({
+      headers: {
         Prefer: "return=representation",
-      }),
+      },
     }
   );
 
@@ -99,10 +74,10 @@ export async function createProduct(payload) {
     active: true,
   };
 
-  const { data } = await axios.post(`${SUPABASE_URL}/rest/v1/products`, body, {
-    headers: getHeaders({
+  const { data } = await supabaseRest.post("/products", body, {
+    headers: {
       Prefer: "return=representation",
-    }),
+    },
   });
 
   const created = Array.isArray(data) ? data[0] : data;

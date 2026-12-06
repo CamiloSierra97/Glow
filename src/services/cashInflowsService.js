@@ -1,25 +1,4 @@
-import axios from "axios";
-import { supabaseRest, ACCESS_TOKEN_KEY } from "../lib/supabaseApi";
-
-const SUPABASE_URL =
-    import.meta.env.SUPABASE_URL ||
-    import.meta.env.VITE_SUPABASE_URL ||
-    "https://cxznyiscxyvovvhgdtak.supabase.co";
-
-const SUPABASE_ANON_KEY =
-    import.meta.env.SUPABASE_ANON_KEY ||
-    import.meta.env.VITE_SUPABASE_ANON_KEY ||
-    "";
-
-function getAuthHeaders(extra = {}) {
-    const token = localStorage.getItem(ACCESS_TOKEN_KEY);
-    return {
-        apikey: SUPABASE_ANON_KEY,
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        "Content-Type": "application/json",
-        ...extra,
-    };
-}
+import { supabaseRest } from "../lib/supabaseApi";
 
 export async function getCashInflows() {
     const { data } = await supabaseRest.get("/cash_inflows", {
@@ -33,17 +12,17 @@ export async function getCashInflows() {
 }
 
 export async function createCashInflow({ inflow_date, amount, source_reason }) {
-    const { data } = await axios.post(
-        `${SUPABASE_URL}/rest/v1/cash_inflows`,
+    const { data } = await supabaseRest.post(
+        "/cash_inflows",
         {
             inflow_date,
             amount: Number(amount),
             source_reason: String(source_reason || "").trim() || "Ingreso en caja",
         },
         {
-            headers: getAuthHeaders({
+            headers: {
                 Prefer: "return=representation",
-            }),
+            },
         }
     );
 
@@ -68,8 +47,8 @@ export async function settleOrdersPayout({
 
     if (Array.isArray(orderIds) && orderIds.length > 0) {
         const formattedIds = orderIds.map((id) => `"${id}"`).join(",");
-        await axios.patch(
-            `${SUPABASE_URL}/rest/v1/orders`,
+        await supabaseRest.patch(
+            "/orders",
             {
                 payout_status: "Recibido",
                 payout_date: inflow_date,
@@ -77,9 +56,9 @@ export async function settleOrdersPayout({
             },
             {
                 params: { id: `in.(${formattedIds})` },
-                headers: getAuthHeaders({
+                headers: {
                     Prefer: "return=representation",
-                }),
+                },
             }
         );
     }

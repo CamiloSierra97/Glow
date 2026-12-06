@@ -114,9 +114,10 @@ export default function DashboardPage({ onNavigateTab }) {
                 getExpenses(),
                 getCashInflows().catch(() => []),
                 supabaseRest
-                    .get("/order_items", {
+                    .get("/customers", {
                         params: {
-                            select: "id,order_id,product_id,quantity,unit_price,unit_cost",
+                            select: "id,full_name,phone,city",
+                            deleted: "eq.false",
                         },
                     })
                     .catch(() => ({ data: [] })),
@@ -643,8 +644,8 @@ export default function DashboardPage({ onNavigateTab }) {
                             onDrop={(e) => handleDrop(e, sectionId)}
                             onDragEnd={handleDragEnd}
                             className={`transition-all rounded-2xl ${isDragOver
-                                    ? "ring-2 ring-[#a86d43] ring-offset-2 bg-[#e2c6bc]/15"
-                                    : ""
+                                ? "ring-2 ring-[#a86d43] ring-offset-2 bg-[#e2c6bc]/15"
+                                : ""
                                 }`}
                         >
                             {editMode && (

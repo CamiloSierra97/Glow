@@ -1,19 +1,5 @@
-import axios from "axios";
-import { supabaseRest, ACCESS_TOKEN_KEY } from "../lib/supabaseApi";
+import { supabaseRest } from "../lib/supabaseApi";
 import { getCurrentProfile } from "./authService";
-
-const SUPABASE_URL = import.meta.env.SUPABASE_URL;
-const SUPABASE_ANON_KEY = import.meta.env.SUPABASE_ANON_KEY;
-
-function getAuthHeaders(extra = {}) {
-  const token = localStorage.getItem(ACCESS_TOKEN_KEY);
-  return {
-    apikey: SUPABASE_ANON_KEY,
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    "Content-Type": "application/json",
-    ...extra,
-  };
-}
 
 export async function getExpenses() {
   const { data } = await supabaseRest.get("/expenses", {
@@ -39,10 +25,10 @@ export async function createExpense(payload) {
     ...(profile?.id ? { created_by: profile.id } : {}),
   };
 
-  const { data } = await axios.post(`${SUPABASE_URL}/rest/v1/expenses`, body, {
-    headers: getAuthHeaders({
+  const { data } = await supabaseRest.post("/expenses", body, {
+    headers: {
       Prefer: "return=representation",
-    }),
+    },
   });
 
   return Array.isArray(data) ? data[0] : data;
@@ -57,13 +43,13 @@ export async function updateExpense(id, payload) {
     amount: Number(payload.amount),
   };
 
-  const { data } = await axios.patch(`${SUPABASE_URL}/rest/v1/expenses`, body, {
+  const { data } = await supabaseRest.patch("/expenses", body, {
     params: {
       id: `eq.${id}`,
     },
-    headers: getAuthHeaders({
+    headers: {
       Prefer: "return=representation",
-    }),
+    },
   });
 
   return Array.isArray(data) ? data[0] : data;
