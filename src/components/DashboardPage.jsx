@@ -116,7 +116,8 @@ export default function DashboardPage({ onNavigateTab }) {
                 supabaseRest
                     .get("/order_items", {
                         params: {
-                            select: "id,order_id,product_id,quantity,unit_price,unit_cost",
+                            select:
+                                "id,order_id,product_id,quantity,unit_price,unit_cost,products(id,name,variant_name,unit_price,unit_cost,brand_id,brands(id,name))",
                         },
                     })
                     .catch(() => ({ data: [] })),
@@ -316,14 +317,29 @@ export default function DashboardPage({ onNavigateTab }) {
             customerSpend.set(custKey, prevCust);
 
             const lineItems = itemsByOrder.get(order.id) || [];
+            const rawLinesSubtotal = lineItems.reduce((sum, li) => {
+                const prod = li.products || productMap.get(li.product_id);
+                const qty = Number(li.quantity ?? 0);
+                const rawLinePrice = Number(li.unit_price ?? 0);
+                const unitPrice =
+                    rawLinePrice > 0 ? rawLinePrice : Number(prod?.unit_price ?? 0);
+                return sum + qty * unitPrice;
+            }, 0);
+
             for (const li of lineItems) {
-                const prod = productMap.get(li.product_id);
+                const prod = li.products || productMap.get(li.product_id);
                 const qty = Number(li.quantity ?? 0);
                 const rawLinePrice = Number(li.unit_price ?? 0);
                 const fallbackProdPrice = Number(prod?.unit_price ?? 0);
                 const effectiveUnitPrice =
                     rawLinePrice > 0 ? rawLinePrice : fallbackProdPrice;
                 const lineSubtotal = qty * effectiveUnitPrice;
+                const lineNetShare =
+                    rawLinesSubtotal > 0
+                        ? (lineSubtotal / rawLinesSubtotal) * orderNet
+                        : lineItems.length > 0
+                            ? orderNet / lineItems.length
+                            : orderNet;
                 const unitCost = Number(li.unit_cost ?? prod?.unit_cost ?? 0);
                 const brandName = prod?.brands?.name || prod?.brand_name || "Sin marca";
                 const itemName = prod
@@ -342,7 +358,7 @@ export default function DashboardPage({ onNavigateTab }) {
                     netSales: 0,
                 };
                 prevItem.units += qty;
-                prevItem.netSales += lineSubtotal;
+                prevItem.netSales += lineNetShare;
                 itemStats.set(itemName, prevItem);
 
                 const prevBrand = brandStats.get(brandName) || {
@@ -351,7 +367,7 @@ export default function DashboardPage({ onNavigateTab }) {
                     netSales: 0,
                 };
                 prevBrand.units += qty;
-                prevBrand.netSales += lineSubtotal;
+                prevBrand.netSales += lineNetShare;
                 brandStats.set(brandName, prevBrand);
 
                 joinedRows.push({
@@ -362,7 +378,7 @@ export default function DashboardPage({ onNavigateTab }) {
                     brandName,
                     productName: itemName,
                     qty,
-                    netValue: lineSubtotal > 0 ? lineSubtotal : orderNet,
+                    netValue: lineNetShare > 0 ? lineNetShare : orderNet,
                     status: st,
                 });
             }
