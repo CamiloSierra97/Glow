@@ -37,8 +37,8 @@ function ChartTypeSwitcher({ value, onChange }) {
                         type="button"
                         onClick={() => onChange(opt.id)}
                         className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${active
-                                ? "bg-[#733a22] text-white shadow-2xs"
-                                : "text-[#733a22] hover:bg-[#e2c6bc]/30"
+                            ? "bg-[#733a22] text-white shadow-2xs"
+                            : "text-[#733a22] hover:bg-[#e2c6bc]/30"
                             }`}
                     >
                         <Icon className="w-3 h-3" />
@@ -59,6 +59,8 @@ export default function DashboardChartsSection({
     const renderTimelineChart = () => {
         const type = chartTypes.timeline;
         const commonProps = { data: chartData };
+        const incomeColor = "#15803d";
+        const expenseColor = "#dc2626";
 
         if (type === "line") {
             return (
@@ -75,17 +77,17 @@ export default function DashboardChartsSection({
                         type="monotone"
                         dataKey="ventasNetas"
                         name="Ventas Netas"
-                        stroke="#733a22"
+                        stroke={incomeColor}
                         strokeWidth={2.5}
-                        dot={{ r: 4 }}
+                        dot={{ r: 4, fill: incomeColor }}
                     />
                     <Line
                         type="monotone"
                         dataKey="gastos"
                         name="Gastos"
-                        stroke="#a86d43"
+                        stroke={expenseColor}
                         strokeWidth={2.5}
-                        dot={{ r: 4 }}
+                        dot={{ r: 4, fill: expenseColor }}
                     />
                 </LineChart>
             );
@@ -106,16 +108,16 @@ export default function DashboardChartsSection({
                         type="monotone"
                         dataKey="ventasNetas"
                         name="Ventas Netas"
-                        stroke="#733a22"
-                        fill="#733a22"
+                        stroke={incomeColor}
+                        fill={incomeColor}
                         fillOpacity={0.22}
                     />
                     <Area
                         type="monotone"
                         dataKey="gastos"
                         name="Gastos"
-                        stroke="#a86d43"
-                        fill="#a86d43"
+                        stroke={expenseColor}
+                        fill={expenseColor}
                         fillOpacity={0.22}
                     />
                 </AreaChart>
@@ -132,8 +134,8 @@ export default function DashboardChartsSection({
                 />
                 <Tooltip formatter={(val) => formatCOP(val)} />
                 <Legend wrapperStyle={{ fontSize: "12px" }} />
-                <Bar dataKey="ventasNetas" name="Ventas Netas" fill="#733a22" radius={[6, 6, 0, 0]} />
-                <Bar dataKey="gastos" name="Gastos" fill="#a86d43" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="ventasNetas" name="Ventas Netas" fill={incomeColor} radius={[6, 6, 0, 0]} />
+                <Bar dataKey="gastos" name="Gastos" fill={expenseColor} radius={[6, 6, 0, 0]} />
             </BarChart>
         );
     };
