@@ -22,7 +22,7 @@ const ORDER_STATUSES = [
     { value: "Cancelado", label: "Cancelado" },
 ]
 
-const CHANNELS = ["WhatsApp", "Instagram", "Facebook", "TikTok"]
+const CHANNELS = ["WhatsApp", "Instagram", "Facebook", "TikTok", "Página Web"]
 
 const PAYMENT_METHODS = [
     "Transferencia",
