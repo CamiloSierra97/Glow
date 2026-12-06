@@ -322,6 +322,11 @@ export default function OrdersPage({ preselectedCustomer, onClearPreselectedCust
     const [deletingOrder, setDeletingOrder] = useState(false)
 
     const handleStatusChange = async (orderId, nextStatus) => {
+        const prevOrder = orders.find((o) => o.id === orderId)
+        const wasCancelled = prevOrder?.status === "Cancelado"
+        const isBecomingCancelled = nextStatus === "Cancelado" && !wasCancelled
+
+        setError("")
         setOrders((prev) =>
             prev.map((o) =>
                 o.id === orderId
@@ -333,10 +338,36 @@ export default function OrdersPage({ preselectedCustomer, onClearPreselectedCust
                     : o
             )
         )
+
         try {
             await updateOrderStatus(orderId, nextStatus)
-        } catch {
-            loadData()
+
+            if (isBecomingCancelled) {
+                const { data: itemsData } = await supabaseRest.get("/order_items", {
+                    params: {
+                        select: "product_id,quantity",
+                        order_id: `eq.${orderId}`,
+                    },
+                })
+                const items = Array.isArray(itemsData) ? itemsData : []
+
+                for (const item of items) {
+                    if (!item.product_id || !Number(item.quantity)) continue
+                    const prod = products.find((p) => p.id === item.product_id)
+                    if (!prod) continue
+                    const restoredQty = Number(prod.stock_qty ?? 0) + Number(item.quantity)
+                    await updateProductStock(item.product_id, restoredQty)
+                }
+
+                await loadData()
+            }
+        } catch (err) {
+            setError(
+                err?.response?.data?.message ||
+                err?.message ||
+                "No se pudo actualizar el estado del pedido."
+            )
+            await loadData()
         }
     }
 
@@ -414,7 +445,31 @@ export default function OrdersPage({ preselectedCustomer, onClearPreselectedCust
             return
         }
 
+        // Consolidar cantidades por producto y validar stock disponible
+        const qtyByProduct = new Map()
+        for (const item of orderItemsDraft) {
+            const qty = Number(item.quantity || 0)
+            if (!item.product_id || qty <= 0) {
+                setFormError("Revisa las cantidades de los productos en el pedido.")
+                return
+            }
+            qtyByProduct.set(item.product_id, (qtyByProduct.get(item.product_id) || 0) + qty)
+        }
+
+        for (const [productId, requestedQty] of qtyByProduct.entries()) {
+            const prod = products.find((p) => p.id === productId)
+            const available = Number(prod?.stock_qty ?? 0)
+            if (prod && requestedQty > available) {
+                setFormError(
+                    `Stock insuficiente para "${prod.name}": solicitas ${requestedQty} y hay ${available} disponibles.`
+                )
+                return
+            }
+        }
+
         setSaving(true)
+        let createdOrderId = null
+
         try {
             const customerRecord = await resolveOrCreateCustomer()
 
@@ -432,16 +487,16 @@ export default function OrdersPage({ preselectedCustomer, onClearPreselectedCust
                 notes: summaryNotes,
             })
 
-            const orderId = Array.isArray(createdOrder)
+            createdOrderId = Array.isArray(createdOrder)
                 ? createdOrder[0]?.id
                 : createdOrder?.id
 
-            if (!orderId) {
+            if (!createdOrderId) {
                 throw new Error("Se creó el pedido pero no se obtuvo su ID para guardar los ítems.")
             }
 
             const itemsPayload = orderItemsDraft.map((item) => ({
-                order_id: orderId,
+                order_id: createdOrderId,
                 product_id: item.product_id,
                 quantity: Number(item.quantity),
                 unit_price: Number(item.unit_price),
@@ -452,10 +507,25 @@ export default function OrdersPage({ preselectedCustomer, onClearPreselectedCust
                 headers: { Prefer: "return=representation" },
             })
 
+            // Descontar stock en productos
+            for (const [productId, requestedQty] of qtyByProduct.entries()) {
+                const prod = products.find((p) => p.id === productId)
+                const currentQty = Number(prod?.stock_qty ?? 0)
+                const nextQty = Math.max(0, currentQty - requestedQty)
+                await updateProductStock(productId, nextQty)
+            }
+
             setIsCreateOpen(false)
             resetOrderForm()
             await loadData()
         } catch (err) {
+            if (createdOrderId) {
+                try {
+                    await deleteOrder(createdOrderId)
+                } catch {
+                    // Evitar ocultar el error original si falla la limpieza
+                }
+            }
             setFormError(
                 err?.response?.data?.message ||
                 err?.message ||

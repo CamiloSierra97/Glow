@@ -4,6 +4,8 @@ export default function CustomersToolbar({
     selectedCity,
     onCityChange,
     cityOptions,
+    segmentFilter = "ALL",
+    onSegmentChange,
     onlyIncomplete,
     onToggleIncomplete,
     hasActiveFilters,
@@ -13,7 +15,7 @@ export default function CustomersToolbar({
         <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-4 shadow-xs">
             <div className="grid grid-cols-1 gap-3 md:grid-cols-12 md:items-center">
                 {/* Buscador principal */}
-                <div className="relative md:col-span-5">
+                <div className="relative md:col-span-4">
                     <input
                         type="text"
                         value={search}
@@ -34,7 +36,7 @@ export default function CustomersToolbar({
                 </div>
 
                 {/* Filtro por ciudad */}
-                <div className="md:col-span-3">
+                <div className="md:col-span-2">
                     <select
                         value={selectedCity}
                         onChange={(e) => onCityChange(e.target.value)}
@@ -50,14 +52,28 @@ export default function CustomersToolbar({
                     </select>
                 </div>
 
+                {/* Segmento CRM */}
+                <div className="md:col-span-2">
+                    <select
+                        value={segmentFilter}
+                        onChange={(e) => onSegmentChange?.(e.target.value)}
+                        aria-label="Filtrar por relación o compras"
+                        className="w-full cursor-pointer rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/65 px-3 py-2.5 text-sm text-[#222222] transition outline-none focus:border-[#a86d43] focus:bg-[#ffffff]"
+                    >
+                        <option value="ALL">Todos los segmentos</option>
+                        <option value="RECURRING">Recurrentes (2+ compras)</option>
+                        <option value="NO_ORDERS">Sin compras aún</option>
+                    </select>
+                </div>
+
                 {/* Filtro rápido de datos incompletos */}
                 <div className="md:col-span-2">
                     <button
                         type="button"
                         onClick={onToggleIncomplete}
                         className={`flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold transition sm:text-sm ${onlyIncomplete
-                                ? "border-[#733a22] bg-[#733a22] text-[#ffffff]"
-                                : "border-[#e2c6bc] bg-[#f2f2f2]/65 text-[#733a22] hover:bg-[#e2c6bc]/35"
+                            ? "border-[#733a22] bg-[#733a22] text-[#ffffff]"
+                            : "border-[#e2c6bc] bg-[#f2f2f2]/65 text-[#733a22] hover:bg-[#e2c6bc]/35"
                             }`}
                     >
                         <span
@@ -75,8 +91,8 @@ export default function CustomersToolbar({
                         onClick={onResetFilters}
                         disabled={!hasActiveFilters}
                         className={`w-full cursor-pointer rounded-xl border px-3 py-2.5 text-xs font-semibold transition sm:text-sm ${hasActiveFilters
-                                ? "border-[#e2c6bc] bg-[#ffffff] text-[#733a22] hover:bg-[#e2c6bc]/30"
-                                : "cursor-not-allowed border-[#e2c6bc]/50 bg-[#f2f2f2]/40 text-[#733a22]/40"
+                            ? "border-[#e2c6bc] bg-[#ffffff] text-[#733a22] hover:bg-[#e2c6bc]/30"
+                            : "cursor-not-allowed border-[#e2c6bc]/50 bg-[#f2f2f2]/40 text-[#733a22]/40"
                             }`}
                     >
                         Limpiar filtros

@@ -49,6 +49,7 @@ export default function CustomersPage({ onCreateOrderForCustomer }) {
     // Filtros y paginación
     const [search, setSearch] = useState("")
     const [selectedCity, setSelectedCity] = useState("ALL")
+    const [segmentFilter, setSegmentFilter] = useState("ALL")
     const [onlyIncomplete, setOnlyIncomplete] = useState(false)
     const [currentPage, setCurrentPage] = useState(1)
 
@@ -77,7 +78,7 @@ export default function CustomersPage({ onCreateOrderForCustomer }) {
                 }),
                 supabaseRest.get("/orders", {
                     params: {
-                        select: "id,customer_id,total_amount",
+                        select: "id,customer_id,total_amount,status,order_date,created_at",
                         deleted: "eq.false",
                     },
                 }),
@@ -103,12 +104,24 @@ export default function CustomersPage({ onCreateOrderForCustomer }) {
     const orderStatsByCustomer = useMemo(() => {
         const map = {}
         for (const o of orders) {
-            if (!o.customer_id) continue
+            if (!o.customer_id || o.status === "Cancelado") continue
             if (!map[o.customer_id]) {
-                map[o.customer_id] = { count: 0, total: 0 }
+                map[o.customer_id] = { count: 0, total: 0, lastOrderDate: null }
             }
             map[o.customer_id].count += 1
             map[o.customer_id].total += Number(o.total_amount ?? 0)
+
+            const rawDate = o.order_date || o.created_at
+            if (rawDate) {
+                const ts = new Date(rawDate).getTime()
+                if (
+                    !Number.isNaN(ts) &&
+                    (map[o.customer_id].lastOrderDate === null ||
+                        ts > map[o.customer_id].lastOrderDate)
+                ) {
+                    map[o.customer_id].lastOrderDate = ts
+                }
+            }
         }
         return map
     }, [orders])
@@ -127,6 +140,15 @@ export default function CustomersPage({ onCreateOrderForCustomer }) {
         const q = search.trim().toLowerCase()
 
         return customers.filter((customer) => {
+            const stats = orderStatsByCustomer[customer.id] || { count: 0, total: 0 }
+
+            if (segmentFilter === "RECURRING" && stats.count < 2) {
+                return false
+            }
+            if (segmentFilter === "NO_ORDERS" && stats.count > 0) {
+                return false
+            }
+
             if (onlyIncomplete && !hasIncompleteCustomerData(customer)) {
                 return false
             }
@@ -159,11 +181,11 @@ export default function CustomersPage({ onCreateOrderForCustomer }) {
 
             return true
         })
-    }, [customers, search, selectedCity, onlyIncomplete])
+    }, [customers, orderStatsByCustomer, search, selectedCity, segmentFilter, onlyIncomplete])
 
     useEffect(() => {
         setCurrentPage(1)
-    }, [search, selectedCity, onlyIncomplete])
+    }, [search, selectedCity, segmentFilter, onlyIncomplete])
 
     const totalPages = Math.max(1, Math.ceil(filteredCustomers.length / PAGE_SIZE))
     const safePage = Math.min(currentPage, totalPages)
@@ -216,18 +238,35 @@ export default function CustomersPage({ onCreateOrderForCustomer }) {
         }
     }
 
-    const handleSavedCustomer = async () => {
+    const handleSavedCustomer = async (savedRecord) => {
         setIsFormOpen(false)
         setEditingCustomer(null)
+        if (savedRecord?.id && selectedCustomer?.id === savedRecord.id) {
+            setSelectedCustomer((prev) => ({ ...prev, ...savedRecord }))
+        }
         await fetchCustomersAndOrders()
     }
 
+    const handleQuickNotesUpdated = (updatedCustomer) => {
+        if (!updatedCustomer?.id) return
+        setCustomers((prev) =>
+            prev.map((c) => (c.id === updatedCustomer.id ? { ...c, ...updatedCustomer } : c))
+        )
+        setSelectedCustomer((prev) =>
+            prev?.id === updatedCustomer.id ? { ...prev, ...updatedCustomer } : prev
+        )
+    }
+
     const hasActiveFilters =
-        search.trim() !== "" || selectedCity !== "ALL" || onlyIncomplete
+        search.trim() !== "" ||
+        selectedCity !== "ALL" ||
+        segmentFilter !== "ALL" ||
+        onlyIncomplete
 
     const handleResetFilters = () => {
         setSearch("")
         setSelectedCity("ALL")
+        setSegmentFilter("ALL")
         setOnlyIncomplete(false)
         setCurrentPage(1)
     }
@@ -238,7 +277,7 @@ export default function CustomersPage({ onCreateOrderForCustomer }) {
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex flex-wrap items-center gap-2.5">
                     <p className="text-xs text-[#733a22]/85 sm:text-sm">
-                        Directorio de clientas, datos de contacto e historial acumulado de compras.
+                        Directorio de clientas, relación comercial e historial acumulado de compras.
                     </p>
                     <span className="rounded-full bg-[#e2c6bc]/45 px-2.5 py-0.5 text-xs font-semibold text-[#733a22]">
                         {filteredCustomers.length} de {customers.length}
@@ -262,6 +301,8 @@ export default function CustomersPage({ onCreateOrderForCustomer }) {
                 selectedCity={selectedCity}
                 onCityChange={setSelectedCity}
                 cityOptions={cityOptions}
+                segmentFilter={segmentFilter}
+                onSegmentChange={setSegmentFilter}
                 onlyIncomplete={onlyIncomplete}
                 onToggleIncomplete={() => setOnlyIncomplete((prev) => !prev)}
                 hasActiveFilters={hasActiveFilters}
@@ -311,6 +352,7 @@ export default function CustomersPage({ onCreateOrderForCustomer }) {
                     setIsDetailOpen(false)
                     handleRequestDelete(customer)
                 }}
+                onNotesUpdated={handleQuickNotesUpdated}
                 onCreateOrderForCustomer={
                     typeof onCreateOrderForCustomer === "function"
                         ? (customer) => {

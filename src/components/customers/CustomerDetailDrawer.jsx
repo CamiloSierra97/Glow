@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react"
 import { supabaseRest } from "../../lib/supabaseApi"
 import { isMissingValue } from "./CustomersPage"
 
+const EMPTY_LABEL = "No proporciona"
+
 const formatCOP = (value) =>
     new Intl.NumberFormat("es-CO", {
         style: "currency",
@@ -108,11 +110,25 @@ export default function CustomerDetailDrawer({
     onClose,
     onEdit,
     onDelete,
+    onNotesUpdated,
     onCreateOrderForCustomer,
 }) {
     const [orders, setOrders] = useState([])
     const [loadingOrders, setLoadingOrders] = useState(false)
     const [ordersError, setOrdersError] = useState("")
+
+    const [notesDraft, setNotesDraft] = useState("")
+    const [savingNotes, setSavingNotes] = useState(false)
+    const [notesFeedback, setNotesFeedback] = useState("")
+
+    useEffect(() => {
+        if (!customer) return
+        const raw = String(customer.notes || "").trim()
+        setNotesDraft(
+            isMissingValue(raw) ? "" : raw.replace(/^Historial\/Productos:\s*/i, "").trim()
+        )
+        setNotesFeedback("")
+    }, [customer])
 
     useEffect(() => {
         if (!isOpen || !customer?.id) return
@@ -153,12 +169,13 @@ export default function CustomerDetailDrawer({
     }, [isOpen, customer?.id])
 
     const orderStats = useMemo(() => {
-        const count = orders.length
-        const totalSpent = orders.reduce((acc, o) => acc + getOrderTotal(o), 0)
+        const validOrders = orders.filter((o) => o.status !== "Cancelado")
+        const count = validOrders.length
+        const totalSpent = validOrders.reduce((acc, o) => acc + getOrderTotal(o), 0)
         const avgTicket = count > 0 ? totalSpent / count : 0
 
         let lastOrderDate = null
-        for (const o of orders) {
+        for (const o of validOrders) {
             const rawDate = o?.order_date || o?.created_at
             if (!rawDate) continue
             const ts = new Date(rawDate).getTime()
@@ -171,17 +188,43 @@ export default function CustomerDetailDrawer({
             count,
             totalSpent,
             avgTicket,
-            lastOrderLabel: lastOrderDate !== null ? formatDate(new Date(lastOrderDate)) : "Sin compras",
+            lastOrderLabel:
+                lastOrderDate !== null ? formatDate(new Date(lastOrderDate)) : "Sin compras",
         }
     }, [orders])
 
     if (!isOpen || !customer) return null
 
-    const rawNotes = String(customer.notes || "").trim()
-    const hasNotes = !isMissingValue(rawNotes)
-    const cleanNotes = hasNotes
-        ? rawNotes.replace(/^Historial\/Productos:\s*/i, "").trim()
-        : ""
+    const handleSaveQuickNotes = async () => {
+        if (!customer?.id || savingNotes) return
+        setSavingNotes(true)
+        setNotesFeedback("")
+        const cleaned = notesDraft.trim()
+        const storedNotes = cleaned === "" ? EMPTY_LABEL : cleaned
+
+        try {
+            const { data } = await supabaseRest.patch(
+                "/customers",
+                { notes: storedNotes },
+                {
+                    params: { id: `eq.${customer.id}` },
+                    headers: { Prefer: "return=representation" },
+                }
+            )
+            const updatedRecord = Array.isArray(data) ? data[0] : data
+            if (typeof onNotesUpdated === "function") {
+                onNotesUpdated(updatedRecord || { ...customer, notes: storedNotes })
+            }
+            setNotesFeedback("Nota guardada")
+            setTimeout(() => setNotesFeedback(""), 1800)
+        } catch (err) {
+            setNotesFeedback(
+                err?.response?.data?.message || err?.message || "No se pudo guardar la nota"
+            )
+        } finally {
+            setSavingNotes(false)
+        }
+    }
 
     return (
         <div className="fixed inset-0 z-50 flex justify-end bg-[#222222]/40 backdrop-blur-[1px]">
@@ -231,7 +274,6 @@ export default function CustomerDetailDrawer({
 
                 {/* Cuerpo con scroll */}
                 <div className="flex-1 space-y-4 overflow-y-auto px-5 py-5">
-                    {/* Resumen rápido de compras */}
                     {/* Resumen rápido de compras */}
                     <div className="grid grid-cols-2 gap-3">
                         <div className="rounded-xl border border-[#e2c6bc] bg-[#e2c6bc]/20 p-3">
@@ -381,21 +423,37 @@ export default function CustomerDetailDrawer({
                         )}
                     </div>
 
-                    {/* Notas */}
-                    <div className="rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/45 p-3.5">
-                        <span className="text-[11px] font-semibold tracking-wide text-[#733a22] uppercase">
-                            Notas del cliente
-                        </span>
+                    {/* Notas y seguimiento rápido */}
+                    <div className="rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/45 p-3.5 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-semibold tracking-wide text-[#733a22] uppercase">
+                                Notas y seguimiento rápido
+                            </span>
+                            {notesFeedback && (
+                                <span className="text-[11px] font-semibold text-[#733a22]">
+                                    {notesFeedback}
+                                </span>
+                            )}
+                        </div>
 
-                        {hasNotes ? (
-                            <p className="mt-2 text-sm leading-relaxed whitespace-pre-line text-[#222222]">
-                                {cleanNotes}
-                            </p>
-                        ) : (
-                            <p className="mt-2 text-sm italic text-[#733a22]/50">
-                                No proporciona
-                            </p>
-                        )}
+                        <textarea
+                            rows={3}
+                            value={notesDraft}
+                            onChange={(e) => setNotesDraft(e.target.value)}
+                            placeholder="Preferencias, tonos favoritos, fecha de seguimiento..."
+                            className="w-full resize-y rounded-xl border border-[#e2c6bc] bg-[#ffffff] px-3 py-2 text-sm text-[#222222] placeholder-[#733a22]/45 outline-none transition focus:border-[#a86d43]"
+                        />
+
+                        <div className="flex justify-end">
+                            <button
+                                type="button"
+                                onClick={handleSaveQuickNotes}
+                                disabled={savingNotes}
+                                className="cursor-pointer rounded-lg bg-[#733a22] px-3 py-1.5 text-xs font-semibold text-[#ffffff] transition hover:bg-[#a86d43] disabled:opacity-50"
+                            >
+                                {savingNotes ? "Guardando nota..." : "Guardar nota"}
+                            </button>
+                        </div>
                     </div>
                 </div>
 

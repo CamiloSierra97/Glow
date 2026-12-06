@@ -24,6 +24,38 @@ function formatNotesPreview(notes) {
     return String(notes).replace(/^Historial\/Productos:\s*/i, "").trim()
 }
 
+function getRelationshipBadge(stats) {
+    const count = Number(stats?.count ?? 0)
+    const lastTs = stats?.lastOrderDate
+    const daysSinceLastOrder =
+        typeof lastTs === "number"
+            ? Math.floor((Date.now() - lastTs) / (1000 * 60 * 60 * 24))
+            : null
+
+    if (count >= 2 && daysSinceLastOrder !== null && daysSinceLastOrder > 45) {
+        return {
+            label: "Pendiente de recompra",
+            className: "bg-amber-100 text-amber-900",
+        }
+    }
+    if (count >= 2) {
+        return {
+            label: "Recurrente",
+            className: "bg-emerald-100 text-emerald-800",
+        }
+    }
+    if (count === 1) {
+        return {
+            label: "Nuevo",
+            className: "bg-[#e2c6bc]/65 text-[#733a22]",
+        }
+    }
+    return {
+        label: "Prospecto",
+        className: "bg-[#f2f2f2] text-[#733a22]/75",
+    }
+}
+
 export default function CustomersTable({
     customers,
     orderStatsByCustomer = {},
@@ -114,7 +146,9 @@ export default function CustomersTable({
                             const stats = orderStatsByCustomer[customer.id] || {
                                 count: 0,
                                 total: 0,
+                                lastOrderDate: null,
                             }
+                            const relation = getRelationshipBadge(stats)
 
                             return (
                                 <tr
@@ -182,17 +216,15 @@ export default function CustomersTable({
                                         </div>
                                     </td>
 
-                                    {/* Compras + Notas */}
+                                    {/* Compras + Etiqueta + Notas */}
                                     <td className="px-4 py-3.5 align-top">
                                         <div className="flex flex-wrap items-center gap-1.5">
                                             <span
-                                                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${stats.count > 1
-                                                        ? "bg-[#733a22] text-white"
-                                                        : stats.count === 1
-                                                            ? "bg-[#e2c6bc]/65 text-[#733a22]"
-                                                            : "bg-[#f2f2f2] text-[#733a22]/70"
-                                                    }`}
+                                                className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${relation.className}`}
                                             >
+                                                {relation.label}
+                                            </span>
+                                            <span className="rounded-full bg-[#e2c6bc]/45 px-2 py-0.5 text-[11px] font-semibold text-[#733a22]">
                                                 {stats.count === 1
                                                     ? "1 compra"
                                                     : `${stats.count} compras`}
@@ -251,7 +283,9 @@ export default function CustomersTable({
                     const stats = orderStatsByCustomer[customer.id] || {
                         count: 0,
                         total: 0,
+                        lastOrderDate: null,
                     }
+                    const relation = getRelationshipBadge(stats)
 
                     return (
                         <div
@@ -266,11 +300,11 @@ export default function CustomersTable({
                                             <FieldText value={customer.full_name} />
                                         </h3>
                                         <span
-                                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${stats.count > 1
-                                                    ? "bg-[#733a22] text-white"
-                                                    : "bg-[#e2c6bc]/60 text-[#733a22]"
-                                                }`}
+                                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${relation.className}`}
                                         >
+                                            {relation.label}
+                                        </span>
+                                        <span className="rounded-full bg-[#e2c6bc]/55 px-2 py-0.5 text-[10px] font-semibold text-[#733a22]">
                                             {stats.count === 1
                                                 ? "1 compra"
                                                 : `${stats.count} compras`}
