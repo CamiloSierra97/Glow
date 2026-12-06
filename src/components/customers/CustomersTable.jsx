@@ -1,6 +1,8 @@
 import { useState } from "react"
 import { hasIncompleteCustomerData, isMissingValue } from "./CustomersPage"
 
+const REBUY_THRESHOLD_DAYS = 45
+
 const formatCOP = (value) =>
     new Intl.NumberFormat("es-CO", {
         style: "currency",
@@ -32,7 +34,7 @@ function getRelationshipBadge(stats) {
             ? Math.floor((Date.now() - lastTs) / (1000 * 60 * 60 * 24))
             : null
 
-    if (count >= 2 && daysSinceLastOrder !== null && daysSinceLastOrder > 45) {
+    if (count >= 2 && daysSinceLastOrder !== null && daysSinceLastOrder > REBUY_THRESHOLD_DAYS) {
         return {
             label: "Pendiente de recompra",
             className: "bg-amber-100 text-amber-900",

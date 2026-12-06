@@ -11,7 +11,21 @@ const formatCOP = (value) =>
         maximumFractionDigits: 0,
     }).format(Number.isFinite(Number(value)) ? Number(value) : 0)
 
-function DetailField({ label, value, copyable = false }) {
+function buildWhatsAppUrl(phone) {
+    if (isMissingValue(phone)) return null
+    let digits = String(phone).replace(/\D/g, "")
+    if (!digits) return null
+    if (digits.startsWith("00")) {
+        digits = digits.slice(2)
+    }
+    if (digits.length === 10 && digits.startsWith("3")) {
+        digits = `57${digits}`
+    }
+    if (digits.length < 10) return null
+    return `https://wa.me/${digits}`
+}
+
+function DetailField({ label, value, copyable = false, whatsAppHref = null }) {
     const [copied, setCopied] = useState(false)
     const missing = isMissingValue(value)
 
@@ -33,15 +47,27 @@ function DetailField({ label, value, copyable = false }) {
                     {label}
                 </span>
 
-                {copyable && !missing && (
-                    <button
-                        type="button"
-                        onClick={handleCopy}
-                        className="cursor-pointer rounded-md border border-[#e2c6bc] bg-[#ffffff] px-2 py-0.5 text-[11px] font-medium text-[#733a22] transition hover:bg-[#e2c6bc]/35"
-                    >
-                        {copied ? "Copiado" : "Copiar"}
-                    </button>
-                )}
+                <div className="flex items-center gap-1.5">
+                    {whatsAppHref && !missing && (
+                        <a
+                            href={whatsAppHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 transition hover:bg-emerald-100"
+                        >
+                            WhatsApp
+                        </a>
+                    )}
+                    {copyable && !missing && (
+                        <button
+                            type="button"
+                            onClick={handleCopy}
+                            className="cursor-pointer rounded-md border border-[#e2c6bc] bg-[#ffffff] px-2 py-0.5 text-[11px] font-medium text-[#733a22] transition hover:bg-[#e2c6bc]/35"
+                        >
+                            {copied ? "Copiado" : "Copiar"}
+                        </button>
+                    )}
+                </div>
             </div>
 
             <p className="mt-1 text-sm wrap-break-word text-[#222222]">
@@ -168,32 +194,39 @@ export default function CustomerDetailDrawer({
         }
     }, [isOpen, customer?.id])
 
-    const orderStats = useMemo(() => {
+    const { orderStats, latestOrderId } = useMemo(() => {
         const validOrders = orders.filter((o) => o.status !== "Cancelado")
         const count = validOrders.length
         const totalSpent = validOrders.reduce((acc, o) => acc + getOrderTotal(o), 0)
         const avgTicket = count > 0 ? totalSpent / count : 0
 
         let lastOrderDate = null
+        let newestId = null
         for (const o of validOrders) {
             const rawDate = o?.order_date || o?.created_at
             if (!rawDate) continue
             const ts = new Date(rawDate).getTime()
             if (!Number.isNaN(ts) && (lastOrderDate === null || ts > lastOrderDate)) {
                 lastOrderDate = ts
+                newestId = o.id
             }
         }
 
         return {
-            count,
-            totalSpent,
-            avgTicket,
-            lastOrderLabel:
-                lastOrderDate !== null ? formatDate(new Date(lastOrderDate)) : "Sin compras",
+            orderStats: {
+                count,
+                totalSpent,
+                avgTicket,
+                lastOrderLabel:
+                    lastOrderDate !== null ? formatDate(new Date(lastOrderDate)) : "Sin compras",
+            },
+            latestOrderId: newestId,
         }
     }, [orders])
 
     if (!isOpen || !customer) return null
+
+    const whatsAppHref = buildWhatsAppUrl(customer.phone)
 
     const handleSaveQuickNotes = async () => {
         if (!customer?.id || savingNotes) return
@@ -320,6 +353,7 @@ export default function CustomerDetailDrawer({
                             label="Celular"
                             value={customer.phone}
                             copyable
+                            whatsAppHref={whatsAppHref}
                         />
                     </div>
 
@@ -369,6 +403,8 @@ export default function CustomerDetailDrawer({
                         ) : (
                             <div className="mt-3 space-y-2.5">
                                 {orders.map((order) => {
+                                    const isLatestOrder =
+                                        latestOrderId !== null && order.id === latestOrderId
                                     const statusKey = String(order.status || "pendiente").toLowerCase()
                                     const badgeClass =
                                         STATUS_STYLES[statusKey] ||
@@ -383,13 +419,21 @@ export default function CustomerDetailDrawer({
                                     return (
                                         <div
                                             key={order.id}
-                                            className="rounded-xl border border-[#e2c6bc]/75 bg-[#f2f2f2]/45 p-3 text-xs"
+                                            className={`rounded-xl border p-3 text-xs ${isLatestOrder
+                                                    ? "border-[#a86d43] bg-[#e2c6bc]/25"
+                                                    : "border-[#e2c6bc]/75 bg-[#f2f2f2]/45"
+                                                }`}
                                         >
                                             <div className="flex flex-wrap items-center justify-between gap-2">
-                                                <div className="flex items-center gap-2">
+                                                <div className="flex flex-wrap items-center gap-2">
                                                     <span className="font-bold text-[#222222]">
                                                         {formatDate(order.order_date || order.created_at)}
                                                     </span>
+                                                    {isLatestOrder && (
+                                                        <span className="rounded-full bg-[#733a22] px-2 py-0.5 text-[10px] font-bold text-white">
+                                                            Última compra
+                                                        </span>
+                                                    )}
                                                     <span className="rounded-md bg-white px-1.5 py-0.5 text-[10px] font-semibold text-[#733a22] border border-[#e2c6bc]/70">
                                                         {refLabel}
                                                     </span>
