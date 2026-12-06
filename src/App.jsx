@@ -5,6 +5,7 @@ import MainPage from "./components/MainPage"
 import CustomersPage from "./components/customers/CustomersPage"
 import OrdersPage from "./components/OrdersPage"
 import ExpensesPage from "./components/ExpensesPage"
+import DashboardPage from "./components/DashboardPage"
 import SessionExpiredModal from "./components/SessionExpiredModal"
 import {
   getCurrentProfile,
@@ -81,6 +82,10 @@ function App() {
       <>
         <DashboardLayout user={user} onLogout={handleLogout}>
           {(activeTab, setActiveTab) => {
+            if (activeTab === "dashboard") {
+              return <DashboardPage onNavigateTab={(tab) => setActiveTab(tab)} />
+            }
+
             if (activeTab === "inventory") {
               return <MainPage />
             }
