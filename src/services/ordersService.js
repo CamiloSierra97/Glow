@@ -26,11 +26,29 @@ export async function getOrders() {
     const { data } = await supabaseRest.get("/orders", {
         params: {
             select: "*,customers(id,full_name,phone,city)",
+            deleted: "eq.false",
             order: "order_date.desc,created_at.desc",
         },
     });
 
     return Array.isArray(data) ? data : [];
+}
+
+export async function deleteOrder(id) {
+    const { data } = await supabaseRest.patch(
+        "/orders",
+        { deleted: true },
+        {
+            params: {
+                id: `eq.${id}`,
+            },
+            headers: {
+                Prefer: "return=representation",
+            },
+        }
+    );
+
+    return Array.isArray(data) ? data[0] : data;
 }
 
 export async function createOrder(payload) {

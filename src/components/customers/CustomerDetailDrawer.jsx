@@ -107,6 +107,7 @@ export default function CustomerDetailDrawer({
     isOpen,
     onClose,
     onEdit,
+    onDelete,
     onCreateOrderForCustomer,
 }) {
     const [orders, setOrders] = useState([])
@@ -125,6 +126,7 @@ export default function CustomerDetailDrawer({
                 params: {
                     select: "*",
                     customer_id: `eq.${customer.id}`,
+                    deleted: "eq.false",
                     order: "order_date.desc,created_at.desc",
                 },
             })
@@ -366,18 +368,27 @@ export default function CustomerDetailDrawer({
                 </div>
 
                 {/* Pie de panel */}
-                <div className="flex items-center justify-between gap-2.5 border-t border-[#e2c6bc] bg-[#f2f2f2]/65 px-5 py-3.5">
-                    {typeof onCreateOrderForCustomer === "function" ? (
-                        <button
-                            type="button"
-                            onClick={() => onCreateOrderForCustomer(customer)}
-                            className="cursor-pointer rounded-xl border border-[#a86d43] bg-[#ffffff] px-3.5 py-2 text-xs font-semibold text-[#733a22] transition hover:bg-[#e2c6bc]/30 sm:text-sm"
-                        >
-                            + Registrar pedido
-                        </button>
-                    ) : (
-                        <span />
-                    )}
+                <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-[#e2c6bc] bg-[#f2f2f2]/65 px-5 py-3.5">
+                    <div className="flex items-center gap-2">
+                        {typeof onCreateOrderForCustomer === "function" && (
+                            <button
+                                type="button"
+                                onClick={() => onCreateOrderForCustomer(customer)}
+                                className="cursor-pointer rounded-xl border border-[#a86d43] bg-[#ffffff] px-3.5 py-2 text-xs font-semibold text-[#733a22] transition hover:bg-[#e2c6bc]/30 sm:text-sm"
+                            >
+                                + Registrar pedido
+                            </button>
+                        )}
+                        {typeof onDelete === "function" && (
+                            <button
+                                type="button"
+                                onClick={() => onDelete(customer)}
+                                className="cursor-pointer rounded-xl border border-rose-200 bg-[#ffffff] px-3.5 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-50 sm:text-sm"
+                            >
+                                Eliminar
+                            </button>
+                        )}
+                    </div>
 
                     <div className="flex items-center gap-2">
                         <button

@@ -7,8 +7,15 @@ import {
   Plus,
   Minus,
   Layers,
+  Trash2,
 } from "lucide-react";
-import { getProducts, updateProductStock, createProduct } from "../services/inventoryService";
+import {
+  getProducts,
+  updateProductStock,
+  createProduct,
+  deleteProduct,
+} from "../services/inventoryService";
+import ConfirmDeleteModal from "./ConfirmDeleteModal";
 
 const formatCOP = (value) =>
   new Intl.NumberFormat("es-CO", {
@@ -23,12 +30,16 @@ const formatPct = (value) =>
 const getBrandLabel = (product) =>
   product?.brands?.name ?? product?.brand_name ?? product?.brand ?? "Sin marca";
 
-export default function MainPage({ onAddProduct, onCreateProduct }) {
+export default function InventoryPage({ onAddProduct, onCreateProduct }) {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [selectedBrand, setSelectedBrand] = useState("TODAS");
   const [onlyOutOfStock, setOnlyOutOfStock] = useState(false);
+
+  // Eliminación lógica con confirmación
+  const [productToDelete, setProductToDelete] = useState(null);
+  const [deletingProduct, setDeletingProduct] = useState(false);
 
   // Modal de respaldo para agregar producto si no se pasa onAddProduct desde un padre
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -73,6 +84,20 @@ export default function MainPage({ onAddProduct, onCreateProduct }) {
     } catch (error) {
       console.error("Error actualizando stock:", error);
       loadInventory();
+    }
+  };
+
+  const handleConfirmDeleteProduct = async () => {
+    if (!productToDelete?.id || deletingProduct) return;
+    setDeletingProduct(true);
+    try {
+      await deleteProduct(productToDelete.id);
+      setProducts((prev) => prev.filter((p) => p.id !== productToDelete.id));
+      setProductToDelete(null);
+    } catch (error) {
+      console.error("Error eliminando producto:", error);
+    } finally {
+      setDeletingProduct(false);
     }
   };
 
@@ -365,7 +390,7 @@ export default function MainPage({ onAddProduct, onCreateProduct }) {
       {/* Tabla */}
       <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] shadow-xs">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse table-fixed">
+          <table className="w-full text-left border-collapse table-fixed min-w-[980px]">
             <thead>
               <tr className="border-b border-[#e2c6bc] text-xs uppercase text-[#733a22] bg-[#e2c6bc]/25">
                 <th className="py-3.5 px-4">Marca</th>
@@ -379,18 +404,19 @@ export default function MainPage({ onAddProduct, onCreateProduct }) {
                 <th className="py-3.5 px-4 text-right">Total Inv.</th>
                 <th className="py-3.5 px-4 text-right">Gan. Total Stock</th>
                 <th className="py-3.5 px-4 text-right">% Gan. Total</th>
+                <th className="py-3.5 px-3 text-center w-20">Acción</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#e2c6bc]/40 text-sm">
               {loading ? (
                 <tr>
-                  <td colSpan="11" className="py-10 text-center text-[#733a22]/80">
+                  <td colSpan="12" className="py-10 text-center text-[#733a22]/80">
                     Cargando inventario...
                   </td>
                 </tr>
               ) : filteredProducts.length === 0 ? (
                 <tr>
-                  <td colSpan="11" className="py-10 text-center text-[#733a22]/80">
+                  <td colSpan="12" className="py-10 text-center text-[#733a22]/80">
                     No hay productos que coincidan con el filtro.
                   </td>
                 </tr>
@@ -469,6 +495,17 @@ export default function MainPage({ onAddProduct, onCreateProduct }) {
                       </td>
                       <td className="py-3 px-4 text-right font-semibold text-emerald-700">
                         {formatPct(totalMarkupPct)}
+                      </td>
+                      <td className="py-3 px-3 text-center">
+                        <button
+                          type="button"
+                          onClick={() => setProductToDelete(p)}
+                          title="Eliminar producto"
+                          aria-label={`Eliminar ${p.name ?? "producto"}`}
+                          className="inline-flex items-center justify-center rounded-lg border border-rose-200 p-1.5 text-rose-700 hover:bg-rose-50 transition cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
                       </td>
                     </tr>
                   );
@@ -646,6 +683,26 @@ export default function MainPage({ onAddProduct, onCreateProduct }) {
           </div>
         </div>
       )}
+
+      {/* Modal de confirmación para eliminación lógica */}
+      <ConfirmDeleteModal
+        isOpen={Boolean(productToDelete)}
+        title="Eliminar producto"
+        description="El producto se marcará como eliminado y dejará de mostrarse en el inventario activo."
+        itemLabel={
+          productToDelete
+            ? `${productToDelete.name ?? "Producto"}${productToDelete.variant_name
+              ? ` (${productToDelete.variant_name})`
+              : ""
+            }`
+            : ""
+        }
+        loading={deletingProduct}
+        onConfirm={handleConfirmDeleteProduct}
+        onCancel={() => {
+          if (!deletingProduct) setProductToDelete(null);
+        }}
+      />
     </div>
   );
 }

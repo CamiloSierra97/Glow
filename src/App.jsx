@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import LogInChart from "./components/LogInChart"
 import DashboardLayout from "./components/DashboardLayout"
-import MainPage from "./components/MainPage"
+import MainPage from "./components/InventoryPage"
 import CustomersPage from "./components/customers/CustomersPage"
 import OrdersPage from "./components/OrdersPage"
 import ExpensesPage from "./components/ExpensesPage"

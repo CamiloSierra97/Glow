@@ -22,6 +22,7 @@ import {
     getCashInflows,
     createCashInflow,
 } from "../services/cashInflowsService";
+import ConfirmDeleteModal from "./ConfirmDeleteModal";
 
 const DEFAULT_CATEGORIES = [
     "Operativo",
@@ -317,16 +318,28 @@ export default function ExpensesPage() {
         }
     };
 
-    const handleDelete = async (id) => {
+    const [expenseToDelete, setExpenseToDelete] = useState(null);
+    const [deletingExpense, setDeletingExpense] = useState(false);
+
+    const handleRequestDelete = (item) => {
+        setExpenseToDelete(item);
+    };
+
+    const handleConfirmDeleteExpense = async () => {
+        if (!expenseToDelete?.id || deletingExpense) return;
         try {
+            setDeletingExpense(true);
             setError("");
-            await deleteExpense(id);
-            setExpenses((prev) => prev.filter((item) => item.id !== id));
+            await deleteExpense(expenseToDelete.id);
+            setExpenses((prev) => prev.filter((item) => item.id !== expenseToDelete.id));
+            setExpenseToDelete(null);
         } catch (err) {
             console.error("Error eliminando gasto:", err);
             setError(
                 err?.response?.data?.message || "No se pudo eliminar el gasto."
             );
+        } finally {
+            setDeletingExpense(false);
         }
     };
 
@@ -491,8 +504,8 @@ export default function ExpensesPage() {
                     type="button"
                     onClick={() => setActiveSection("expenses")}
                     className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeSection === "expenses"
-                            ? "bg-[#733a22] text-white shadow-2xs"
-                            : "bg-white border border-[#e2c6bc] text-[#733a22] hover:bg-[#e2c6bc]/25"
+                        ? "bg-[#733a22] text-white shadow-2xs"
+                        : "bg-white border border-[#e2c6bc] text-[#733a22] hover:bg-[#e2c6bc]/25"
                         }`}
                 >
                     <Receipt className="w-3.5 h-3.5" />
@@ -503,8 +516,8 @@ export default function ExpensesPage() {
                     type="button"
                     onClick={() => setActiveSection("inflows")}
                     className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${activeSection === "inflows"
-                            ? "bg-[#733a22] text-white shadow-2xs"
-                            : "bg-white border border-[#e2c6bc] text-[#733a22] hover:bg-[#e2c6bc]/25"
+                        ? "bg-[#733a22] text-white shadow-2xs"
+                        : "bg-white border border-[#e2c6bc] text-[#733a22] hover:bg-[#e2c6bc]/25"
                         }`}
                 >
                     <ArrowDownLeft className="w-3.5 h-3.5" />
@@ -524,15 +537,15 @@ export default function ExpensesPage() {
                                     type="button"
                                     onClick={() => setSelectedCategory(tab.name)}
                                     className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${isActive
-                                            ? "bg-[#733a22] text-white shadow-2xs"
-                                            : "bg-[#e2c6bc]/25 text-[#733a22] hover:bg-[#d1a798]/80"
+                                        ? "bg-[#733a22] text-white shadow-2xs"
+                                        : "bg-[#e2c6bc]/25 text-[#733a22] hover:bg-[#d1a798]/80"
                                         }`}
                                 >
                                     {tab.name === "TODAS" ? "Todas las categorías" : tab.name}{" "}
                                     <span
                                         className={`ml-1 px-1.5 py-0.2 rounded-full text-[11px] ${isActive
-                                                ? "bg-white/20 text-white"
-                                                : "bg-white/80 text-[#733a22]"
+                                            ? "bg-white/20 text-white"
+                                            : "bg-white/80 text-[#733a22]"
                                             }`}
                                     >
                                         {tab.count}
@@ -649,7 +662,7 @@ export default function ExpensesPage() {
                                                     </button>
                                                     <button
                                                         type="button"
-                                                        onClick={() => handleDelete(item.id)}
+                                                        onClick={() => handleRequestDelete(item)}
                                                         title="Eliminar gasto"
                                                         className="p-1.5 rounded-lg border border-[#e2c6bc] text-[#733a22] hover:bg-rose-50 hover:text-rose-700 transition cursor-pointer"
                                                     >
@@ -921,6 +934,22 @@ export default function ExpensesPage() {
                     </div>
                 </div>
             )}
+
+            <ConfirmDeleteModal
+                isOpen={Boolean(expenseToDelete)}
+                title="Eliminar gasto"
+                description="El gasto se marcará como eliminado (deleted = true) y dejará de mostrarse en el listado activo."
+                itemLabel={
+                    expenseToDelete
+                        ? `${expenseToDelete.reason || "Gasto"} · ${expenseToDelete.category || "Sin categoría"} (${formatCOP(expenseToDelete.amount)})`
+                        : ""
+                }
+                loading={deletingExpense}
+                onConfirm={handleConfirmDeleteExpense}
+                onCancel={() => {
+                    if (!deletingExpense) setExpenseToDelete(null);
+                }}
+            />
         </div>
     );
 }

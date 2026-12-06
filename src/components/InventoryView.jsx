@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import { Trash2 } from "lucide-react";
+import ConfirmDeleteModal from "./ConfirmDeleteModal";
 
 export function calcProductMetrics(product) {
   const stock = Number(product?.stock_qty ?? 0);
@@ -35,12 +37,17 @@ export default function InventoryView({
   onUpdateStock,
   onAddProduct,
   onCreateProduct,
+  onDeleteProduct,
 }) {
   const [selectedBrand, setSelectedBrand] = useState("ALL");
   const [searchTerm, setSearchTerm] = useState("");
   const [onlyOutOfStock, setOnlyOutOfStock] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  // Estado para eliminación lógica con confirmación
+  const [productToDelete, setProductToDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   const [form, setForm] = useState({
     brand_name: "",
@@ -82,12 +89,7 @@ export default function InventoryView({
 
       if (!q) return true;
 
-      const haystack = [
-        p.name,
-        p.variant_name,
-        p.sku,
-        p.brands?.name,
-      ]
+      const haystack = [p.name, p.variant_name, p.sku, p.brands?.name]
         .filter(Boolean)
         .join(" ")
         .toLowerCase();
@@ -135,6 +137,19 @@ export default function InventoryView({
     if (!onUpdateStock) return;
     const nextQty = Math.max(0, Number(product.stock_qty ?? 0) + delta);
     onUpdateStock(product.id, nextQty, product);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!productToDelete?.id || deleting) return;
+    try {
+      setDeleting(true);
+      if (typeof onDeleteProduct === "function") {
+        await onDeleteProduct(productToDelete.id, productToDelete);
+      }
+      setProductToDelete(null);
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const handleSubmitNewProduct = async (e) => {
@@ -187,7 +202,7 @@ export default function InventoryView({
         <button
           type="button"
           onClick={handleOpenAdd}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-amber-900 text-white text-sm font-medium hover:bg-amber-950 transition shadow-sm"
+          className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-amber-900 text-white text-sm font-medium hover:bg-amber-950 transition shadow-sm cursor-pointer"
         >
           <span>+ Agregar producto</span>
         </button>
@@ -198,7 +213,7 @@ export default function InventoryView({
         <button
           type="button"
           onClick={() => setSelectedBrand("ALL")}
-          className={`px-3.5 py-1.5 rounded-lg text-sm font-medium transition ${selectedBrand === "ALL"
+          className={`px-3.5 py-1.5 rounded-lg text-sm font-medium transition cursor-pointer ${selectedBrand === "ALL"
               ? "bg-amber-900 text-white"
               : "bg-stone-100 text-stone-700 hover:bg-stone-200"
             }`}
@@ -213,7 +228,7 @@ export default function InventoryView({
               key={b.key}
               type="button"
               onClick={() => setSelectedBrand(b.key)}
-              className={`px-3.5 py-1.5 rounded-lg text-sm font-medium transition ${active
+              className={`px-3.5 py-1.5 rounded-lg text-sm font-medium transition cursor-pointer ${active
                   ? "bg-amber-900 text-white"
                   : "bg-stone-100 text-stone-700 hover:bg-stone-200"
                 }`}
@@ -277,7 +292,7 @@ export default function InventoryView({
       </div>
 
       {/* Tabla de inventario */}
-      <div className="bg-white rounded-xl border border-stone-200">
+      <div className="bg-white rounded-xl border border-stone-200 overflow-x-auto">
         <table className="w-full text-sm text-left">
           <thead className="bg-stone-50 text-stone-600 border-b border-stone-200 text-xs uppercase">
             <tr>
@@ -292,6 +307,9 @@ export default function InventoryView({
               <th className="py-3 px-3 text-right">Total Inv.</th>
               <th className="py-3 px-3 text-right">Ganancia Total Stock</th>
               <th className="py-3 px-3 text-right">% Gan. Total</th>
+              {onDeleteProduct && (
+                <th className="py-3 px-3 text-center">Acción</th>
+              )}
             </tr>
           </thead>
 
@@ -299,7 +317,7 @@ export default function InventoryView({
             {filteredProducts.length === 0 ? (
               <tr>
                 <td
-                  colSpan={11}
+                  colSpan={onDeleteProduct ? 12 : 11}
                   className="py-8 px-4 text-center text-sm text-stone-500"
                 >
                   No hay productos que coincidan con este filtro.
@@ -334,7 +352,7 @@ export default function InventoryView({
                           type="button"
                           onClick={() => handleStepStock(p, -1)}
                           disabled={!onUpdateStock || m.stock <= 0}
-                          className="w-6 h-6 rounded-full border border-stone-300 text-stone-600 hover:bg-stone-100 disabled:opacity-40"
+                          className="w-6 h-6 rounded-full border border-stone-300 text-stone-600 hover:bg-stone-100 disabled:opacity-40 cursor-pointer"
                         >
                           -
                         </button>
@@ -347,7 +365,7 @@ export default function InventoryView({
                           type="button"
                           onClick={() => handleStepStock(p, 1)}
                           disabled={!onUpdateStock}
-                          className="w-6 h-6 rounded-full border border-stone-300 text-stone-600 hover:bg-stone-100 disabled:opacity-40"
+                          className="w-6 h-6 rounded-full border border-stone-300 text-stone-600 hover:bg-stone-100 disabled:opacity-40 cursor-pointer"
                         >
                           +
                         </button>
@@ -374,6 +392,19 @@ export default function InventoryView({
                     <td className="py-2.5 px-3 text-right font-medium text-emerald-700">
                       {m.totalIncreasePct.toFixed(1)}%
                     </td>
+                    {onDeleteProduct && (
+                      <td className="py-2.5 px-3 text-center">
+                        <button
+                          type="button"
+                          onClick={() => setProductToDelete(p)}
+                          title="Eliminar producto"
+                          aria-label={`Eliminar ${p.name}`}
+                          className="inline-flex items-center justify-center rounded-lg border border-rose-200 p-1.5 text-rose-700 hover:bg-rose-50 transition cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 );
               })
@@ -393,7 +424,7 @@ export default function InventoryView({
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="text-stone-400 hover:text-stone-700 text-sm"
+                className="text-stone-400 hover:text-stone-700 text-sm cursor-pointer"
               >
                 Cerrar
               </button>
@@ -520,14 +551,14 @@ export default function InventoryView({
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-3.5 py-2 text-sm rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-50"
+                  className="px-3.5 py-2 text-sm rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-50 cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="px-4 py-2 text-sm rounded-lg bg-amber-900 text-white font-medium hover:bg-amber-950 disabled:opacity-50"
+                  className="px-4 py-2 text-sm rounded-lg bg-amber-900 text-white font-medium hover:bg-amber-950 disabled:opacity-50 cursor-pointer"
                 >
                   {saving ? "Guardando..." : "Guardar producto"}
                 </button>
@@ -536,6 +567,26 @@ export default function InventoryView({
           </div>
         </div>
       )}
+
+      {/* Modal de confirmación para marcar como eliminado (deleted = true) */}
+      <ConfirmDeleteModal
+        isOpen={Boolean(productToDelete)}
+        title="Eliminar producto"
+        description="El producto se marcará como eliminado y dejará de mostrarse en el inventario activo."
+        itemLabel={
+          productToDelete
+            ? `${productToDelete.name}${productToDelete.variant_name
+              ? ` (${productToDelete.variant_name})`
+              : ""
+            }`
+            : ""
+        }
+        loading={deleting}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => {
+          if (!deleting) setProductToDelete(null);
+        }}
+      />
     </div>
   );
 }

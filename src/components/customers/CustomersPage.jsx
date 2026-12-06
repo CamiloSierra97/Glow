@@ -4,6 +4,7 @@ import CustomersToolbar from "./CustomersToolbar"
 import CustomersTable from "./CustomersTable"
 import CustomerDetailDrawer from "./CustomerDetailDrawer"
 import CustomerFormModal from "./CustomerFormModal"
+import ConfirmDeleteModal from "../ConfirmDeleteModal"
 
 const PAGE_SIZE = 15
 const EMPTY_LABEL = "No proporciona"
@@ -27,6 +28,18 @@ export function hasIncompleteCustomerData(customer) {
     ].some(isMissingValue)
 }
 
+export async function softDeleteCustomer(customerId) {
+    const { data } = await supabaseRest.patch(
+        "/customers",
+        { deleted: true },
+        {
+            params: { id: `eq.${customerId}` },
+            headers: { Prefer: "return=representation" },
+        }
+    )
+    return Array.isArray(data) ? data[0] : data
+}
+
 export default function CustomersPage({ onCreateOrderForCustomer }) {
     const [customers, setCustomers] = useState([])
     const [orders, setOrders] = useState([])
@@ -45,6 +58,10 @@ export default function CustomersPage({ onCreateOrderForCustomer }) {
     const [isFormOpen, setIsFormOpen] = useState(false)
     const [editingCustomer, setEditingCustomer] = useState(null)
 
+    // Eliminación lógica con confirmación
+    const [customerToDelete, setCustomerToDelete] = useState(null)
+    const [deletingCustomer, setDeletingCustomer] = useState(false)
+
     const fetchCustomersAndOrders = useCallback(async () => {
         setLoading(true)
         setError("")
@@ -54,12 +71,14 @@ export default function CustomersPage({ onCreateOrderForCustomer }) {
                 supabaseRest.get("/customers", {
                     params: {
                         select: "*",
+                        deleted: "eq.false",
                         order: "created_at.desc",
                     },
                 }),
                 supabaseRest.get("/orders", {
                     params: {
                         select: "id,customer_id,total_amount",
+                        deleted: "eq.false",
                     },
                 }),
             ])
@@ -169,6 +188,34 @@ export default function CustomersPage({ onCreateOrderForCustomer }) {
         setIsDetailOpen(true)
     }
 
+    const handleRequestDelete = (customer) => {
+        setCustomerToDelete(customer)
+    }
+
+    const handleConfirmDeleteCustomer = async () => {
+        if (!customerToDelete?.id || deletingCustomer) return
+
+        setDeletingCustomer(true)
+        setError("")
+        try {
+            await softDeleteCustomer(customerToDelete.id)
+            setCustomers((prev) => prev.filter((c) => c.id !== customerToDelete.id))
+            if (selectedCustomer?.id === customerToDelete.id) {
+                setIsDetailOpen(false)
+                setSelectedCustomer(null)
+            }
+            setCustomerToDelete(null)
+        } catch (err) {
+            const apiMsg =
+                err?.response?.data?.message ||
+                err?.message ||
+                "No se pudo marcar el cliente como eliminado."
+            setError(apiMsg)
+        } finally {
+            setDeletingCustomer(false)
+        }
+    }
+
     const handleSavedCustomer = async () => {
         setIsFormOpen(false)
         setEditingCustomer(null)
@@ -247,6 +294,7 @@ export default function CustomersPage({ onCreateOrderForCustomer }) {
                 onPageChange={setCurrentPage}
                 onSelectCustomer={handleOpenDetail}
                 onEditCustomer={handleOpenEdit}
+                onDeleteCustomer={handleRequestDelete}
                 onResetFilters={handleResetFilters}
             />
 
@@ -258,6 +306,10 @@ export default function CustomersPage({ onCreateOrderForCustomer }) {
                 onEdit={(customer) => {
                     setIsDetailOpen(false)
                     handleOpenEdit(customer)
+                }}
+                onDelete={(customer) => {
+                    setIsDetailOpen(false)
+                    handleRequestDelete(customer)
                 }}
                 onCreateOrderForCustomer={
                     typeof onCreateOrderForCustomer === "function"
@@ -280,6 +332,29 @@ export default function CustomersPage({ onCreateOrderForCustomer }) {
                 onSaved={handleSavedCustomer}
                 onSelectExistingCustomer={(existing) => {
                     setEditingCustomer(existing)
+                }}
+            />
+
+            {/* Modal de confirmación de eliminación lógica */}
+            <ConfirmDeleteModal
+                isOpen={Boolean(customerToDelete)}
+                title="Eliminar cliente"
+                description="El cliente se marcará como eliminado (deleted = true) y dejará de mostrarse en el directorio activo."
+                itemLabel={
+                    customerToDelete
+                        ? `${isMissingValue(customerToDelete.full_name)
+                            ? "Cliente sin nombre"
+                            : customerToDelete.full_name
+                        }${!isMissingValue(customerToDelete.document_id)
+                            ? ` · CC ${customerToDelete.document_id}`
+                            : ""
+                        }`
+                        : ""
+                }
+                loading={deletingCustomer}
+                onConfirm={handleConfirmDeleteCustomer}
+                onCancel={() => {
+                    if (!deletingCustomer) setCustomerToDelete(null)
                 }}
             />
         </section>

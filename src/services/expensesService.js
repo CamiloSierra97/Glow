@@ -19,6 +19,7 @@ export async function getExpenses() {
   const { data } = await supabaseRest.get("/expenses", {
     params: {
       select: "id,expense_date,category,reason,description,amount,created_at,created_by",
+      deleted: "eq.false",
       order: "expense_date.desc,created_at.desc",
     },
   });
@@ -69,12 +70,18 @@ export async function updateExpense(id, payload) {
 }
 
 export async function deleteExpense(id) {
-  await axios.delete(`${SUPABASE_URL}/rest/v1/expenses`, {
-    params: {
-      id: `eq.${id}`,
-    },
-    headers: getAuthHeaders(),
-  });
+  const { data } = await supabaseRest.patch(
+    "/expenses",
+    { deleted: true },
+    {
+      params: {
+        id: `eq.${id}`,
+      },
+      headers: {
+        Prefer: "return=representation",
+      },
+    }
+  );
 
-  return true;
+  return Array.isArray(data) ? data[0] : data;
 }

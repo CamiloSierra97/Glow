@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { supabaseRest } from "../lib/supabaseApi"
 import { calculateOrderFinancials, EPAYCO_METHODS } from "../lib/paymentRules"
-import { createOrder, getOrders, updateOrderStatus } from "../services/ordersService"
+import { createOrder, deleteOrder, getOrders, updateOrderStatus } from "../services/ordersService"
+import ConfirmDeleteModal from "./ConfirmDeleteModal"
 import { settleOrdersPayout } from "../services/cashInflowsService"
 
 const EMPTY_LABEL = "No proporciona"
@@ -108,6 +109,7 @@ export default function OrdersPage({ preselectedCustomer, onClearPreselectedCust
                 supabaseRest.get("/customers", {
                     params: {
                         select: "id,full_name,document_id,phone,city,address",
+                        deleted: "eq.false",
                         order: "full_name.asc",
                     },
                 }),
@@ -315,6 +317,9 @@ export default function OrdersPage({ preselectedCustomer, onClearPreselectedCust
         })
     }, [orders, search, statusFilter, payoutFilter])
 
+    const [orderToDelete, setOrderToDelete] = useState(null)
+    const [deletingOrder, setDeletingOrder] = useState(false)
+
     const handleStatusChange = async (orderId, nextStatus) => {
         setOrders((prev) =>
             prev.map((o) =>
@@ -331,6 +336,26 @@ export default function OrdersPage({ preselectedCustomer, onClearPreselectedCust
             await updateOrderStatus(orderId, nextStatus)
         } catch {
             loadData()
+        }
+    }
+
+    const handleConfirmDeleteOrder = async () => {
+        if (!orderToDelete?.id || deletingOrder) return
+        setDeletingOrder(true)
+        setError("")
+        try {
+            await deleteOrder(orderToDelete.id)
+            setOrders((prev) => prev.filter((o) => o.id !== orderToDelete.id))
+            setSelectedOrderIdsToSettle((prev) => prev.filter((id) => id !== orderToDelete.id))
+            setOrderToDelete(null)
+        } catch (err) {
+            setError(
+                err?.response?.data?.message ||
+                err?.message ||
+                "No se pudo marcar el pedido como eliminado."
+            )
+        } finally {
+            setDeletingOrder(false)
         }
     }
 
@@ -677,6 +702,7 @@ export default function OrdersPage({ preselectedCustomer, onClearPreselectedCust
                                     <th className="px-4 py-3.5">Bruto / Neto</th>
                                     <th className="px-4 py-3.5">Cobro</th>
                                     <th className="px-4 py-3.5">Estado</th>
+                                    <th className="px-4 py-3.5 text-right">Acción</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-[#e2c6bc]/55">
@@ -759,6 +785,15 @@ export default function OrdersPage({ preselectedCustomer, onClearPreselectedCust
                                                         </option>
                                                     ))}
                                                 </select>
+                                            </td>
+                                            <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setOrderToDelete(order)}
+                                                    className="cursor-pointer rounded-lg border border-rose-200 bg-white px-2.5 py-1 text-xs font-semibold text-rose-700 transition hover:bg-rose-50"
+                                                >
+                                                    Eliminar
+                                                </button>
                                             </td>
                                         </tr>
                                     )
@@ -1294,6 +1329,25 @@ export default function OrdersPage({ preselectedCustomer, onClearPreselectedCust
                     </div>
                 </div>
             )}
+
+            <ConfirmDeleteModal
+                isOpen={Boolean(orderToDelete)}
+                title="Eliminar pedido"
+                description="El pedido se marcará como eliminado (deleted = true) y dejará de mostrarse en el listado activo."
+                itemLabel={
+                    orderToDelete
+                        ? `${orderToDelete.wc_order_number
+                            ? `WC #${orderToDelete.wc_order_number}`
+                            : orderToDelete.external_ref || "Pedido"
+                        } · ${orderToDelete.customers?.full_name || "Cliente sin asignar"} (${formatCOP(orderToDelete.total_amount)})`
+                        : ""
+                }
+                loading={deletingOrder}
+                onConfirm={handleConfirmDeleteOrder}
+                onCancel={() => {
+                    if (!deletingOrder) setOrderToDelete(null)
+                }}
+            />
         </section>
     )
 }

@@ -1,3 +1,4 @@
+import { supabaseRest } from "../lib/supabaseApi";
 import axios from "axios";
 
 const SUPABASE_URL =
@@ -23,16 +24,16 @@ function getHeaders(extra = {}) {
 }
 
 export async function getProducts() {
-  const response = await axios.get(`${SUPABASE_URL}/rest/v1/products`, {
+  const { data } = await supabaseRest.get("/products", {
     params: {
       select:
-        "id,brand_id,name,variant_name,sku,stock_qty,unit_cost,unit_price,active,created_at,brands(name,active)",
+        "id,name,variant_name,sku,stock_qty,unit_cost,unit_price,active,deleted,brand_id,brands(id,name)",
+      deleted: "eq.false",
       order: "name.asc",
     },
-    headers: getHeaders(),
   });
 
-  return response.data ?? [];
+  return Array.isArray(data) ? data : [];
 }
 
 export async function updateProductStock(id, stock_qty) {
@@ -110,4 +111,21 @@ export async function createProduct(payload) {
     ...created,
     brands: created?.brands ?? { name: (payload.brand_name || "Sin marca").trim(), active: true },
   };
+}
+
+export async function deleteProduct(id) {
+  const { data } = await supabaseRest.patch(
+    "/products",
+    { deleted: true },
+    {
+      params: {
+        id: `eq.${id}`,
+      },
+      headers: {
+        Prefer: "return=representation",
+      },
+    }
+  );
+
+  return Array.isArray(data) ? data[0] : data;
 }
