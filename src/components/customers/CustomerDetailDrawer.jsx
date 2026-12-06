@@ -153,10 +153,25 @@ export default function CustomerDetailDrawer({
     }, [isOpen, customer?.id])
 
     const orderStats = useMemo(() => {
+        const count = orders.length
         const totalSpent = orders.reduce((acc, o) => acc + getOrderTotal(o), 0)
+        const avgTicket = count > 0 ? totalSpent / count : 0
+
+        let lastOrderDate = null
+        for (const o of orders) {
+            const rawDate = o?.order_date || o?.created_at
+            if (!rawDate) continue
+            const ts = new Date(rawDate).getTime()
+            if (!Number.isNaN(ts) && (lastOrderDate === null || ts > lastOrderDate)) {
+                lastOrderDate = ts
+            }
+        }
+
         return {
-            count: orders.length,
+            count,
             totalSpent,
+            avgTicket,
+            lastOrderLabel: lastOrderDate !== null ? formatDate(new Date(lastOrderDate)) : "Sin compras",
         }
     }, [orders])
 
@@ -217,6 +232,7 @@ export default function CustomerDetailDrawer({
                 {/* Cuerpo con scroll */}
                 <div className="flex-1 space-y-4 overflow-y-auto px-5 py-5">
                     {/* Resumen rápido de compras */}
+                    {/* Resumen rápido de compras */}
                     <div className="grid grid-cols-2 gap-3">
                         <div className="rounded-xl border border-[#e2c6bc] bg-[#e2c6bc]/20 p-3">
                             <span className="text-[11px] font-semibold tracking-wide text-[#733a22] uppercase">
@@ -232,6 +248,22 @@ export default function CustomerDetailDrawer({
                             </span>
                             <p className="mt-1 text-xl font-bold text-[#733a22]">
                                 {loadingOrders ? "..." : formatCOP(orderStats.totalSpent)}
+                            </p>
+                        </div>
+                        <div className="rounded-xl border border-[#e2c6bc]/80 bg-[#f2f2f2]/65 p-3">
+                            <span className="text-[11px] font-semibold tracking-wide text-[#733a22] uppercase">
+                                Ticket promedio
+                            </span>
+                            <p className="mt-1 text-sm font-bold text-[#222222]">
+                                {loadingOrders ? "..." : formatCOP(orderStats.avgTicket)}
+                            </p>
+                        </div>
+                        <div className="rounded-xl border border-[#e2c6bc]/80 bg-[#f2f2f2]/65 p-3">
+                            <span className="text-[11px] font-semibold tracking-wide text-[#733a22] uppercase">
+                                Última compra
+                            </span>
+                            <p className="mt-1 text-sm font-bold text-[#222222]">
+                                {loadingOrders ? "..." : orderStats.lastOrderLabel}
                             </p>
                         </div>
                     </div>

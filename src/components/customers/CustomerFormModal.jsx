@@ -83,6 +83,7 @@ export default function CustomerFormModal({
             params: {
                 select: "id,full_name,document_id,phone,email,city,address,notes,created_at",
                 document_id: `eq.${docClean}`,
+                deleted: "eq.false",
                 limit: 5,
             },
         })
@@ -108,14 +109,25 @@ export default function CustomerFormModal({
         e.preventDefault()
         setError("")
 
-        const trimmedName = form.full_name.trim()
+        const trimmedName = form.full_name.trim().replace(/\s+/g, " ")
         if (!trimmedName) {
             setError("El nombre completo del cliente es obligatorio.")
             return
         }
 
+        const cleanedEmailInput = String(form.email || "").trim()
+        const hasRealEmail =
+            cleanedEmailInput !== "" &&
+            cleanedEmailInput.toLowerCase() !== EMPTY_LABEL.toLowerCase()
+
+        if (hasRealEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanedEmailInput)) {
+            setError("Ingresa un correo electrónico válido o déjalo vacío.")
+            return
+        }
+
         const docClean = normalizeDocumentId(form.document_id)
-        const storedEmail = toStoredField(form.email)
+        const cleanedPhone = toStoredField(String(form.phone || "").replace(/\s+/g, " "))
+        const storedEmail = toStoredField(cleanedEmailInput)
 
         setSaving(true)
         try {
@@ -134,7 +146,7 @@ export default function CustomerFormModal({
             const payload = {
                 full_name: trimmedName,
                 document_id: docClean,
-                phone: toStoredField(form.phone),
+                phone: cleanedPhone,
                 email:
                     storedEmail.toLowerCase() === EMPTY_LABEL.toLowerCase()
                         ? EMPTY_LABEL

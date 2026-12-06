@@ -8,11 +8,13 @@ import {
   Minus,
   Layers,
   Trash2,
+  Pencil,
 } from "lucide-react";
 import {
   getProducts,
   updateProductStock,
   createProduct,
+  updateProduct,
   deleteProduct,
 } from "../services/inventoryService";
 import ConfirmDeleteModal from "./ConfirmDeleteModal";
@@ -30,9 +32,20 @@ const formatPct = (value) =>
 const getBrandLabel = (product) =>
   product?.brands?.name ?? product?.brand_name ?? product?.brand ?? "Sin marca";
 
+const EMPTY_PRODUCT_FORM = {
+  brand_name: "",
+  name: "",
+  variant_name: "",
+  sku: "",
+  stock_qty: 0,
+  unit_cost: "",
+  unit_price: "",
+};
+
 export default function InventoryPage({ onAddProduct, onCreateProduct }) {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [actionError, setActionError] = useState("");
   const [search, setSearch] = useState("");
   const [selectedBrand, setSelectedBrand] = useState("TODAS");
   const [onlyOutOfStock, setOnlyOutOfStock] = useState(false);
@@ -41,18 +54,11 @@ export default function InventoryPage({ onAddProduct, onCreateProduct }) {
   const [productToDelete, setProductToDelete] = useState(null);
   const [deletingProduct, setDeletingProduct] = useState(false);
 
-  // Modal de respaldo para agregar producto si no se pasa onAddProduct desde un padre
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  // Modal de crear / editar producto
+  const [isProductModalOpen, setIsProductModalOpen] = useState(false);
+  const [editingProduct, setEditingProduct] = useState(null);
   const [savingProduct, setSavingProduct] = useState(false);
-  const [newProduct, setNewProduct] = useState({
-    brand_name: "",
-    name: "",
-    variant_name: "",
-    sku: "",
-    stock_qty: 0,
-    unit_cost: "",
-    unit_price: "",
-  });
+  const [productForm, setProductForm] = useState(EMPTY_PRODUCT_FORM);
 
   useEffect(() => {
     loadInventory();
@@ -60,11 +66,17 @@ export default function InventoryPage({ onAddProduct, onCreateProduct }) {
 
   const loadInventory = async () => {
     setLoading(true);
+    setActionError("");
     try {
       const data = await getProducts();
       setProducts(Array.isArray(data) ? data : []);
     } catch (error) {
       console.error("Error cargando inventario:", error);
+      setActionError(
+        error?.response?.data?.message ||
+        error?.message ||
+        "No se pudo cargar el inventario."
+      );
     } finally {
       setLoading(false);
     }
@@ -75,6 +87,7 @@ export default function InventoryPage({ onAddProduct, onCreateProduct }) {
     const nextQty = Math.max(0, currentQty + delta);
     if (nextQty === currentQty) return;
 
+    setActionError("");
     setProducts((prev) =>
       prev.map((p) => (p.id === product.id ? { ...p, stock_qty: nextQty } : p))
     );
@@ -83,19 +96,30 @@ export default function InventoryPage({ onAddProduct, onCreateProduct }) {
       await updateProductStock(product.id, nextQty);
     } catch (error) {
       console.error("Error actualizando stock:", error);
-      loadInventory();
+      setActionError(
+        error?.response?.data?.message ||
+        error?.message ||
+        "No se pudo actualizar el stock."
+      );
+      await loadInventory();
     }
   };
 
   const handleConfirmDeleteProduct = async () => {
     if (!productToDelete?.id || deletingProduct) return;
     setDeletingProduct(true);
+    setActionError("");
     try {
       await deleteProduct(productToDelete.id);
       setProducts((prev) => prev.filter((p) => p.id !== productToDelete.id));
       setProductToDelete(null);
     } catch (error) {
       console.error("Error eliminando producto:", error);
+      setActionError(
+        error?.response?.data?.message ||
+        error?.message ||
+        "No se pudo eliminar el producto."
+      );
     } finally {
       setDeletingProduct(false);
     }
@@ -124,7 +148,8 @@ export default function InventoryPage({ onAddProduct, onCreateProduct }) {
       const variant = (p.variant_name ?? "").toLowerCase();
       const sku = (p.sku ?? "").toLowerCase();
 
-      const matchesBrand = selectedBrand === "TODAS" || brandLabel === selectedBrand;
+      const matchesBrand =
+        selectedBrand === "TODAS" || brandLabel === selectedBrand;
       const matchesSearch =
         !q ||
         name.includes(q) ||
@@ -161,63 +186,95 @@ export default function InventoryPage({ onAddProduct, onCreateProduct }) {
     kpis.investment > 0 ? (kpis.profit / kpis.investment) * 100 : 0;
 
   const preview = useMemo(() => {
-    const qty = Number(newProduct.stock_qty || 0);
-    const cost = Number(newProduct.unit_cost || 0);
-    const price = Number(newProduct.unit_price || 0);
+    const qty = Number(productForm.stock_qty || 0);
+    const cost = Number(productForm.unit_cost || 0);
+    const price = Number(productForm.unit_price || 0);
     const unitProfit = price - cost;
     const totalInv = qty * cost;
     const totalProfit = unitProfit * qty;
     const unitMarkupPct = cost > 0 ? (unitProfit / cost) * 100 : 0;
 
     return { unitProfit, totalInv, totalProfit, unitMarkupPct };
-  }, [newProduct.stock_qty, newProduct.unit_cost, newProduct.unit_price]);
+  }, [productForm.stock_qty, productForm.unit_cost, productForm.unit_price]);
 
   const handleOpenAddProduct = () => {
     if (typeof onAddProduct === "function") {
       onAddProduct();
       return;
     }
-    setNewProduct((prev) => ({
-      ...prev,
+    setActionError("");
+    setEditingProduct(null);
+    setProductForm({
+      ...EMPTY_PRODUCT_FORM,
       brand_name: selectedBrand !== "TODAS" ? selectedBrand : "",
-    }));
-    setIsAddModalOpen(true);
+    });
+    setIsProductModalOpen(true);
   };
 
-  const handleSaveNewProduct = async (e) => {
+  const handleOpenEditProduct = (product) => {
+    setActionError("");
+    setEditingProduct(product);
+    setProductForm({
+      brand_name: getBrandLabel(product) === "Sin marca" ? "" : getBrandLabel(product),
+      name: product.name ?? "",
+      variant_name: product.variant_name ?? "",
+      sku: product.sku ?? "",
+      stock_qty: Number(product.stock_qty ?? 0),
+      unit_cost: product.unit_cost ?? "",
+      unit_price: product.unit_price ?? "",
+    });
+    setIsProductModalOpen(true);
+  };
+
+  const handleSaveProduct = async (e) => {
     e.preventDefault();
-    if (!newProduct.name.trim()) return;
+    const cleanName = productForm.name.trim().replace(/\s+/g, " ");
+    if (!cleanName) {
+      setActionError("El nombre del producto es obligatorio.");
+      return;
+    }
 
     const payload = {
-      brand_name: newProduct.brand_name.trim() || "Sin marca",
-      name: newProduct.name.trim(),
-      variant_name: newProduct.variant_name.trim() || null,
-      sku: newProduct.sku.trim() || null,
-      stock_qty: Number(newProduct.stock_qty || 0),
-      unit_cost: Number(newProduct.unit_cost || 0),
-      unit_price: Number(newProduct.unit_price || 0),
+      brand_name: (productForm.brand_name || "Sin marca")
+        .trim()
+        .replace(/\s+/g, " "),
+      name: cleanName,
+      variant_name: productForm.variant_name.trim() || null,
+      sku: productForm.sku.trim() || null,
+      stock_qty: Math.max(0, Number(productForm.stock_qty || 0)),
+      unit_cost: Math.max(0, Number(productForm.unit_cost || 0)),
+      unit_price: Math.max(0, Number(productForm.unit_price || 0)),
     };
 
     try {
       setSavingProduct(true);
-      if (typeof onCreateProduct === "function") {
+      setActionError("");
+
+      if (editingProduct?.id) {
+        const updated = await updateProduct(editingProduct.id, payload);
+        setProducts((prev) =>
+          prev.map((p) =>
+            p.id === editingProduct.id ? { ...p, ...updated } : p
+          )
+        );
+      } else if (typeof onCreateProduct === "function") {
         await onCreateProduct(payload);
+        await loadInventory();
       } else {
         await createProduct(payload);
+        await loadInventory();
       }
-      await loadInventory();
-      setIsAddModalOpen(false);
-      setNewProduct({
-        brand_name: "",
-        name: "",
-        variant_name: "",
-        sku: "",
-        stock_qty: 0,
-        unit_cost: "",
-        unit_price: "",
-      });
+
+      setIsProductModalOpen(false);
+      setEditingProduct(null);
+      setProductForm(EMPTY_PRODUCT_FORM);
     } catch (error) {
-      console.error("Error creando producto:", error);
+      console.error("Error guardando producto:", error);
+      setActionError(
+        error?.response?.data?.message ||
+        error?.message ||
+        "No se pudo guardar el producto."
+      );
     } finally {
       setSavingProduct(false);
     }
@@ -247,6 +304,19 @@ export default function InventoryPage({ onAddProduct, onCreateProduct }) {
           Agregar producto
         </button>
       </div>
+
+      {actionError && (
+        <div className="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800">
+          <span>{actionError}</span>
+          <button
+            type="button"
+            onClick={() => setActionError("")}
+            className="font-semibold underline cursor-pointer"
+          >
+            Cerrar
+          </button>
+        </div>
+      )}
 
       {/* KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -330,15 +400,15 @@ export default function InventoryPage({ onAddProduct, onCreateProduct }) {
                 type="button"
                 onClick={() => setSelectedBrand(tab.name)}
                 className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${isActive
-                  ? "bg-[#733a22] text-white shadow-2xs"
-                  : "bg-[#e2c6bc]/25 text-[#733a22] hover:bg-[#d1a798]/80"
+                    ? "bg-[#733a22] text-white shadow-2xs"
+                    : "bg-[#e2c6bc]/25 text-[#733a22] hover:bg-[#d1a798]/80"
                   }`}
               >
                 {tab.name === "TODAS" ? "Todas las marcas" : tab.name}{" "}
                 <span
                   className={`ml-1 px-1.5 py-0.2 rounded-full text-[11px] ${isActive
-                    ? "bg-white/20 text-white"
-                    : "bg-white/80 text-[#733a22]"
+                      ? "bg-white/20 text-white"
+                      : "bg-white/80 text-[#733a22]"
                     }`}
                 >
                   {tab.count}
@@ -390,12 +460,12 @@ export default function InventoryPage({ onAddProduct, onCreateProduct }) {
       {/* Tabla */}
       <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] shadow-xs">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse table-fixed min-w-245">
+          <table className="w-full text-left border-collapse table-fixed min-w-255">
             <thead>
               <tr className="border-b border-[#e2c6bc] text-xs uppercase text-[#733a22] bg-[#e2c6bc]/25">
                 <th className="py-3.5 px-4">Marca</th>
                 <th className="py-3.5 px-4">Producto</th>
-                <th className="py-3.5 px-4">Variante</th>
+                <th className="py-3.5 px-4">Variante / SKU</th>
                 <th className="py-3.5 px-4 text-center">Stock</th>
                 <th className="py-3.5 px-4 text-right">Costo Unit.</th>
                 <th className="py-3.5 px-4 text-right">P. Venta</th>
@@ -404,7 +474,7 @@ export default function InventoryPage({ onAddProduct, onCreateProduct }) {
                 <th className="py-3.5 px-4 text-right">Total Inv.</th>
                 <th className="py-3.5 px-4 text-right">Gan. Total Stock</th>
                 <th className="py-3.5 px-4 text-right">% Gan. Total</th>
-                <th className="py-3.5 px-3 text-center w-20">Acción</th>
+                <th className="py-3.5 px-3 text-center w-24">Acciones</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#e2c6bc]/40 text-sm">
@@ -444,7 +514,12 @@ export default function InventoryPage({ onAddProduct, onCreateProduct }) {
                         {p.name ?? "—"}
                       </td>
                       <td className="py-3 px-4 text-[#733a22]/80 wrap-break-word text-xs">
-                        {p.variant_name ?? "—"}
+                        <div>{p.variant_name ?? "—"}</div>
+                        {p.sku && (
+                          <div className="text-[11px] text-[#733a22]/60">
+                            SKU: {p.sku}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-4">
                         <div className="flex items-center justify-center gap-2">
@@ -458,10 +533,10 @@ export default function InventoryPage({ onAddProduct, onCreateProduct }) {
                           </button>
                           <span
                             className={`min-w-[2.2rem] text-center font-semibold px-2 py-0.5 rounded-md text-xs ${qty === 0
-                              ? "bg-rose-100 text-rose-700"
-                              : qty <= 1
-                                ? "bg-amber-100 text-amber-800"
-                                : "bg-emerald-100 text-emerald-800"
+                                ? "bg-rose-100 text-rose-700"
+                                : qty <= 2
+                                  ? "bg-amber-100 text-amber-800"
+                                  : "bg-emerald-100 text-emerald-800"
                               }`}
                           >
                             {qty}
@@ -481,7 +556,10 @@ export default function InventoryPage({ onAddProduct, onCreateProduct }) {
                       <td className="py-3 px-4 text-right font-semibold text-[#222222]">
                         {formatCOP(price)}
                       </td>
-                      <td className="py-3 px-4 text-right font-medium text-[#733a22]">
+                      <td
+                        className={`py-3 px-4 text-right font-medium ${unitProfit < 0 ? "text-rose-700" : "text-[#733a22]"
+                          }`}
+                      >
                         {formatCOP(unitProfit)}
                       </td>
                       <td className="py-3 px-4 text-right font-medium text-[#222222]">
@@ -490,22 +568,43 @@ export default function InventoryPage({ onAddProduct, onCreateProduct }) {
                       <td className="py-3 px-4 text-right text-[#222222]">
                         {formatCOP(totalInv)}
                       </td>
-                      <td className="py-3 px-4 text-right font-semibold text-emerald-700">
+                      <td
+                        className={`py-3 px-4 text-right font-semibold ${totalStockProfit < 0
+                            ? "text-rose-700"
+                            : "text-emerald-700"
+                          }`}
+                      >
                         {formatCOP(totalStockProfit)}
                       </td>
-                      <td className="py-3 px-4 text-right font-semibold text-emerald-700">
+                      <td
+                        className={`py-3 px-4 text-right font-semibold ${totalMarkupPct < 0
+                            ? "text-rose-700"
+                            : "text-emerald-700"
+                          }`}
+                      >
                         {formatPct(totalMarkupPct)}
                       </td>
                       <td className="py-3 px-3 text-center">
-                        <button
-                          type="button"
-                          onClick={() => setProductToDelete(p)}
-                          title="Eliminar producto"
-                          aria-label={`Eliminar ${p.name ?? "producto"}`}
-                          className="inline-flex items-center justify-center rounded-lg border border-rose-200 p-1.5 text-rose-700 hover:bg-rose-50 transition cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        <div className="inline-flex items-center justify-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEditProduct(p)}
+                            title="Editar producto"
+                            aria-label={`Editar ${p.name ?? "producto"}`}
+                            className="inline-flex items-center justify-center rounded-lg border border-[#e2c6bc] p-1.5 text-[#733a22] hover:bg-[#e2c6bc]/35 transition cursor-pointer"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setProductToDelete(p)}
+                            title="Eliminar producto"
+                            aria-label={`Eliminar ${p.name ?? "producto"}`}
+                            className="inline-flex items-center justify-center rounded-lg border border-rose-200 p-1.5 text-rose-700 hover:bg-rose-50 transition cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -516,38 +615,65 @@ export default function InventoryPage({ onAddProduct, onCreateProduct }) {
         </div>
       </div>
 
-      {/* Modal para agregar producto */}
-      {isAddModalOpen && (
+      {/* Modal para agregar o editar producto */}
+      {isProductModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="w-full max-w-md rounded-2xl border border-[#e2c6bc] bg-white p-6 shadow-xl space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-[#222222]">
-                Agregar producto
-              </h3>
+              <div>
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#a86d43]">
+                  {editingProduct ? "Edición rápida" : "Nuevo registro"}
+                </span>
+                <h3 className="text-base font-bold text-[#222222]">
+                  {editingProduct ? "Editar producto" : "Agregar producto"}
+                </h3>
+              </div>
               <button
                 type="button"
-                onClick={() => setIsAddModalOpen(false)}
+                onClick={() => {
+                  setIsProductModalOpen(false);
+                  setEditingProduct(null);
+                }}
                 className="text-xs font-medium text-[#733a22] hover:underline cursor-pointer"
               >
                 Cerrar
               </button>
             </div>
 
-            <form onSubmit={handleSaveNewProduct} className="space-y-3.5">
-              <div>
-                <label className="block text-xs font-semibold text-[#733a22] mb-1">
-                  Marca
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={newProduct.brand_name}
-                  onChange={(e) =>
-                    setNewProduct({ ...newProduct, brand_name: e.target.value })
-                  }
-                  placeholder="Ej. Girly, The Ordinary..."
-                  className="w-full border border-[#e2c6bc] rounded-xl px-3.5 py-2 text-sm text-[#222222]"
-                />
+            <form onSubmit={handleSaveProduct} className="space-y-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[#733a22] mb-1">
+                    Marca
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={productForm.brand_name}
+                    onChange={(e) =>
+                      setProductForm({
+                        ...productForm,
+                        brand_name: e.target.value,
+                      })
+                    }
+                    placeholder="Ej. Girly, The Ordinary..."
+                    className="w-full border border-[#e2c6bc] rounded-xl px-3.5 py-2 text-sm text-[#222222]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#733a22] mb-1">
+                    SKU (opcional)
+                  </label>
+                  <input
+                    type="text"
+                    value={productForm.sku}
+                    onChange={(e) =>
+                      setProductForm({ ...productForm, sku: e.target.value })
+                    }
+                    placeholder="Ej. GLW-001"
+                    className="w-full border border-[#e2c6bc] rounded-xl px-3.5 py-2 text-sm text-[#222222]"
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -558,9 +684,9 @@ export default function InventoryPage({ onAddProduct, onCreateProduct }) {
                   <input
                     type="text"
                     required
-                    value={newProduct.name}
+                    value={productForm.name}
                     onChange={(e) =>
-                      setNewProduct({ ...newProduct, name: e.target.value })
+                      setProductForm({ ...productForm, name: e.target.value })
                     }
                     placeholder="Ej. Ácido Glicólico"
                     className="w-full border border-[#e2c6bc] rounded-xl px-3.5 py-2 text-sm text-[#222222]"
@@ -572,10 +698,10 @@ export default function InventoryPage({ onAddProduct, onCreateProduct }) {
                   </label>
                   <input
                     type="text"
-                    value={newProduct.variant_name}
+                    value={productForm.variant_name}
                     onChange={(e) =>
-                      setNewProduct({
-                        ...newProduct,
+                      setProductForm({
+                        ...productForm,
                         variant_name: e.target.value,
                       })
                     }
@@ -594,10 +720,10 @@ export default function InventoryPage({ onAddProduct, onCreateProduct }) {
                     type="number"
                     min="0"
                     required
-                    value={newProduct.stock_qty}
+                    value={productForm.stock_qty}
                     onChange={(e) =>
-                      setNewProduct({
-                        ...newProduct,
+                      setProductForm({
+                        ...productForm,
                         stock_qty: e.target.value,
                       })
                     }
@@ -612,10 +738,10 @@ export default function InventoryPage({ onAddProduct, onCreateProduct }) {
                     type="number"
                     min="0"
                     required
-                    value={newProduct.unit_cost}
+                    value={productForm.unit_cost}
                     onChange={(e) =>
-                      setNewProduct({
-                        ...newProduct,
+                      setProductForm({
+                        ...productForm,
                         unit_cost: e.target.value,
                       })
                     }
@@ -630,10 +756,10 @@ export default function InventoryPage({ onAddProduct, onCreateProduct }) {
                     type="number"
                     min="0"
                     required
-                    value={newProduct.unit_price}
+                    value={productForm.unit_price}
                     onChange={(e) =>
-                      setNewProduct({
-                        ...newProduct,
+                      setProductForm({
+                        ...productForm,
                         unit_price: e.target.value,
                       })
                     }
@@ -645,7 +771,13 @@ export default function InventoryPage({ onAddProduct, onCreateProduct }) {
               <div className="rounded-xl border border-[#e2c6bc] bg-[#e2c6bc]/20 p-3 grid grid-cols-3 gap-2 text-xs">
                 <div>
                   <span className="text-[#733a22]/80 block">Ganancia Unit.</span>
-                  <strong className="text-[#222222]">
+                  <strong
+                    className={
+                      preview.unitProfit < 0
+                        ? "text-rose-700"
+                        : "text-[#222222]"
+                    }
+                  >
                     {formatCOP(preview.unitProfit)}
                   </strong>
                 </div>
@@ -657,7 +789,13 @@ export default function InventoryPage({ onAddProduct, onCreateProduct }) {
                 </div>
                 <div>
                   <span className="text-[#733a22]/80 block">Gan. Total Stock</span>
-                  <strong className="text-emerald-700">
+                  <strong
+                    className={
+                      preview.totalProfit < 0
+                        ? "text-rose-700"
+                        : "text-emerald-700"
+                    }
+                  >
                     {formatCOP(preview.totalProfit)}
                   </strong>
                 </div>
@@ -666,7 +804,10 @@ export default function InventoryPage({ onAddProduct, onCreateProduct }) {
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setIsAddModalOpen(false)}
+                  onClick={() => {
+                    setIsProductModalOpen(false);
+                    setEditingProduct(null);
+                  }}
                   className="px-4 py-2 rounded-xl border border-[#e2c6bc] text-xs font-semibold text-[#733a22] hover:bg-[#e2c6bc]/20 cursor-pointer"
                 >
                   Cancelar
@@ -676,7 +817,11 @@ export default function InventoryPage({ onAddProduct, onCreateProduct }) {
                   disabled={savingProduct}
                   className="px-4 py-2 rounded-xl bg-[#733a22] hover:bg-[#5c2d19] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                 >
-                  {savingProduct ? "Guardando..." : "Guardar producto"}
+                  {savingProduct
+                    ? "Guardando..."
+                    : editingProduct
+                      ? "Guardar cambios"
+                      : "Guardar producto"}
                 </button>
               </div>
             </form>
