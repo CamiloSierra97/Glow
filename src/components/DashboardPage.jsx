@@ -114,10 +114,9 @@ export default function DashboardPage({ onNavigateTab }) {
                 getExpenses(),
                 getCashInflows().catch(() => []),
                 supabaseRest
-                    .get("/customers", {
+                    .get("/order_items", {
                         params: {
-                            select: "id,full_name,phone,city",
-                            deleted: "eq.false",
+                            select: "id,order_id,product_id,quantity,unit_price,unit_cost",
                         },
                     })
                     .catch(() => ({ data: [] })),
@@ -125,6 +124,7 @@ export default function DashboardPage({ onNavigateTab }) {
                     .get("/customers", {
                         params: {
                             select: "id,full_name,phone,city",
+                            deleted: "eq.false",
                         },
                     })
                     .catch(() => ({ data: [] })),
