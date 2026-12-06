@@ -59,8 +59,8 @@ export default function DashboardChartsSection({
     const renderTimelineChart = () => {
         const type = chartTypes.timeline;
         const commonProps = { data: chartData };
-        const incomeColor = "#15803d";
-        const expenseColor = "#dc2626";
+        const incomeColor = "#4d9a6a";
+        const expenseColor = "#d9776c";
 
         if (type === "line") {
             return (

@@ -9,7 +9,20 @@ import {
 } from "lucide-react";
 import { formatCOP, formatNumber } from "./dashboardHelpers";
 
-export function KpiCard({ title, value, subtitle, icon: Icon }) {
+export function KpiCard({
+    title,
+    value,
+    subtitle,
+    icon: Icon,
+    valueTone = "default",
+}) {
+    const toneClass =
+        valueTone === "positive"
+            ? "text-emerald-700"
+            : valueTone === "negative"
+                ? "text-rose-700"
+                : "text-[#222222]";
+
     return (
         <div className="rounded-2xl border border-[#e2c6bc] bg-white p-5 shadow-xs">
             <div className="flex items-center justify-between text-[#733a22]">
@@ -18,7 +31,7 @@ export function KpiCard({ title, value, subtitle, icon: Icon }) {
                     <Icon className="w-4 h-4" />
                 </div>
             </div>
-            <p className="text-2xl font-bold text-[#222222] mt-3">{value}</p>
+            <p className={`text-2xl font-bold mt-3 ${toneClass}`}>{value}</p>
             <p className="text-xs text-[#733a22]/80 mt-1 truncate">{subtitle}</p>
         </div>
     );
@@ -53,6 +66,7 @@ export function DashboardMainKpis({ metrics }) {
                 title="Devoluciones / Cancel."
                 value={formatCOP(metrics.returnedOrCancelledAmount)}
                 subtitle={`${formatNumber(metrics.returnedOrCancelledCount)} pedidos cancelados/devueltos`}
+                valueTone={metrics.returnedOrCancelledAmount > 0 ? "negative" : "default"}
                 icon={RotateCcw}
             />
         </div>
@@ -60,6 +74,20 @@ export function DashboardMainKpis({ metrics }) {
 }
 
 export function DashboardDiscountsAndProfitKpis({ metrics }) {
+    const grossTone =
+        metrics.grossProfitEst > 0
+            ? "positive"
+            : metrics.grossProfitEst < 0
+                ? "negative"
+                : "default";
+
+    const operatingTone =
+        metrics.operatingProfitEst > 0
+            ? "positive"
+            : metrics.operatingProfitEst < 0
+                ? "negative"
+                : "default";
+
     return (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <KpiCard
@@ -72,18 +100,21 @@ export function DashboardDiscountsAndProfitKpis({ metrics }) {
                 title="Gastos del Periodo"
                 value={formatCOP(metrics.totalExpenses)}
                 subtitle={`Entradas caja: ${formatCOP(metrics.totalInflows)}`}
+                valueTone={metrics.totalExpenses > 0 ? "negative" : "default"}
                 icon={Receipt}
             />
             <KpiCard
                 title="Margen Bruto Est."
                 value={formatCOP(metrics.grossProfitEst)}
                 subtitle="Venta neta menos costo unitario"
+                valueTone={grossTone}
                 icon={TrendingUp}
             />
             <KpiCard
                 title="Utilidad Operativa Est."
                 value={formatCOP(metrics.operatingProfitEst)}
                 subtitle={`${metrics.recurringCustomersCount} clientes recurrentes (2+ pedidos)`}
+                valueTone={operatingTone}
                 icon={Users}
             />
         </div>
