@@ -55,7 +55,7 @@ export default function ConfirmDeleteModal({
                             <span className="block text-[10px] font-bold uppercase tracking-wider text-[#733a22]/75">
                                 Registro seleccionado
                             </span>
-                            <span className="font-semibold text-[#222222] break-words">
+                            <span className="font-semibold text-[#222222] wrap-break-word">
                                 {itemLabel}
                             </span>
                         </div>

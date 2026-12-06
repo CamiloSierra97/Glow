@@ -357,7 +357,7 @@ export default function InventoryView({
                           -
                         </button>
                         <span
-                          className={`min-w-[2rem] text-center px-2 py-0.5 rounded-full text-xs font-semibold ${stockBadgeClass}`}
+                          className={`min-w-8 text-center px-2 py-0.5 rounded-full text-xs font-semibold ${stockBadgeClass}`}
                         >
                           {m.stock}
                         </span>

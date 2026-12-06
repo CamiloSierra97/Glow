@@ -390,7 +390,7 @@ export default function InventoryPage({ onAddProduct, onCreateProduct }) {
       {/* Tabla */}
       <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] shadow-xs">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse table-fixed min-w-[980px]">
+          <table className="w-full text-left border-collapse table-fixed min-w-245">
             <thead>
               <tr className="border-b border-[#e2c6bc] text-xs uppercase text-[#733a22] bg-[#e2c6bc]/25">
                 <th className="py-3.5 px-4">Marca</th>
