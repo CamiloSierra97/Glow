@@ -1,0 +1,144 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+
+const rawAuthCode = fs.readFileSync(
+    path.resolve("src/services/authService.js"),
+    "utf8"
+);
+
+function createMemoryStorage() {
+    const store = new Map();
+    return {
+        getItem: (k) => (store.has(k) ? store.get(k) : null),
+        setItem: (k, v) => store.set(k, String(v)),
+        removeItem: (k) => store.delete(k),
+        clear: () => store.clear(),
+    };
+}
+
+function makeFakeJwt(payloadObj) {
+    const header = Buffer.from(JSON.stringify({ alg: "none", typ: "JWT" })).toString("base64url");
+    const payload = Buffer.from(JSON.stringify(payloadObj)).toString("base64url");
+    return `${header}.${payload}.sig`;
+}
+
+function setAxiosMock(handler) {
+    globalThis.__MOCK_AXIOS_HANDLER__ = handler;
+}
+
+const mockAxiosCode = `
+export default {
+  get: (...args) => globalThis.__MOCK_AXIOS_HANDLER__.get(...args),
+  post: (...args) => globalThis.__MOCK_AXIOS_HANDLER__.post(...args),
+};
+`;
+
+const mockAxiosUrl = `data:text/javascript,${encodeURIComponent(mockAxiosCode)}`;
+const patchedAuthCode = rawAuthCode
+    .replace(/import axios from "axios";/, `import axios from "${mockAxiosUrl}";`)
+    .replaceAll("import.meta.env", "globalThis.__IMPORT_META_ENV__");
+
+let counter = 0;
+async function loadAuthService() {
+    globalThis.localStorage = createMemoryStorage();
+    globalThis.__IMPORT_META_ENV__ = {
+        VITE_SUPABASE_URL: "https://example.supabase.co",
+        VITE_SUPABASE_ANON_KEY: "anon-test-key",
+    };
+    counter += 1;
+    const authUrl = `data:text/javascript,${encodeURIComponent(
+        `${patchedAuthCode}\nexport const __testId = ${counter};`
+    )}`;
+    return import(authUrl);
+}
+
+test("parseJwtPayload e isTokenExpired respetan margen de seguridad (skewSeconds)", async () => {
+    const { parseJwtPayload, isTokenExpired } = await loadAuthService();
+    const nowSec = Math.floor(Date.now() / 1000);
+
+    const expiringSoon = makeFakeJwt({ sub: "u-1", exp: nowSec + 45 });
+    assert.equal(parseJwtPayload(expiringSoon)?.sub, "u-1");
+    assert.equal(isTokenExpired(expiringSoon, 60), true);
+    assert.equal(isTokenExpired(expiringSoon, 10), false);
+    assert.equal(parseJwtPayload("token-invalido"), null);
+});
+
+test("refreshAccessToken deduplica llamadas concurrentes y actualiza tokens", async () => {
+    const { refreshAccessToken, REFRESH_TOKEN_KEY, TOKEN_KEY } = await loadAuthService();
+    localStorage.setItem(REFRESH_TOKEN_KEY, "ref-old");
+
+    let postCalls = 0;
+    setAxiosMock({
+        async post() {
+            postCalls += 1;
+            await new Promise((r) => setTimeout(r, 20));
+            return {
+                data: {
+                    access_token: "acc-fresh",
+                    refresh_token: "ref-fresh",
+                },
+            };
+        },
+    });
+
+    const [t1, t2] = await Promise.all([refreshAccessToken(), refreshAccessToken()]);
+    assert.equal(postCalls, 1);
+    assert.equal(t1, "acc-fresh");
+    assert.equal(t2, "acc-fresh");
+    assert.equal(localStorage.getItem(TOKEN_KEY), "acc-fresh");
+    assert.equal(localStorage.getItem(REFRESH_TOKEN_KEY), "ref-fresh");
+});
+
+test("loginWithEmail guarda sesión si perfil está activo y limpia si está inactivo", async () => {
+    const { loginWithEmail, isAuthenticated, TOKEN_KEY, USER_KEY } = await loadAuthService();
+
+    setAxiosMock({
+        async post() {
+            return {
+                data: {
+                    access_token: "acc-123",
+                    refresh_token: "ref-123",
+                    user: { id: "user-1", email: "camilo@tracystore.com" },
+                },
+            };
+        },
+        async get() {
+            return {
+                data: [{ id: "user-1", full_name: "Camilo", role: "admin", active: true }],
+            };
+        },
+    });
+
+    const sessionRes = await loginWithEmail("camilo@tracystore.com", "123456");
+    assert.equal(sessionRes.profile.role, "admin");
+    assert.equal(isAuthenticated(), true);
+    assert.equal(localStorage.getItem(TOKEN_KEY), "acc-123");
+    assert.ok(localStorage.getItem(USER_KEY));
+
+    // Caso perfil inactivo -> debe limpiar storage y lanzar error
+    setAxiosMock({
+        async post() {
+            return {
+                data: {
+                    access_token: "acc-456",
+                    refresh_token: "ref-456",
+                    user: { id: "user-2", email: "inactivo@tracystore.com" },
+                },
+            };
+        },
+        async get() {
+            return {
+                data: [{ id: "user-2", full_name: "Inactivo", role: "staff", active: false }],
+            };
+        },
+    });
+
+    await assert.rejects(
+        () => loginWithEmail("inactivo@tracystore.com", "123456"),
+        /Tu perfil está inactivo/
+    );
+    assert.equal(isAuthenticated(), false);
+    assert.equal(localStorage.getItem(TOKEN_KEY), null);
+});

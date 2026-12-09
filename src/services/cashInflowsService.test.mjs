@@ -1,0 +1,127 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+
+const rawServiceCode = fs.readFileSync(
+    path.resolve("src/services/cashInflowsService.js"),
+    "utf8"
+);
+
+function setMockRest(handler) {
+    globalThis.__MOCK_REST_HANDLER__ = handler;
+}
+
+const mockSupabaseModuleCode = `
+export const supabaseRest = {
+  get: (...args) => globalThis.__MOCK_REST_HANDLER__.get(...args),
+  post: (...args) => globalThis.__MOCK_REST_HANDLER__.post(...args),
+  patch: (...args) => globalThis.__MOCK_REST_HANDLER__.patch(...args),
+};
+`;
+
+const mockSupabaseUrl = `data:text/javascript,${encodeURIComponent(mockSupabaseModuleCode)}`;
+const patchedServiceCode = rawServiceCode.replace("../lib/supabaseApi", mockSupabaseUrl);
+
+let counter = 0;
+async function loadCashInflowsService() {
+    counter += 1;
+    const serviceUrl = `data:text/javascript,${encodeURIComponent(
+        `${patchedServiceCode}\nexport const __testId = ${counter};`
+    )}`;
+    return import(serviceUrl);
+}
+
+test("getCashInflows consulta orden descendente y normaliza respuesta", async () => {
+    let captured = null;
+    setMockRest({
+        async get(url, config) {
+            captured = { url, config };
+            return { data: [{ id: "inf-1", amount: 250000 }] };
+        },
+    });
+
+    const { getCashInflows } = await loadCashInflowsService();
+    const rows = await getCashInflows();
+
+    assert.equal(captured.url, "/cash_inflows");
+    assert.equal(captured.config.params.order, "inflow_date.desc,created_at.desc");
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].id, "inf-1");
+});
+
+test("createCashInflow aplica motivo por defecto y convierte amount a número", async () => {
+    let posted = null;
+    setMockRest({
+        async post(url, body, config) {
+            posted = { url, body, config };
+            return { data: [{ id: "inf-10", ...body }] };
+        },
+    });
+
+    const { createCashInflow } = await loadCashInflowsService();
+    const created = await createCashInflow({
+        inflow_date: "2026-12-09",
+        amount: "185000",
+        source_reason: "   ",
+    });
+
+    assert.equal(posted.url, "/cash_inflows");
+    assert.equal(posted.body.amount, 185000);
+    assert.equal(posted.body.source_reason, "Ingreso en caja");
+    assert.match(posted.config.headers.Prefer, /return=representation/);
+    assert.equal(created.id, "inf-10");
+});
+
+test("settleOrdersPayout crea entrada en caja y liquida órdenes asociadas", async () => {
+    const calls = [];
+    setMockRest({
+        async post(url, body) {
+            calls.push({ method: "post", url, body });
+            return { data: [{ id: "inf-99", ...body }] };
+        },
+        async patch(url, body, config) {
+            calls.push({ method: "patch", url, body, config });
+            return { data: [] };
+        },
+    });
+
+    const { settleOrdersPayout } = await loadCashInflowsService();
+    const inflow = await settleOrdersPayout({
+        orderIds: ["ord-1", "ord-2"],
+        inflow_date: "2026-12-09",
+        amount: 320000,
+        source_reason: "Liquidación Sistecrédito",
+    });
+
+    assert.equal(inflow.id, "inf-99");
+    assert.equal(calls.length, 2);
+    assert.equal(calls[1].method, "patch");
+    assert.equal(calls[1].url, "/orders");
+    assert.equal(calls[1].config.params.id, 'in.("ord-1","ord-2")');
+    assert.deepEqual(calls[1].body, {
+        payout_status: "Recibido",
+        payout_date: "2026-12-09",
+        cash_inflow_id: "inf-99",
+    });
+});
+
+test("settleOrdersPayout lanza error si no se obtiene id del ingreso", async () => {
+    setMockRest({
+        async post() {
+            return { data: [{}] };
+        },
+    });
+
+    const { settleOrdersPayout } = await loadCashInflowsService();
+    await assert.rejects(
+        () =>
+            settleOrdersPayout({
+                orderIds: ["ord-1"],
+                inflow_date: "2026-12-09",
+                amount: 50000,
+                source_reason: "Abono",
+            }),
+        /No se pudo registrar el abono en entradas de efectivo\./
+    );
+});
