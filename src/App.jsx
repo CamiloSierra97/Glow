@@ -1,3 +1,4 @@
+import { Analytics } from '@vercel/analytics/react'; // o '@vercel/analytics/next'
 import { useEffect, useState } from "react"
 import LogInChart from "./components/LogInChart"
 import DashboardLayout from "./components/DashboardLayout"
@@ -128,6 +129,7 @@ function App() {
           }}
           onFullLogout={handleLogout}
         />
+        <Analytics />
       </>
     )
   }
@@ -189,6 +191,7 @@ function App() {
           Sistema de gestión interna • Uso exclusivo del equipo autorizado
         </p>
       </footer>
+      <Analytics />
     </div>
   )
 }
