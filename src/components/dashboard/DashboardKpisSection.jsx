@@ -99,21 +99,29 @@ export function DashboardDiscountsAndProfitKpis({ metrics }) {
             <KpiCard
                 title="Gastos del Periodo"
                 value={formatCOP(metrics.totalExpenses)}
-                subtitle={`Entradas caja: ${formatCOP(metrics.totalInflows)}`}
+                subtitle={
+                    metrics.totalInventoryPurchases > 0
+                        ? `Entradas caja: ${formatCOP(metrics.totalInflows)} • Inv.: ${formatCOP(metrics.totalInventoryPurchases)}`
+                        : `Entradas caja: ${formatCOP(metrics.totalInflows)}`
+                }
                 valueTone={metrics.totalExpenses > 0 ? "negative" : "default"}
                 icon={Receipt}
             />
             <KpiCard
                 title="Margen Bruto Est."
                 value={formatCOP(metrics.grossProfitEst)}
-                subtitle="Venta neta menos costo unitario"
+                subtitle={
+                    metrics.missingCostUnitsCount > 0
+                        ? `${formatNumber(metrics.missingCostUnitsCount)} und sin costo`
+                        : "Venta neta menos costo unitario"
+                }
                 valueTone={grossTone}
                 icon={TrendingUp}
             />
             <KpiCard
                 title="Utilidad Operativa Est."
                 value={formatCOP(metrics.operatingProfitEst)}
-                subtitle={`${metrics.recurringCustomersCount} clientes recurrentes (2+ pedidos)`}
+                subtitle={`${metrics.recurringCustomersCount} clientes recurrentes • Op. gastos: ${formatCOP(metrics.totalOperatingExpenses)}`}
                 valueTone={operatingTone}
                 icon={Users}
             />

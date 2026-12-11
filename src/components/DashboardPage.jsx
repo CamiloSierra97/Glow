@@ -68,7 +68,7 @@ async function fetchDashboardDatasets() {
     };
 }
 
-export default function DashboardPage({ onNavigateTab }) {
+export default function DashboardPage({ onNavigateTab, onSelectConsistencyAlert }) {
     const todayISO = new Date().toISOString().slice(0, 10);
 
     const [loading, setLoading] = useState(true);
@@ -281,6 +281,10 @@ export default function DashboardPage({ onNavigateTab }) {
             ["cancelado", "cancelada", "devuelto", "devuelta", "anulado"].includes(
                 String(st || "").trim().toLowerCase()
             );
+        const isInventoryPurchase = (cat) =>
+            ["inventario / mercancía", "inventario", "compra inventario", "mercancía"].includes(
+                String(cat || "").trim().toLowerCase()
+            );
 
         let grossSales = 0;
         let netSales = 0;
@@ -290,6 +294,7 @@ export default function DashboardPage({ onNavigateTab }) {
         let returnedOrCancelledAmount = 0;
         let validOrdersCount = 0;
         let unitsSold = 0;
+        let missingCostUnitsCount = 0;
         let cogsSold = 0;
 
         const statusCounts = new Map();
@@ -381,13 +386,19 @@ export default function DashboardPage({ onNavigateTab }) {
                         : lineItems.length > 0
                             ? orderNet / lineItems.length
                             : orderNet;
-                const unitCost = Number(li.unit_cost ?? prod?.unit_cost ?? 0);
+                const rawLineCost = Number(li.unit_cost ?? 0);
+                const fallbackProdCost = Number(prod?.unit_cost ?? 0);
+                const unitCost = rawLineCost > 0 ? rawLineCost : fallbackProdCost;
                 const brandName = prod?.brands?.name || prod?.brand_name || "Sin marca";
                 const itemName = prod
                     ? `${prod.name}${prod.variant_name ? ` (${prod.variant_name})` : ""}`
                     : `Producto #${String(li.product_id || "").slice(0, 6)}`;
 
                 if (selectedBrand !== "TODAS" && brandName !== selectedBrand) continue;
+
+                if (unitCost <= 0 && qty > 0) {
+                    missingCostUnitsCount += qty;
+                }
 
                 unitsSold += qty;
                 cogsSold += qty * unitCost;
@@ -432,6 +443,12 @@ export default function DashboardPage({ onNavigateTab }) {
             (acc, e) => acc + Number(e.amount ?? 0),
             0
         );
+        const totalInventoryPurchases = filteredExpenses
+            .filter((e) => isInventoryPurchase(e.category))
+            .reduce((acc, e) => acc + Number(e.amount ?? 0), 0);
+        const totalOperatingExpenses = filteredExpenses
+            .filter((e) => !isInventoryPurchase(e.category))
+            .reduce((acc, e) => acc + Number(e.amount ?? 0), 0);
 
         for (const e of filteredExpenses) {
             const dateStr = getDateOnly(e.expense_date || e.created_at);
@@ -456,7 +473,7 @@ export default function DashboardPage({ onNavigateTab }) {
 
         const avgTicket = validOrdersCount > 0 ? netSales / validOrdersCount : 0;
         const grossProfitEst = netSales - cogsSold;
-        const operatingProfitEst = grossProfitEst - totalExpenses;
+        const operatingProfitEst = grossProfitEst - totalOperatingExpenses;
         const discountRatePct =
             grossSales > 0 ? (totalDiscounts / grossSales) * 100 : 0;
 
@@ -481,30 +498,55 @@ export default function DashboardPage({ onNavigateTab }) {
             .sort((a, b) => a.label.localeCompare(b.label))
             .slice(-14);
 
-        const outOfStockProducts = products.filter(
-            (p) => p.active !== false && Number(p.stock_qty ?? 0) === 0
+        const activeProducts = products.filter((p) => p.active !== false);
+
+        const outOfStockProducts = activeProducts.filter(
+            (p) => Number(p.stock_qty ?? 0) === 0
         );
-        const lowStockProducts = products.filter((p) => {
+        const lowStockProducts = activeProducts.filter((p) => {
             const q = Number(p.stock_qty ?? 0);
-            return p.active !== false && q > 0 && q <= 3;
+            return q > 0 && q <= 3;
         });
         const pendingPayoutOrders = orders.filter(
             (o) =>
                 !isCancelled(o.status) &&
                 String(o.payout_status || "").toLowerCase() === "por cobrar"
         );
-        const missingPricingWithStock = products.filter(
+        const missingPricingWithStock = activeProducts.filter(
             (p) =>
-                p.active !== false &&
                 Number(p.stock_qty ?? 0) > 0 &&
                 (Number(p.unit_price ?? 0) <= 0 || Number(p.unit_cost ?? 0) <= 0)
         );
-        const zeroStockNoPriceProducts = products.filter(
+        const zeroStockNoPriceProducts = activeProducts.filter(
             (p) =>
-                p.active !== false &&
                 Number(p.stock_qty ?? 0) === 0 &&
                 (Number(p.unit_price ?? 0) <= 0 || Number(p.unit_cost ?? 0) <= 0)
         );
+
+        const missingUnitPriceProducts = activeProducts.filter(
+            (p) => Number(p.unit_price ?? 0) <= 0
+        );
+        const missingUnitCostProducts = activeProducts.filter(
+            (p) => Number(p.unit_cost ?? 0) <= 0
+        );
+        const negativeOrZeroMarginProducts = activeProducts.filter((p) => {
+            const cost = Number(p.unit_cost ?? 0);
+            const price = Number(p.unit_price ?? 0);
+            return price > 0 && cost >= price;
+        });
+
+        const nameCounts = activeProducts.reduce((acc, p) => {
+            const key = String(p.name ?? "").trim().toLowerCase();
+            if (key) {
+                acc.set(key, (acc.get(key) ?? 0) + 1);
+            }
+            return acc;
+        }, new Map());
+
+        const duplicateNameProducts = activeProducts.filter((p) => {
+            const key = String(p.name ?? "").trim().toLowerCase();
+            return Boolean(key) && (nameCounts.get(key) ?? 0) > 1;
+        });
 
         return {
             totalOrders: filteredOrders.length,
@@ -514,12 +556,15 @@ export default function DashboardPage({ onNavigateTab }) {
             netSales,
             avgTicket,
             unitsSold,
+            missingCostUnitsCount,
             returnedOrCancelledCount,
             returnedOrCancelledAmount,
             totalDiscounts,
             discountedOrdersCount,
             discountRatePct,
             totalExpenses,
+            totalOperatingExpenses,
+            totalInventoryPurchases,
             totalInflows,
             grossProfitEst,
             operatingProfitEst,
@@ -539,6 +584,12 @@ export default function DashboardPage({ onNavigateTab }) {
                 ),
                 missingPricingWithStockCount: missingPricingWithStock.length,
                 zeroStockNoPriceCount: zeroStockNoPriceProducts.length,
+                consistencyAlerts: {
+                    missingUnitPriceCount: missingUnitPriceProducts.length,
+                    missingUnitCostCount: missingUnitCostProducts.length,
+                    duplicateNameCount: duplicateNameProducts.length,
+                    badMarginCount: negativeOrZeroMarginProducts.length,
+                },
             },
         };
     }, [
@@ -619,6 +670,7 @@ export default function DashboardPage({ onNavigateTab }) {
                     <DashboardAlertsSection
                         alerts={metrics.alerts}
                         onNavigateTab={onNavigateTab}
+                        onSelectConsistencyAlert={onSelectConsistencyAlert}
                     />
                 );
             case "charts":

@@ -42,7 +42,8 @@ const EMPTY_PRODUCT_FORM = {
   unit_price: "",
 };
 
-export default function InventoryPage({ onAddProduct, onCreateProduct }) {
+export default function InventoryPage({ onAddProduct, onCreateProduct, initialIssueFilter = "ALL",
+  onClearIssueFilter }) {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [actionError, setActionError] = useState("");
@@ -59,7 +60,7 @@ export default function InventoryPage({ onAddProduct, onCreateProduct }) {
   const [editingProduct, setEditingProduct] = useState(null);
   const [savingProduct, setSavingProduct] = useState(false);
   const [productForm, setProductForm] = useState(EMPTY_PRODUCT_FORM);
-
+  const [issueFilter, setIssueFilter] = useState(initialIssueFilter || "ALL");
 
   const loadInventory = async () => {
     setLoading(true);
@@ -168,11 +169,20 @@ export default function InventoryPage({ onAddProduct, onCreateProduct }) {
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
 
+    const nameCounts = new Map();
+    for (const item of products) {
+      const k = String(item.name ?? "").trim().toLowerCase();
+      if (!k) continue;
+      nameCounts.set(k, (nameCounts.get(k) ?? 0) + 1);
+    }
+
     return products.filter((p) => {
       const brandLabel = getBrandLabel(p);
       const name = (p.name ?? "").toLowerCase();
       const variant = (p.variant_name ?? "").toLowerCase();
       const sku = (p.sku ?? "").toLowerCase();
+      const cost = Number(p.unit_cost ?? 0);
+      const price = Number(p.unit_price ?? 0);
 
       const matchesBrand =
         selectedBrand === "TODAS" || brandLabel === selectedBrand;
@@ -184,9 +194,19 @@ export default function InventoryPage({ onAddProduct, onCreateProduct }) {
         brandLabel.toLowerCase().includes(q);
       const matchesStock = !onlyOutOfStock || Number(p.stock_qty ?? 0) === 0;
 
-      return matchesBrand && matchesSearch && matchesStock;
+      let matchesIssue = true;
+      if (issueFilter === "missing_price") matchesIssue = price <= 0;
+      else if (issueFilter === "missing_cost") matchesIssue = cost <= 0;
+      else if (issueFilter === "duplicate_name") {
+        const k = String(p.name ?? "").trim().toLowerCase();
+        matchesIssue = Boolean(k) && (nameCounts.get(k) ?? 0) > 1;
+      } else if (issueFilter === "bad_margin") {
+        matchesIssue = price > 0 && cost >= price;
+      }
+
+      return matchesBrand && matchesSearch && matchesStock && matchesIssue;
     });
-  }, [products, selectedBrand, search, onlyOutOfStock]);
+  }, [products, selectedBrand, search, onlyOutOfStock, issueFilter]);
 
   const kpis = useMemo(() => {
     return filteredProducts.reduce(
@@ -317,6 +337,21 @@ export default function InventoryPage({ onAddProduct, onCreateProduct }) {
           {selectedBrand !== "TODAS" && (
             <span className="rounded-full bg-[#e2c6bc]/45 px-2.5 py-0.5 text-xs font-semibold text-[#733a22]">
               {selectedBrand}
+            </span>
+          )}
+          {issueFilter !== "ALL" && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-semibold text-rose-800">
+              Filtro: {issueFilter}
+              <button
+                type="button"
+                onClick={() => {
+                  setIssueFilter("ALL");
+                  onClearIssueFilter?.();
+                }}
+                className="underline cursor-pointer"
+              >
+                Quitar
+              </button>
             </span>
           )}
         </div>

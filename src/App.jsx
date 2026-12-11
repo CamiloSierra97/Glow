@@ -18,6 +18,7 @@ import {
 } from "./services/authService"
 
 function App() {
+  const [inventoryIssueFilter, setInventoryIssueFilter] = useState("ALL");
   const [user, setUser] = useState(() =>
     isAuthenticated() ? getCurrentProfile() : null
   )
@@ -99,11 +100,25 @@ function App() {
         <DashboardLayout user={user} onLogout={handleLogout}>
           {(activeTab, setActiveTab) => {
             if (activeTab === "dashboard") {
-              return <DashboardPage onNavigateTab={(tab) => setActiveTab(tab)} />
+              return (
+                <DashboardPage
+                  onNavigateTab={(tab) => setActiveTab(tab)}
+                  onSelectConsistencyAlert={(issueKey) => {
+                    setInventoryIssueFilter(issueKey);
+                    setActiveTab("inventory");
+                  }}
+                />
+              );
             }
 
             if (activeTab === "inventory") {
-              return <MainPage />
+              return (
+                <MainPage
+                  key={inventoryIssueFilter}
+                  initialIssueFilter={inventoryIssueFilter}
+                  onClearIssueFilter={() => setInventoryIssueFilter("ALL")}
+                />
+              );
             }
 
             if (activeTab === "orders") {
@@ -112,25 +127,25 @@ function App() {
                   key={orderDraftCustomer?.id || "orders"}
                   preselectedCustomer={orderDraftCustomer}
                 />
-              )
+              );
             }
 
             if (activeTab === "customers") {
               return (
                 <CustomersPage
                   onCreateOrderForCustomer={(customer) => {
-                    setOrderDraftCustomer(customer)
-                    setActiveTab("orders")
+                    setOrderDraftCustomer(customer);
+                    setActiveTab("orders");
                   }}
                 />
-              )
+              );
             }
 
             if (activeTab === "expenses") {
-              return <ExpensesPage />
+              return <ExpensesPage />;
             }
 
-            return null
+            return null;
           }}
         </DashboardLayout>
 

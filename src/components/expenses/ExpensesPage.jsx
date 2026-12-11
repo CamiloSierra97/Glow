@@ -20,7 +20,9 @@ const DEFAULT_CATEGORIES = [
     "Operativo",
     "Logística",
     "Empaque",
+    "Publicidad",
     "Suscripciones / IT",
+    "Inventario / Mercancía",
 ];
 
 const formatCOP = (value) =>
