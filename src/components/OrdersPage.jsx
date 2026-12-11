@@ -66,6 +66,11 @@ export default function OrdersPage({ preselectedCustomer }) {
     const [search, setSearch] = useState("")
     const [statusFilter, setStatusFilter] = useState("ALL")
     const [payoutFilter, setPayoutFilter] = useState("ALL")
+    const [dateFrom, setDateFrom] = useState("")
+    const [dateTo, setDateTo] = useState("")
+    const [paymentFilter, setPaymentFilter] = useState("ALL")
+    const [channelFilter, setChannelFilter] = useState("ALL")
+    const [cityFilter, setCityFilter] = useState("ALL")
 
     // Modal nuevo pedido (inicializado desde preselectedCustomer vía key en App.jsx)
     const [isCreateOpen, setIsCreateOpen] = useState(() => Boolean(preselectedCustomer?.id))
@@ -327,6 +332,22 @@ export default function OrdersPage({ preselectedCustomer }) {
         )
     }, [customers, customerInput])
 
+    const availableCities = useMemo(
+        () =>
+            Array.from(
+                new Set(
+                    orders
+                        .map((order) => String(order.customers?.city || "").trim())
+                        .filter(
+                            (city) =>
+                                city &&
+                                city.toLowerCase() !== EMPTY_LABEL.toLowerCase()
+                        )
+                )
+            ).sort((a, b) => a.localeCompare(b, "es")),
+        [orders]
+    )
+
     const filteredOrders = useMemo(() => {
         const q = search.trim().toLowerCase()
         return orders.filter((order) => {
@@ -334,6 +355,34 @@ export default function OrdersPage({ preselectedCustomer }) {
                 return false
             }
             if (payoutFilter !== "ALL" && String(order.payout_status || "") !== payoutFilter) {
+                return false
+            }
+            if (
+                paymentFilter !== "ALL" &&
+                String(order.payment_method || "") !== paymentFilter
+            ) {
+                return false
+            }
+            if (channelFilter !== "ALL" && String(order.channel || "") !== channelFilter) {
+                return false
+            }
+            if (
+                cityFilter !== "ALL" &&
+                String(order.customers?.city || "").trim().toLowerCase() !==
+                    cityFilter.toLowerCase()
+            ) {
+                return false
+            }
+            const orderDate = String(
+                order.order_date || String(order.created_at || "").slice(0, 10)
+            ).slice(0, 10)
+            if ((dateFrom || dateTo) && !orderDate) {
+                return false
+            }
+            if (dateFrom && orderDate < dateFrom) {
+                return false
+            }
+            if (dateTo && orderDate > dateTo) {
                 return false
             }
             if (!q) return true
@@ -353,7 +402,28 @@ export default function OrdersPage({ preselectedCustomer }) {
                 .toLowerCase()
             return haystack.includes(q)
         })
-    }, [orders, search, statusFilter, payoutFilter])
+    }, [
+        orders,
+        search,
+        statusFilter,
+        payoutFilter,
+        paymentFilter,
+        channelFilter,
+        cityFilter,
+        dateFrom,
+        dateTo,
+    ])
+
+    const hasActiveFilters = Boolean(
+        search.trim() ||
+            statusFilter !== "ALL" ||
+            payoutFilter !== "ALL" ||
+            paymentFilter !== "ALL" ||
+            channelFilter !== "ALL" ||
+            cityFilter !== "ALL" ||
+            dateFrom ||
+            dateTo
+    )
 
     const [orderToDelete, setOrderToDelete] = useState(null)
     const [deletingOrder, setDeletingOrder] = useState(false)
@@ -741,8 +811,8 @@ export default function OrdersPage({ preselectedCustomer }) {
             </div>
 
             {/* Filtros */}
-            <div className="grid grid-cols-1 gap-3 rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-4 shadow-xs sm:grid-cols-12">
-                <div className="sm:col-span-6">
+            <div className="grid grid-cols-1 gap-3 rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-4 shadow-xs sm:grid-cols-6 lg:grid-cols-12">
+                <div className="sm:col-span-6 lg:col-span-4">
                     <input
                         type="text"
                         value={search}
@@ -751,7 +821,7 @@ export default function OrdersPage({ preselectedCustomer }) {
                         className="w-full rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/65 px-3.5 py-2.5 text-sm outline-none focus:border-[#a86d43] focus:bg-[#ffffff]"
                     />
                 </div>
-                <div className="sm:col-span-3">
+                <div className="sm:col-span-3 lg:col-span-2">
                     <select
                         value={statusFilter}
                         onChange={(e) => setStatusFilter(e.target.value)}
@@ -765,7 +835,7 @@ export default function OrdersPage({ preselectedCustomer }) {
                         ))}
                     </select>
                 </div>
-                <div className="sm:col-span-3">
+                <div className="sm:col-span-3 lg:col-span-2">
                     <select
                         value={payoutFilter}
                         onChange={(e) => setPayoutFilter(e.target.value)}
@@ -777,6 +847,86 @@ export default function OrdersPage({ preselectedCustomer }) {
                         <option value="No aplica">No aplica</option>
                     </select>
                 </div>
+                <div className="sm:col-span-3 lg:col-span-2">
+                    <select
+                        value={paymentFilter}
+                        onChange={(e) => setPaymentFilter(e.target.value)}
+                        className="w-full cursor-pointer rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/65 px-3 py-2.5 text-sm outline-none focus:border-[#a86d43] focus:bg-[#ffffff]"
+                    >
+                        <option value="ALL">Método de pago: Todos</option>
+                        {PAYMENT_METHODS.map((method) => (
+                            <option key={method} value={method}>
+                                {method}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+                <div className="sm:col-span-3 lg:col-span-2">
+                    <select
+                        value={channelFilter}
+                        onChange={(e) => setChannelFilter(e.target.value)}
+                        className="w-full cursor-pointer rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/65 px-3 py-2.5 text-sm outline-none focus:border-[#a86d43] focus:bg-[#ffffff]"
+                    >
+                        <option value="ALL">Canal: Todos</option>
+                        {CHANNELS.map((channelOption) => (
+                            <option key={channelOption} value={channelOption}>
+                                {channelOption}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+                <div className="sm:col-span-3 lg:col-span-2">
+                    <select
+                        value={cityFilter}
+                        onChange={(e) => setCityFilter(e.target.value)}
+                        className="w-full cursor-pointer rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/65 px-3 py-2.5 text-sm outline-none focus:border-[#a86d43] focus:bg-[#ffffff]"
+                    >
+                        <option value="ALL">Ciudad: Todas</option>
+                        {availableCities.map((city) => (
+                            <option key={city} value={city}>
+                                {city}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+                <label className="text-xs font-medium text-[#733a22] sm:col-span-3 lg:col-span-2">
+                    Desde
+                    <input
+                        type="date"
+                        value={dateFrom}
+                        onChange={(e) => setDateFrom(e.target.value)}
+                        className="mt-1 w-full rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/65 px-3 py-2 text-sm outline-none focus:border-[#a86d43] focus:bg-[#ffffff]"
+                    />
+                </label>
+                <label className="text-xs font-medium text-[#733a22] sm:col-span-3 lg:col-span-2">
+                    Hasta
+                    <input
+                        type="date"
+                        value={dateTo}
+                        onChange={(e) => setDateTo(e.target.value)}
+                        className="mt-1 w-full rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/65 px-3 py-2 text-sm outline-none focus:border-[#a86d43] focus:bg-[#ffffff]"
+                    />
+                </label>
+                {hasActiveFilters && (
+                    <div className="flex items-end sm:col-span-3 lg:col-span-2">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setSearch("")
+                                setStatusFilter("ALL")
+                                setPayoutFilter("ALL")
+                                setPaymentFilter("ALL")
+                                setChannelFilter("ALL")
+                                setCityFilter("ALL")
+                                setDateFrom("")
+                                setDateTo("")
+                            }}
+                            className="w-full cursor-pointer rounded-xl border border-[#e2c6bc] px-3 py-2.5 text-sm font-medium text-[#733a22] transition hover:bg-[#f2f2f2]/65"
+                        >
+                            Limpiar filtros
+                        </button>
+                    </div>
+                )}
             </div>
 
             {error && (
