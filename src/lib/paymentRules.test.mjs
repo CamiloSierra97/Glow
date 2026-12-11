@@ -88,3 +88,30 @@ test("Pedido cancelado deja neto en 0 y cartera en No aplica", () => {
         payout_date: null,
     });
 });
+
+test("Casos borde: monto cero/negativo, cambio de año y fronteras de Sistecrédito", () => {
+    // Monto negativo se clampa a 0 y ePayco no cobra $690 fijos sobre $0
+    const zeroRes = calculateOrderFinancials({
+        totalAmount: -50000,
+        paymentMethod: "TarjetaCredito",
+        orderDate: "2026-12-09",
+        status: "Pagado",
+    });
+    assert.equal(zeroRes.gross_amount, 0);
+    assert.equal(zeroRes.gateway_fee, 0);
+    assert.equal(zeroRes.net_amount, 0);
+
+    // Cambio de año con Contraentrega (+5 días calendario desde 2026-12-29 -> 2027-01-03)
+    const yearWrap = calculateOrderFinancials({
+        totalAmount: 120000,
+        paymentMethod: "Contraentrega",
+        orderDate: "2026-12-29",
+        status: "Pagado",
+    });
+    assert.equal(yearWrap.expected_payout_date, "2027-01-03");
+
+    // Sistecrédito: +8 días cae jueves (2026-12-02 + 8 = 2026-12-10 Jue -> dom 13 + 5 = vie 18)
+    assert.equal(calculateSistecreditoPayoutDate("2026-12-02"), "2026-12-18");
+    // Sistecrédito: +8 días cae sábado (2026-11-28 + 8 = 2026-12-06 Dom? No: 2026-11-27 Vie + 8 = 2026-12-05 Sáb -> vie 2026-12-11)
+    assert.equal(calculateSistecreditoPayoutDate("2026-11-27"), "2026-12-11");
+});

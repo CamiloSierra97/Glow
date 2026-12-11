@@ -1,11 +1,11 @@
 import { Analytics } from '@vercel/analytics/react'; // o '@vercel/analytics/next'
-import { useEffect, useState } from "react"
+import { useEffect, useState, useCallback } from "react"
 import LogInChart from "./components/LogInChart"
 import DashboardLayout from "./components/DashboardLayout"
 import MainPage from "./components/InventoryPage"
 import CustomersPage from "./components/customers/CustomersPage"
 import OrdersPage from "./components/OrdersPage"
-import ExpensesPage from "./components/ExpensesPage"
+import ExpensesPage from "./components/expenses/ExpensesPage";
 import DashboardPage from "./components/DashboardPage"
 import SessionExpiredModal from "./components/SessionExpiredModal"
 import {
@@ -78,6 +78,21 @@ function App() {
     setUser(null)
   }
 
+  const handleCloseSessionModal = useCallback(() => {
+    setSessionExpiredModal((prev) => ({
+      ...prev,
+      open: false,
+    }));
+  }, []);
+
+  const handleReauthSuccess = useCallback(async () => {
+    const refreshedProfile = getCurrentProfile();
+    if (refreshedProfile) {
+      setUser(refreshedProfile);
+    }
+    handleCloseSessionModal();
+  }, [handleCloseSessionModal]);
+
   if (user) {
     return (
       <>
@@ -94,8 +109,8 @@ function App() {
             if (activeTab === "orders") {
               return (
                 <OrdersPage
+                  key={orderDraftCustomer?.id || "orders"}
                   preselectedCustomer={orderDraftCustomer}
-                  onClearPreselectedCustomer={() => setOrderDraftCustomer(null)}
                 />
               )
             }
@@ -120,14 +135,11 @@ function App() {
         </DashboardLayout>
 
         <SessionExpiredModal
+          key={sessionExpiredModal.open ? sessionExpiredModal.email || "open" : "closed"}
           isOpen={sessionExpiredModal.open}
-          reason={sessionExpiredModal.reason}
           defaultEmail={sessionExpiredModal.email}
-          onReauthenticated={(freshProfile) => {
-            setUser(freshProfile)
-            setSessionExpiredModal({ open: false, reason: "", email: "" })
-          }}
-          onFullLogout={handleLogout}
+          onReauthSuccess={handleReauthSuccess}
+          onClose={handleCloseSessionModal}
         />
         <Analytics />
       </>

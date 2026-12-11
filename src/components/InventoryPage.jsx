@@ -60,9 +60,6 @@ export default function InventoryPage({ onAddProduct, onCreateProduct }) {
   const [savingProduct, setSavingProduct] = useState(false);
   const [productForm, setProductForm] = useState(EMPTY_PRODUCT_FORM);
 
-  useEffect(() => {
-    loadInventory();
-  }, []);
 
   const loadInventory = async () => {
     setLoading(true);
@@ -81,6 +78,35 @@ export default function InventoryPage({ onAddProduct, onCreateProduct }) {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    let cancelled = false;
+
+    getProducts()
+      .then((data) => {
+        if (cancelled) return;
+        setProducts(Array.isArray(data) ? data : []);
+        setActionError("");
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.error("Error cargando inventario:", err);
+        setActionError(
+          err?.response?.data?.message ||
+          err?.message ||
+          "No se pudo cargar el inventario."
+        );
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleStockChange = async (product, delta) => {
     const currentQty = Number(product.stock_qty ?? 0);
@@ -400,15 +426,15 @@ export default function InventoryPage({ onAddProduct, onCreateProduct }) {
                 type="button"
                 onClick={() => setSelectedBrand(tab.name)}
                 className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${isActive
-                    ? "bg-[#733a22] text-white shadow-2xs"
-                    : "bg-[#e2c6bc]/25 text-[#733a22] hover:bg-[#d1a798]/80"
+                  ? "bg-[#733a22] text-white shadow-2xs"
+                  : "bg-[#e2c6bc]/25 text-[#733a22] hover:bg-[#d1a798]/80"
                   }`}
               >
                 {tab.name === "TODAS" ? "Todas las marcas" : tab.name}{" "}
                 <span
                   className={`ml-1 px-1.5 py-0.2 rounded-full text-[11px] ${isActive
-                      ? "bg-white/20 text-white"
-                      : "bg-white/80 text-[#733a22]"
+                    ? "bg-white/20 text-white"
+                    : "bg-white/80 text-[#733a22]"
                     }`}
                 >
                   {tab.count}
@@ -533,10 +559,10 @@ export default function InventoryPage({ onAddProduct, onCreateProduct }) {
                           </button>
                           <span
                             className={`min-w-[2.2rem] text-center font-semibold px-2 py-0.5 rounded-md text-xs ${qty === 0
-                                ? "bg-rose-100 text-rose-700"
-                                : qty <= 2
-                                  ? "bg-amber-100 text-amber-800"
-                                  : "bg-emerald-100 text-emerald-800"
+                              ? "bg-rose-100 text-rose-700"
+                              : qty <= 2
+                                ? "bg-amber-100 text-amber-800"
+                                : "bg-emerald-100 text-emerald-800"
                               }`}
                           >
                             {qty}
@@ -570,16 +596,16 @@ export default function InventoryPage({ onAddProduct, onCreateProduct }) {
                       </td>
                       <td
                         className={`py-3 px-4 text-right font-semibold ${totalStockProfit < 0
-                            ? "text-rose-700"
-                            : "text-emerald-700"
+                          ? "text-rose-700"
+                          : "text-emerald-700"
                           }`}
                       >
                         {formatCOP(totalStockProfit)}
                       </td>
                       <td
                         className={`py-3 px-4 text-right font-semibold ${totalMarkupPct < 0
-                            ? "text-rose-700"
-                            : "text-emerald-700"
+                          ? "text-rose-700"
+                          : "text-emerald-700"
                           }`}
                       >
                         {formatPct(totalMarkupPct)}

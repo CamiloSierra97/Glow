@@ -4,6 +4,7 @@ import { calculateOrderFinancials, EPAYCO_METHODS } from "../lib/paymentRules"
 import { createOrder, deleteOrder, getOrders, updateOrderStatus } from "../services/ordersService"
 import ConfirmDeleteModal from "./ConfirmDeleteModal"
 import { settleOrdersPayout } from "../services/cashInflowsService"
+import { updateProductStock } from "../services/inventoryService"
 
 const EMPTY_LABEL = "No proporciona"
 
@@ -55,7 +56,7 @@ function toStoredText(value) {
     return cleaned === "" ? EMPTY_LABEL : cleaned
 }
 
-export default function OrdersPage({ preselectedCustomer, onClearPreselectedCustomer }) {
+export default function OrdersPage({ preselectedCustomer }) {
     const [orders, setOrders] = useState([])
     const [customers, setCustomers] = useState([])
     const [products, setProducts] = useState([])
@@ -66,10 +67,10 @@ export default function OrdersPage({ preselectedCustomer, onClearPreselectedCust
     const [statusFilter, setStatusFilter] = useState("ALL")
     const [payoutFilter, setPayoutFilter] = useState("ALL")
 
-    // Modal nuevo pedido
-    const [isCreateOpen, setIsCreateOpen] = useState(false)
-    const [customerInput, setCustomerInput] = useState("")
-    const [selectedCustomer, setSelectedCustomer] = useState(null)
+    // Modal nuevo pedido (inicializado desde preselectedCustomer vía key en App.jsx)
+    const [isCreateOpen, setIsCreateOpen] = useState(() => Boolean(preselectedCustomer?.id))
+    const [customerInput, setCustomerInput] = useState(() => preselectedCustomer?.full_name || "")
+    const [selectedCustomer, setSelectedCustomer] = useState(() => preselectedCustomer || null)
 
     const [showNewCustomerFields, setShowNewCustomerFields] = useState(false)
     const [newCustomerDoc, setNewCustomerDoc] = useState("")
@@ -100,8 +101,10 @@ export default function OrdersPage({ preselectedCustomer, onClearPreselectedCust
     const [settling, setSettling] = useState(false)
     const [settleError, setSettleError] = useState("")
 
-    const loadData = useCallback(async () => {
-        setLoading(true)
+    const loadData = useCallback(async ({ showSpinner = false } = {}) => {
+        if (showSpinner) {
+            setLoading(true)
+        }
         setError("")
         try {
             const [ordersData, customersRes, productsRes] = await Promise.all([
@@ -141,20 +144,54 @@ export default function OrdersPage({ preselectedCustomer, onClearPreselectedCust
     }, [])
 
     useEffect(() => {
-        loadData()
-    }, [loadData])
+        let cancelled = false
 
-    useEffect(() => {
-        if (preselectedCustomer?.id) {
-            setSelectedCustomer(preselectedCustomer)
-            setCustomerInput(preselectedCustomer.full_name || "")
-            setShowNewCustomerFields(false)
-            setIsCreateOpen(true)
-            if (typeof onClearPreselectedCustomer === "function") {
-                onClearPreselectedCustomer()
-            }
+        Promise.all([
+            getOrders(),
+            supabaseRest.get("/customers", {
+                params: {
+                    select: "id,full_name,document_id,phone,city,address",
+                    deleted: "eq.false",
+                    order: "full_name.asc",
+                },
+            }),
+            supabaseRest.get("/products", {
+                params: {
+                    select: "id,name,variant_name,sku,stock_qty,unit_cost,unit_price,active",
+                    active: "eq.true",
+                    deleted: "eq.false",
+                    order: "name.asc",
+                },
+            }),
+        ])
+            .then(([ordersData, customersRes, productsRes]) => {
+                if (cancelled) return
+                setOrders(Array.isArray(ordersData) ? ordersData : [])
+                setCustomers(Array.isArray(customersRes.data) ? customersRes.data : [])
+                const loadedProducts = Array.isArray(productsRes.data) ? productsRes.data : []
+                setProducts(loadedProducts)
+                if (loadedProducts.length > 0) {
+                    setSelectedProductId((prev) => prev || loadedProducts[0].id)
+                }
+            })
+            .catch((err) => {
+                if (cancelled) return
+                setError(
+                    err?.response?.data?.message ||
+                    err?.message ||
+                    "No se pudieron cargar los pedidos."
+                )
+            })
+            .finally(() => {
+                if (!cancelled) {
+                    setLoading(false)
+                }
+            })
+
+        return () => {
+            cancelled = true
         }
-    }, [preselectedCustomer, onClearPreselectedCustomer])
+    }, [])
 
     const resetOrderForm = () => {
         setFormError("")
@@ -445,7 +482,6 @@ export default function OrdersPage({ preselectedCustomer, onClearPreselectedCust
             return
         }
 
-        // Consolidar cantidades por producto y validar stock disponible
         const qtyByProduct = new Map()
         for (const item of orderItemsDraft) {
             const qty = Number(item.quantity || 0)
@@ -507,7 +543,6 @@ export default function OrdersPage({ preselectedCustomer, onClearPreselectedCust
                 headers: { Prefer: "return=representation" },
             })
 
-            // Descontar stock en productos
             for (const [productId, requestedQty] of qtyByProduct.entries()) {
                 const prod = products.find((p) => p.id === productId)
                 const currentQty = Number(prod?.stock_qty ?? 0)
@@ -536,7 +571,6 @@ export default function OrdersPage({ preselectedCustomer, onClearPreselectedCust
         }
     }
 
-    // Lógica de conciliación de abonos (Por cobrar -> cash_inflows + Recibido)
     const pendingOrdersForGateway = useMemo(() => {
         return orders.filter((o) => {
             if (o.payout_status !== "Por cobrar" || o.status === "Cancelado") return false

@@ -27,6 +27,47 @@ import DashboardChartsSection from "./dashboard/DashboardChartsSection";
 import DashboardRankingsSection from "./dashboard/DashboardRankingsSection";
 import DashboardJoinsAndUtilsSection from "./dashboard/DashboardJoinsAndUtilsSection";
 
+async function fetchDashboardDatasets() {
+    const [
+        ordersData,
+        productsData,
+        expensesData,
+        inflowsData,
+        itemsRes,
+        customersRes,
+    ] = await Promise.all([
+        getOrders(),
+        getProducts(),
+        getExpenses(),
+        getCashInflows().catch(() => []),
+        supabaseRest
+            .get("/order_items", {
+                params: {
+                    select:
+                        "id,order_id,product_id,quantity,unit_price,unit_cost,products(id,name,variant_name,unit_price,unit_cost,brand_id,brands(id,name))",
+                },
+            })
+            .catch(() => ({ data: [] })),
+        supabaseRest
+            .get("/customers", {
+                params: {
+                    select: "id,full_name,phone,city",
+                    deleted: "eq.false",
+                },
+            })
+            .catch(() => ({ data: [] })),
+    ]);
+
+    return {
+        orders: Array.isArray(ordersData) ? ordersData : [],
+        products: Array.isArray(productsData) ? productsData : [],
+        expenses: Array.isArray(expensesData) ? expensesData : [],
+        cashInflows: Array.isArray(inflowsData) ? inflowsData : [],
+        orderItems: Array.isArray(itemsRes?.data) ? itemsRes.data : [],
+        customers: Array.isArray(customersRes?.data) ? customersRes.data : [],
+    };
+}
+
 export default function DashboardPage({ onNavigateTab }) {
     const todayISO = new Date().toISOString().slice(0, 10);
 
@@ -97,46 +138,21 @@ export default function DashboardPage({ onNavigateTab }) {
         localStorage.setItem(STORAGE_CHARTS_KEY, JSON.stringify(chartTypes));
     }, [chartTypes]);
 
+    const applyDatasets = useCallback((data) => {
+        setOrders(data.orders);
+        setProducts(data.products);
+        setExpenses(data.expenses);
+        setCashInflows(data.cashInflows);
+        setOrderItems(data.orderItems);
+        setCustomers(data.customers);
+    }, []);
+
     const loadDashboardData = useCallback(async () => {
         setLoading(true);
         setError("");
         try {
-            const [
-                ordersData,
-                productsData,
-                expensesData,
-                inflowsData,
-                itemsRes,
-                customersRes,
-            ] = await Promise.all([
-                getOrders(),
-                getProducts(),
-                getExpenses(),
-                getCashInflows().catch(() => []),
-                supabaseRest
-                    .get("/order_items", {
-                        params: {
-                            select:
-                                "id,order_id,product_id,quantity,unit_price,unit_cost,products(id,name,variant_name,unit_price,unit_cost,brand_id,brands(id,name))",
-                        },
-                    })
-                    .catch(() => ({ data: [] })),
-                supabaseRest
-                    .get("/customers", {
-                        params: {
-                            select: "id,full_name,phone,city",
-                            deleted: "eq.false",
-                        },
-                    })
-                    .catch(() => ({ data: [] })),
-            ]);
-
-            setOrders(Array.isArray(ordersData) ? ordersData : []);
-            setProducts(Array.isArray(productsData) ? productsData : []);
-            setExpenses(Array.isArray(expensesData) ? expensesData : []);
-            setCashInflows(Array.isArray(inflowsData) ? inflowsData : []);
-            setOrderItems(Array.isArray(itemsRes?.data) ? itemsRes.data : []);
-            setCustomers(Array.isArray(customersRes?.data) ? customersRes.data : []);
+            const data = await fetchDashboardDatasets();
+            applyDatasets(data);
         } catch (err) {
             console.error("Error cargando dashboard:", err);
             setError(
@@ -147,11 +163,36 @@ export default function DashboardPage({ onNavigateTab }) {
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [applyDatasets]);
 
     useEffect(() => {
-        loadDashboardData();
-    }, [loadDashboardData]);
+        let cancelled = false;
+
+        fetchDashboardDatasets()
+            .then((data) => {
+                if (cancelled) return;
+                applyDatasets(data);
+                setError("");
+            })
+            .catch((err) => {
+                if (cancelled) return;
+                console.error("Error cargando dashboard:", err);
+                setError(
+                    err?.response?.data?.message ||
+                    err?.message ||
+                    "No se pudieron cargar los datos del dashboard."
+                );
+            })
+            .finally(() => {
+                if (!cancelled) {
+                    setLoading(false);
+                }
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [applyDatasets]);
 
     const availableYears = useMemo(() => {
         const years = new Set([todayISO.slice(0, 4)]);

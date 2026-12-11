@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Trash2 } from "lucide-react";
 import ConfirmDeleteModal from "./ConfirmDeleteModal";
 
-export function calcProductMetrics(product) {
+const calcProductMetrics = (product) => {
   const stock = Number(product?.stock_qty ?? 0);
   const cost = Number(product?.unit_cost ?? 0);
   const price = Number(product?.unit_price ?? 0);

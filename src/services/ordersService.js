@@ -81,3 +81,42 @@ export async function updateOrderStatus(id, status) {
 
     return Array.isArray(data) ? data[0] : data;
 }
+
+export async function createOrderWithItems(payload, items = []) {
+    const financials = calculateOrderFinancials({
+        totalAmount: payload.total_amount,
+        paymentMethod: payload.payment_method,
+        orderDate: payload.order_date,
+        status: payload.status,
+    });
+
+    const orderPayload = {
+        ...payload,
+        gateway_fee: payload.gateway_fee ?? financials.gateway_fee,
+        net_amount: payload.net_amount ?? financials.net_amount,
+        payout_status: payload.payout_status ?? financials.payout_status,
+        expected_payout_date:
+            payload.expected_payout_date !== undefined
+                ? payload.expected_payout_date
+                : financials.expected_payout_date,
+        payout_date:
+            payload.payout_date !== undefined
+                ? payload.payout_date
+                : financials.payout_date,
+    };
+
+    const { data } = await supabaseRest.post(
+        "/rpc/create_order_atomic",
+        {
+            p_order: orderPayload,
+            p_items: items,
+        },
+        {
+            headers: {
+                Prefer: "return=representation",
+            },
+        }
+    );
+
+    return Array.isArray(data) ? data[0] : data;
+}

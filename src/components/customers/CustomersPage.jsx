@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { supabaseRest } from "../../lib/supabaseApi"
+import {
+    hasIncompleteCustomerData,
+    isMissingValue,
+    softDeleteCustomer,
+} from "./customerHelpers"
 import CustomersToolbar from "./CustomersToolbar"
 import CustomersTable from "./CustomersTable"
 import CustomerDetailDrawer from "./CustomerDetailDrawer"
@@ -9,35 +14,9 @@ import ConfirmDeleteModal from "../ConfirmDeleteModal"
 const PAGE_SIZE = 15
 const EMPTY_LABEL = "No proporciona"
 
-export function isMissingValue(value) {
-    return (
-        !value ||
-        String(value).trim() === "" ||
-        String(value).trim().toLowerCase() === EMPTY_LABEL.toLowerCase()
-    )
-}
-
-export function hasIncompleteCustomerData(customer) {
-    if (!customer) return false
-    return [
-        customer.document_id,
-        customer.phone,
-        customer.email,
-        customer.city,
-        customer.address,
-    ].some(isMissingValue)
-}
-
-export async function softDeleteCustomer(customerId) {
-    const { data } = await supabaseRest.patch(
-        "/customers",
-        { deleted: true },
-        {
-            params: { id: `eq.${customerId}` },
-            headers: { Prefer: "return=representation" },
-        }
-    )
-    return Array.isArray(data) ? data[0] : data
+function normalizeTextOrEmpty(value) {
+    const cleaned = String(value ?? "").trim()
+    return cleaned === "" ? EMPTY_LABEL : cleaned
 }
 
 export default function CustomersPage({ onCreateOrderForCustomer }) {
@@ -98,8 +77,47 @@ export default function CustomersPage({ onCreateOrderForCustomer }) {
     }, [])
 
     useEffect(() => {
-        fetchCustomersAndOrders()
-    }, [fetchCustomersAndOrders])
+        let cancelled = false
+
+        Promise.all([
+            supabaseRest.get("/customers", {
+                params: {
+                    select: "*",
+                    deleted: "eq.false",
+                    order: "created_at.desc",
+                },
+            }),
+            supabaseRest.get("/orders", {
+                params: {
+                    select: "id,customer_id,total_amount,status,order_date,created_at",
+                    deleted: "eq.false",
+                },
+            }),
+        ])
+            .then(([customersRes, ordersRes]) => {
+                if (cancelled) return
+                setCustomers(Array.isArray(customersRes.data) ? customersRes.data : [])
+                setOrders(Array.isArray(ordersRes.data) ? ordersRes.data : [])
+                setError("")
+            })
+            .catch((err) => {
+                if (cancelled) return
+                const apiMsg =
+                    err?.response?.data?.message ||
+                    err?.message ||
+                    "No se pudieron cargar los clientes."
+                setError(apiMsg)
+            })
+            .finally(() => {
+                if (!cancelled) {
+                    setLoading(false)
+                }
+            })
+
+        return () => {
+            cancelled = true
+        }
+    }, [])
 
     const orderStatsByCustomer = useMemo(() => {
         const map = {}
@@ -183,10 +201,6 @@ export default function CustomersPage({ onCreateOrderForCustomer }) {
         })
     }, [customers, orderStatsByCustomer, search, selectedCity, segmentFilter, onlyIncomplete])
 
-    useEffect(() => {
-        setCurrentPage(1)
-    }, [search, selectedCity, segmentFilter, onlyIncomplete])
-
     const totalPages = Math.max(1, Math.ceil(filteredCustomers.length / PAGE_SIZE))
     const safePage = Math.min(currentPage, totalPages)
 
@@ -194,6 +208,26 @@ export default function CustomersPage({ onCreateOrderForCustomer }) {
         const start = (safePage - 1) * PAGE_SIZE
         return filteredCustomers.slice(start, start + PAGE_SIZE)
     }, [filteredCustomers, safePage])
+
+    const handleSearchChange = (value) => {
+        setSearch(value)
+        setCurrentPage(1)
+    }
+
+    const handleCityChange = (value) => {
+        setSelectedCity(value)
+        setCurrentPage(1)
+    }
+
+    const handleSegmentChange = (value) => {
+        setSegmentFilter(value)
+        setCurrentPage(1)
+    }
+
+    const handleToggleIncomplete = () => {
+        setOnlyIncomplete((prev) => !prev)
+        setCurrentPage(1)
+    }
 
     const handleOpenCreate = () => {
         setEditingCustomer(null)
@@ -205,9 +239,82 @@ export default function CustomersPage({ onCreateOrderForCustomer }) {
         setIsFormOpen(true)
     }
 
+    const handleCloseForm = () => {
+        setIsFormOpen(false)
+        setEditingCustomer(null)
+    }
+
     const handleOpenDetail = (customer) => {
         setSelectedCustomer(customer)
         setIsDetailOpen(true)
+    }
+
+    const handleCloseDetail = () => {
+        setIsDetailOpen(false)
+    }
+
+    const fetchCustomerOrders = useCallback(async (customerId) => {
+        if (!customerId) return []
+        const { data } = await supabaseRest.get("/orders", {
+            params: {
+                select: "id,total_amount,status,order_date,created_at",
+                customer_id: `eq.${customerId}`,
+                deleted: "eq.false",
+                order: "order_date.desc",
+            },
+        })
+        return Array.isArray(data) ? data : []
+    }, [])
+
+    const handleSaveCustomer = async (formValues, customerId) => {
+        const payload = {
+            full_name: String(formValues.full_name || "").trim(),
+            phone: normalizeTextOrEmpty(formValues.phone),
+            email: normalizeTextOrEmpty(formValues.email),
+            city: normalizeTextOrEmpty(formValues.city),
+            segment: normalizeTextOrEmpty(formValues.segment),
+            notes: normalizeTextOrEmpty(formValues.notes),
+        }
+
+        let savedRecord = null
+        if (customerId) {
+            const { data } = await supabaseRest.patch("/customers", payload, {
+                params: { id: `eq.${customerId}` },
+                headers: { Prefer: "return=representation" },
+            })
+            savedRecord = Array.isArray(data) ? data[0] : data
+        } else {
+            const { data } = await supabaseRest.post("/customers", payload, {
+                headers: { Prefer: "return=representation" },
+            })
+            savedRecord = Array.isArray(data) ? data[0] : data
+        }
+
+        setIsFormOpen(false)
+        setEditingCustomer(null)
+        if (savedRecord?.id && selectedCustomer?.id === savedRecord.id) {
+            setSelectedCustomer((prev) => ({ ...prev, ...savedRecord }))
+        }
+        await fetchCustomersAndOrders()
+    }
+
+    const handleSaveCustomerNotes = async (customerId, nextNotes) => {
+        const normalizedNotes = normalizeTextOrEmpty(nextNotes)
+        const { data } = await supabaseRest.patch(
+            "/customers",
+            { notes: normalizedNotes },
+            {
+                params: { id: `eq.${customerId}` },
+                headers: { Prefer: "return=representation" },
+            }
+        )
+        const updated = Array.isArray(data) && data[0] ? data[0] : { id: customerId, notes: normalizedNotes }
+        setCustomers((prev) =>
+            prev.map((c) => (c.id === customerId ? { ...c, ...updated } : c))
+        )
+        setSelectedCustomer((prev) =>
+            prev?.id === customerId ? { ...prev, ...updated } : prev
+        )
     }
 
     const handleRequestDelete = (customer) => {
@@ -238,25 +345,6 @@ export default function CustomersPage({ onCreateOrderForCustomer }) {
         }
     }
 
-    const handleSavedCustomer = async (savedRecord) => {
-        setIsFormOpen(false)
-        setEditingCustomer(null)
-        if (savedRecord?.id && selectedCustomer?.id === savedRecord.id) {
-            setSelectedCustomer((prev) => ({ ...prev, ...savedRecord }))
-        }
-        await fetchCustomersAndOrders()
-    }
-
-    const handleQuickNotesUpdated = (updatedCustomer) => {
-        if (!updatedCustomer?.id) return
-        setCustomers((prev) =>
-            prev.map((c) => (c.id === updatedCustomer.id ? { ...c, ...updatedCustomer } : c))
-        )
-        setSelectedCustomer((prev) =>
-            prev?.id === updatedCustomer.id ? { ...prev, ...updatedCustomer } : prev
-        )
-    }
-
     const hasActiveFilters =
         search.trim() !== "" ||
         selectedCity !== "ALL" ||
@@ -284,27 +372,39 @@ export default function CustomersPage({ onCreateOrderForCustomer }) {
                     </span>
                 </div>
 
-                <button
-                    type="button"
-                    onClick={handleOpenCreate}
-                    className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl bg-linear-to-r from-[#a86d43] to-[#733a22] px-4 py-2.5 text-sm font-semibold text-[#ffffff] shadow-sm shadow-[#733a22]/20 transition hover:opacity-95"
-                >
-                    <span>+</span>
-                    <span>Nuevo cliente</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                    {typeof onCreateOrderForCustomer === "function" && selectedCustomer?.id && (
+                        <button
+                            type="button"
+                            onClick={() => onCreateOrderForCustomer(selectedCustomer)}
+                            className="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#a86d43] bg-white px-3.5 py-2.5 text-xs font-semibold text-[#733a22] transition hover:bg-[#e2c6bc]/25"
+                        >
+                            + Pedido para {selectedCustomer.full_name}
+                        </button>
+                    )}
+
+                    <button
+                        type="button"
+                        onClick={handleOpenCreate}
+                        className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl bg-linear-to-r from-[#a86d43] to-[#733a22] px-4 py-2.5 text-sm font-semibold text-[#ffffff] shadow-sm shadow-[#733a22]/20 transition hover:opacity-95"
+                    >
+                        <span>+</span>
+                        <span>Nuevo cliente</span>
+                    </button>
+                </div>
             </div>
 
             {/* Barra de búsqueda y filtros */}
             <CustomersToolbar
                 search={search}
-                onSearchChange={setSearch}
+                onSearchChange={handleSearchChange}
                 selectedCity={selectedCity}
-                onCityChange={setSelectedCity}
+                onCityChange={handleCityChange}
                 cityOptions={cityOptions}
                 segmentFilter={segmentFilter}
-                onSegmentChange={setSegmentFilter}
+                onSegmentChange={handleSegmentChange}
                 onlyIncomplete={onlyIncomplete}
-                onToggleIncomplete={() => setOnlyIncomplete((prev) => !prev)}
+                onToggleIncomplete={handleToggleIncomplete}
                 hasActiveFilters={hasActiveFilters}
                 onResetFilters={handleResetFilters}
             />
@@ -341,40 +441,21 @@ export default function CustomersPage({ onCreateOrderForCustomer }) {
 
             {/* Panel lateral de detalle */}
             <CustomerDetailDrawer
-                customer={selectedCustomer}
+                key={isDetailOpen ? selectedCustomer?.id || "open" : "closed"}
                 isOpen={isDetailOpen}
-                onClose={() => setIsDetailOpen(false)}
-                onEdit={(customer) => {
-                    setIsDetailOpen(false)
-                    handleOpenEdit(customer)
-                }}
-                onDelete={(customer) => {
-                    setIsDetailOpen(false)
-                    handleRequestDelete(customer)
-                }}
-                onNotesUpdated={handleQuickNotesUpdated}
-                onCreateOrderForCustomer={
-                    typeof onCreateOrderForCustomer === "function"
-                        ? (customer) => {
-                            setIsDetailOpen(false)
-                            onCreateOrderForCustomer(customer)
-                        }
-                        : undefined
-                }
+                customer={selectedCustomer}
+                fetchCustomerOrders={fetchCustomerOrders}
+                onSaveNotes={handleSaveCustomerNotes}
+                onClose={handleCloseDetail}
             />
 
             {/* Modal de crear / editar */}
             <CustomerFormModal
+                key={isFormOpen ? editingCustomer?.id || "new" : "closed"}
                 isOpen={isFormOpen}
                 customer={editingCustomer}
-                onClose={() => {
-                    setIsFormOpen(false)
-                    setEditingCustomer(null)
-                }}
-                onSaved={handleSavedCustomer}
-                onSelectExistingCustomer={(existing) => {
-                    setEditingCustomer(existing)
-                }}
+                onSave={handleSaveCustomer}
+                onClose={handleCloseForm}
             />
 
             {/* Modal de confirmación de eliminación lógica */}

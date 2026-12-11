@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { hasIncompleteCustomerData, isMissingValue } from "./CustomersPage"
+import { hasIncompleteCustomerData, isMissingValue } from "./customerHelpers";
 
 const REBUY_THRESHOLD_DAYS = 45
 
