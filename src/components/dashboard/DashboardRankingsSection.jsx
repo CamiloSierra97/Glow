@@ -1,7 +1,19 @@
+import { useMemo, useState } from "react";
 import { Award, Users } from "lucide-react";
 import { formatCOP, formatNumber } from "./dashboardHelpers";
 
 export default function DashboardRankingsSection({ topItems, topCustomers }) {
+    const [customerSort, setCustomerSort] = useState("totalSpent");
+    const sortedCustomers = useMemo(
+        () =>
+            [...topCustomers].sort((a, b) =>
+                customerSort === "ordersCount"
+                    ? b.ordersCount - a.ordersCount || b.totalSpent - a.totalSpent
+                    : b.totalSpent - a.totalSpent || b.ordersCount - a.ordersCount
+            ),
+        [topCustomers, customerSort]
+    );
+
     return (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div className="rounded-2xl border border-[#e2c6bc] bg-white p-5 shadow-xs">
@@ -66,14 +78,14 @@ export default function DashboardRankingsSection({ topItems, topCustomers }) {
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-[#e2c6bc]/40">
-                            {topCustomers.length === 0 ? (
+                            {sortedCustomers.length === 0 ? (
                                 <tr>
                                     <td colSpan="4" className="py-6 text-center text-[#733a22]/75">
                                         Sin clientes registrados en este filtro.
                                     </td>
                                 </tr>
                             ) : (
-                                topCustomers.map((c, idx) => (
+                                sortedCustomers.map((c, idx) => (
                                     <tr key={c.id}>
                                         <td className="py-2 pr-2 font-semibold text-[#733a22]">
                                             {idx + 1}
@@ -93,6 +105,41 @@ export default function DashboardRankingsSection({ topItems, topCustomers }) {
                             )}
                         </tbody>
                     </table>
+                </div>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#e2c6bc]/50 pt-3">
+                    <span className="text-[11px] font-medium text-[#733a22]/75">
+                        Ordenar clientes por
+                    </span>
+                    <div
+                        className="inline-flex rounded-lg border border-[#e2c6bc] bg-[#f8f6f5] p-0.5"
+                        role="group"
+                        aria-label="Ordenar principales clientes"
+                    >
+                        <button
+                            type="button"
+                            aria-pressed={customerSort === "totalSpent"}
+                            onClick={() => setCustomerSort("totalSpent")}
+                            className={`rounded-md px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                                customerSort === "totalSpent"
+                                    ? "bg-[#733a22] text-white shadow-xs"
+                                    : "text-[#733a22] hover:bg-white"
+                            }`}
+                        >
+                            Total gastado
+                        </button>
+                        <button
+                            type="button"
+                            aria-pressed={customerSort === "ordersCount"}
+                            onClick={() => setCustomerSort("ordersCount")}
+                            className={`rounded-md px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                                customerSort === "ordersCount"
+                                    ? "bg-[#733a22] text-white shadow-xs"
+                                    : "text-[#733a22] hover:bg-white"
+                            }`}
+                        >
+                            Cantidad de pedidos
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>
