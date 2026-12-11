@@ -56,6 +56,12 @@ function toStoredText(value) {
     return cleaned === "" ? EMPTY_LABEL : cleaned
 }
 
+const SELECT_CLASS =
+    "h-10 w-full cursor-pointer rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/65 px-3 text-xs font-medium text-[#222222] outline-none transition focus:border-[#a86d43] focus:bg-[#ffffff]"
+
+const DATE_INPUT_CLASS =
+    "h-10 rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/65 px-2.5 text-xs text-[#222222] outline-none transition focus:border-[#a86d43] focus:bg-[#ffffff]"
+
 export default function OrdersPage({ preselectedCustomer }) {
     const [orders, setOrders] = useState([])
     const [customers, setCustomers] = useState([])
@@ -369,20 +375,20 @@ export default function OrdersPage({ preselectedCustomer }) {
             if (
                 cityFilter !== "ALL" &&
                 String(order.customers?.city || "").trim().toLowerCase() !==
-                    cityFilter.toLowerCase()
+                cityFilter.toLowerCase()
             ) {
                 return false
             }
-            const orderDate = String(
+            const orderIsoDate = String(
                 order.order_date || String(order.created_at || "").slice(0, 10)
             ).slice(0, 10)
-            if ((dateFrom || dateTo) && !orderDate) {
+            if ((dateFrom || dateTo) && !orderIsoDate) {
                 return false
             }
-            if (dateFrom && orderDate < dateFrom) {
+            if (dateFrom && orderIsoDate < dateFrom) {
                 return false
             }
-            if (dateTo && orderDate > dateTo) {
+            if (dateTo && orderIsoDate > dateTo) {
                 return false
             }
             if (!q) return true
@@ -414,16 +420,38 @@ export default function OrdersPage({ preselectedCustomer }) {
         dateTo,
     ])
 
+    const filteredNetSum = useMemo(
+        () =>
+            filteredOrders.reduce((acc, o) => {
+                if (o.status === "Cancelado") return acc
+                const gross = Number(o.total_amount ?? 0)
+                const fee = Number(o.gateway_fee ?? 0)
+                return acc + Number(o.net_amount ?? gross - fee)
+            }, 0),
+        [filteredOrders]
+    )
+
     const hasActiveFilters = Boolean(
         search.trim() ||
-            statusFilter !== "ALL" ||
-            payoutFilter !== "ALL" ||
-            paymentFilter !== "ALL" ||
-            channelFilter !== "ALL" ||
-            cityFilter !== "ALL" ||
-            dateFrom ||
-            dateTo
+        statusFilter !== "ALL" ||
+        payoutFilter !== "ALL" ||
+        paymentFilter !== "ALL" ||
+        channelFilter !== "ALL" ||
+        cityFilter !== "ALL" ||
+        dateFrom ||
+        dateTo
     )
+
+    const clearFilters = () => {
+        setSearch("")
+        setStatusFilter("ALL")
+        setPayoutFilter("ALL")
+        setPaymentFilter("ALL")
+        setChannelFilter("ALL")
+        setCityFilter("ALL")
+        setDateFrom("")
+        setDateTo("")
+    }
 
     const [orderToDelete, setOrderToDelete] = useState(null)
     const [deletingOrder, setDeletingOrder] = useState(false)
@@ -773,13 +801,18 @@ export default function OrdersPage({ preselectedCustomer }) {
             </div>
 
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex flex-wrap items-center gap-2.5">
+                <div className="flex flex-wrap items-center gap-2">
                     <p className="text-xs text-[#733a22]/85 sm:text-sm">
                         Control de ventas, comisiones y liquidaciones de pasarela.
                     </p>
                     <span className="rounded-full bg-[#e2c6bc]/45 px-2.5 py-0.5 text-xs font-semibold text-[#733a22]">
                         {filteredOrders.length} pedidos
                     </span>
+                    {hasActiveFilters && (
+                        <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                            Neto filtrado: {formatCOP(filteredNetSum)}
+                        </span>
+                    )}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -811,122 +844,128 @@ export default function OrdersPage({ preselectedCustomer }) {
             </div>
 
             {/* Filtros */}
-            <div className="grid grid-cols-1 gap-3 rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-4 shadow-xs sm:grid-cols-6 lg:grid-cols-12">
-                <div className="sm:col-span-6 lg:col-span-4">
-                    <input
-                        type="text"
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                        placeholder="Buscar por cliente, teléfono, ciudad, método o producto..."
-                        className="w-full rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/65 px-3.5 py-2.5 text-sm outline-none focus:border-[#a86d43] focus:bg-[#ffffff]"
-                    />
+            <div className="space-y-3 rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-4 shadow-xs">
+                {/* Fila 1: Buscador + Rango de fechas + Limpiar */}
+                <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+                    <div className="flex-1">
+                        <input
+                            type="text"
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                            placeholder="Buscar por cliente, teléfono, ciudad, referencia o nota..."
+                            className="h-10 w-full rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/65 px-3.5 text-sm outline-none transition focus:border-[#a86d43] focus:bg-[#ffffff]"
+                        />
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex items-center gap-1.5">
+                            <span className="text-[11px] font-semibold text-[#733a22] uppercase">
+                                Desde
+                            </span>
+                            <input
+                                type="date"
+                                aria-label="Desde"
+                                value={dateFrom}
+                                onChange={(e) => setDateFrom(e.target.value)}
+                                className={DATE_INPUT_CLASS}
+                            />
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                            <span className="text-[11px] font-semibold text-[#733a22] uppercase">
+                                Hasta
+                            </span>
+                            <input
+                                type="date"
+                                aria-label="Hasta"
+                                value={dateTo}
+                                onChange={(e) => setDateTo(e.target.value)}
+                                className={DATE_INPUT_CLASS}
+                            />
+                        </div>
+
+                        {hasActiveFilters && (
+                            <button
+                                type="button"
+                                onClick={clearFilters}
+                                className="h-10 cursor-pointer rounded-xl border border-[#a86d43]/50 bg-[#e2c6bc]/25 px-3 text-xs font-semibold text-[#733a22] transition hover:bg-[#e2c6bc]/45"
+                            >
+                                Limpiar
+                            </button>
+                        )}
+                    </div>
                 </div>
-                <div className="sm:col-span-3 lg:col-span-2">
+
+                {/* Fila 2: Dimensiones operativas */}
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
                     <select
+                        aria-label="Estado del pedido"
                         value={statusFilter}
                         onChange={(e) => setStatusFilter(e.target.value)}
-                        className="w-full cursor-pointer rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/65 px-3 py-2.5 text-sm outline-none focus:border-[#a86d43] focus:bg-[#ffffff]"
+                        className={SELECT_CLASS}
                     >
-                        <option value="ALL">Estado pedido: Todos</option>
+                        <option value="ALL">Estado: Todos</option>
                         {ORDER_STATUSES.map((st) => (
                             <option key={st.value} value={st.value}>
-                                {st.label}
+                                Estado: {st.label}
                             </option>
                         ))}
                     </select>
-                </div>
-                <div className="sm:col-span-3 lg:col-span-2">
+
                     <select
+                        aria-label="Estado de cobro"
                         value={payoutFilter}
                         onChange={(e) => setPayoutFilter(e.target.value)}
-                        className="w-full cursor-pointer rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/65 px-3 py-2.5 text-sm outline-none focus:border-[#a86d43] focus:bg-[#ffffff]"
+                        className={SELECT_CLASS}
                     >
                         <option value="ALL">Cobro: Todos</option>
-                        <option value="Por cobrar">Por cobrar</option>
-                        <option value="Recibido">Recibido</option>
-                        <option value="No aplica">No aplica</option>
+                        <option value="Por cobrar">Cobro: Por cobrar</option>
+                        <option value="Recibido">Cobro: Recibido</option>
+                        <option value="No aplica">Cobro: No aplica</option>
                     </select>
-                </div>
-                <div className="sm:col-span-3 lg:col-span-2">
+
                     <select
+                        aria-label="Método de pago"
                         value={paymentFilter}
                         onChange={(e) => setPaymentFilter(e.target.value)}
-                        className="w-full cursor-pointer rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/65 px-3 py-2.5 text-sm outline-none focus:border-[#a86d43] focus:bg-[#ffffff]"
+                        className={SELECT_CLASS}
                     >
-                        <option value="ALL">Método de pago: Todos</option>
+                        <option value="ALL">Pago: Todos</option>
                         {PAYMENT_METHODS.map((method) => (
                             <option key={method} value={method}>
-                                {method}
+                                Pago: {method}
                             </option>
                         ))}
                     </select>
-                </div>
-                <div className="sm:col-span-3 lg:col-span-2">
+
                     <select
+                        aria-label="Canal de venta"
                         value={channelFilter}
                         onChange={(e) => setChannelFilter(e.target.value)}
-                        className="w-full cursor-pointer rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/65 px-3 py-2.5 text-sm outline-none focus:border-[#a86d43] focus:bg-[#ffffff]"
+                        className={SELECT_CLASS}
                     >
                         <option value="ALL">Canal: Todos</option>
                         {CHANNELS.map((channelOption) => (
                             <option key={channelOption} value={channelOption}>
-                                {channelOption}
+                                Canal: {channelOption}
                             </option>
                         ))}
                     </select>
-                </div>
-                <div className="sm:col-span-3 lg:col-span-2">
+
                     <select
+                        aria-label="Ciudad"
                         value={cityFilter}
                         onChange={(e) => setCityFilter(e.target.value)}
-                        className="w-full cursor-pointer rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/65 px-3 py-2.5 text-sm outline-none focus:border-[#a86d43] focus:bg-[#ffffff]"
+                        className={SELECT_CLASS}
                     >
                         <option value="ALL">Ciudad: Todas</option>
                         {availableCities.map((city) => (
                             <option key={city} value={city}>
-                                {city}
+                                Ciudad: {city}
                             </option>
                         ))}
                     </select>
                 </div>
-                <label className="text-xs font-medium text-[#733a22] sm:col-span-3 lg:col-span-2">
-                    Desde
-                    <input
-                        type="date"
-                        value={dateFrom}
-                        onChange={(e) => setDateFrom(e.target.value)}
-                        className="mt-1 w-full rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/65 px-3 py-2 text-sm outline-none focus:border-[#a86d43] focus:bg-[#ffffff]"
-                    />
-                </label>
-                <label className="text-xs font-medium text-[#733a22] sm:col-span-3 lg:col-span-2">
-                    Hasta
-                    <input
-                        type="date"
-                        value={dateTo}
-                        onChange={(e) => setDateTo(e.target.value)}
-                        className="mt-1 w-full rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/65 px-3 py-2 text-sm outline-none focus:border-[#a86d43] focus:bg-[#ffffff]"
-                    />
-                </label>
-                {hasActiveFilters && (
-                    <div className="flex items-end sm:col-span-3 lg:col-span-2">
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setSearch("")
-                                setStatusFilter("ALL")
-                                setPayoutFilter("ALL")
-                                setPaymentFilter("ALL")
-                                setChannelFilter("ALL")
-                                setCityFilter("ALL")
-                                setDateFrom("")
-                                setDateTo("")
-                            }}
-                            className="w-full cursor-pointer rounded-xl border border-[#e2c6bc] px-3 py-2.5 text-sm font-medium text-[#733a22] transition hover:bg-[#f2f2f2]/65"
-                        >
-                            Limpiar filtros
-                        </button>
-                    </div>
-                )}
             </div>
 
             {error && (
