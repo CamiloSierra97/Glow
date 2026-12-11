@@ -62,12 +62,12 @@ export default function DashboardRankingsSection({ topItems, topCustomers }) {
                 </div>
             </div>
 
-            <div className="rounded-2xl border border-[#e2c6bc] bg-white p-5 shadow-xs">
+            <div className="flex h-full flex-col rounded-2xl border border-[#e2c6bc] bg-white p-5 shadow-xs">
                 <h3 className="text-sm font-bold text-[#222222] mb-3 flex items-center gap-2">
                     <Users className="w-4 h-4 text-[#a86d43]" />
                     Principales Clientes (1 o más pedidos)
                 </h3>
-                <div className="overflow-x-auto max-h-96 overflow-y-auto">
+                <div className="max-h-96 min-h-0 overflow-x-auto overflow-y-auto">
                     <table className="w-full text-left border-collapse text-xs">
                         <thead>
                             <tr className="border-b border-[#e2c6bc] text-[#733a22] uppercase">
@@ -106,7 +106,7 @@ export default function DashboardRankingsSection({ topItems, topCustomers }) {
                         </tbody>
                     </table>
                 </div>
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#e2c6bc]/50 pt-3">
+                <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-[#e2c6bc]/50 pt-3">
                     <span className="text-[11px] font-medium text-[#733a22]/75">
                         Ordenar clientes por
                     </span>
