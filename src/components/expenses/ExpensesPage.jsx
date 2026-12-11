@@ -331,6 +331,7 @@ export default function ExpensesPage() {
             console.error("Error guardando gasto:", err);
             setError(
                 err?.response?.data?.message ||
+                err?.message ||
                 (editingExpense
                     ? "No se pudo actualizar el gasto."
                     : "No se pudo registrar el gasto.")

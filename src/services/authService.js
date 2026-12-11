@@ -17,6 +17,92 @@ export const SESSION_EXPIRED_EVENT = "glow:session-expired";
 
 let refreshPromise = null;
 
+export function formatAuthError(
+  err,
+  fallbackMessage = "No se pudo iniciar sesión. Inténtalo de nuevo."
+) {
+  const status = Number(err?.response?.status);
+  const data = err?.response?.data;
+  const errorDetails = [
+    data?.error_code,
+    data?.msg,
+    data?.error_description,
+    data?.message,
+    err?.message,
+  ]
+    .filter((value) => typeof value === "string")
+    .map((value) => value.trim())
+    .filter(Boolean);
+  const searchableText = errorDetails.join(" ").toLowerCase();
+  const formattedError = errorDetails.find((message) =>
+    /^no se pudo completar la autenticación \(error http \d+\)\. inténtalo de nuevo\.$/i.test(
+      message
+    )
+  );
+  if (formattedError) return formattedError;
+  if (errorDetails.includes(fallbackMessage)) return fallbackMessage;
+
+  if (
+    status === 403 ||
+    /access denied|forbidden|acceso denegado/.test(searchableText)
+  ) {
+    return "Acceso denegado (403). Verifica permisos o políticas de acceso del usuario.";
+  }
+  if (
+    status === 429 ||
+    /rate.?limit|too many requests|demasiados intentos/.test(searchableText)
+  ) {
+    return "Demasiados intentos. Espera un momento e inténtalo de nuevo.";
+  }
+  if (
+    status === 400 ||
+    status === 401 ||
+    /invalid_credentials|invalid login credentials/.test(searchableText)
+  ) {
+    return "Correo o contraseña incorrectos. Verifica tus datos.";
+  }
+
+  const networkError =
+    !err?.response &&
+    ([
+      "ERR_NETWORK",
+      "ECONNABORTED",
+      "ECONNREFUSED",
+      "ECONNRESET",
+      "ENOTFOUND",
+    ].includes(err?.code) ||
+      /network error|failed to fetch|fetch failed|network request failed|sin conexión/.test(
+        searchableText
+      ) ||
+      (typeof navigator !== "undefined" && navigator.onLine === false));
+  if (networkError) {
+    return "No se pudo conectar con el servidor. Revisa tu conexión a internet.";
+  }
+
+  if (
+    !err?.response &&
+    errorDetails.some((message) =>
+      /tu perfil está inactivo|no tiene un perfil creado|no se recibió una sesión válida/i.test(
+        message
+      )
+    )
+  ) {
+    return errorDetails.find((message) =>
+      /tu perfil está inactivo|no tiene un perfil creado|no se recibió una sesión válida/i.test(
+        message
+      )
+    );
+  }
+
+  if (Number.isFinite(status) && status > 0) {
+    return `No se pudo completar la autenticación (error HTTP ${status}). Inténtalo de nuevo.`;
+  }
+
+  return fallbackMessage;
+}
+
+export const normalizeAuthError = formatAuthError;
+
 function getAuthHeaders(includeBearer = true, customToken = null) {
   const headers = {
     apikey: SUPABASE_ANON_KEY,
@@ -181,34 +267,34 @@ export async function fetchUserProfile(userId, fallbackEmail = "", customToken =
 export async function loginWithEmail(email, password) {
   clearSessionStorage();
 
-  const response = await axios.post(
-    `${SUPABASE_URL}/auth/v1/token`,
-    { email, password },
-    {
-      params: { grant_type: "password" },
-      headers: getAuthHeaders(false),
-    }
-  );
-
-  const data = response.data;
-  const userId = data?.user?.id;
-  const userEmail = data?.user?.email || email;
-
-  if (!data?.access_token || !userId) {
-    throw new Error("No se recibió una sesión válida desde Supabase.");
-  }
-
-  localStorage.setItem(TOKEN_KEY, data.access_token);
-  if (data.refresh_token) {
-    localStorage.setItem(REFRESH_TOKEN_KEY, data.refresh_token);
-  }
-
   try {
+    const response = await axios.post(
+      `${SUPABASE_URL}/auth/v1/token`,
+      { email, password },
+      {
+        params: { grant_type: "password" },
+        headers: getAuthHeaders(false),
+      }
+    );
+
+    const data = response.data;
+    const userId = data?.user?.id;
+    const userEmail = data?.user?.email || email;
+
+    if (!data?.access_token || !userId) {
+      throw new Error("No se recibió una sesión válida desde Supabase.");
+    }
+
+    localStorage.setItem(TOKEN_KEY, data.access_token);
+    if (data.refresh_token) {
+      localStorage.setItem(REFRESH_TOKEN_KEY, data.refresh_token);
+    }
+
     const profile = await fetchUserProfile(userId, userEmail, data.access_token);
     localStorage.setItem(USER_KEY, JSON.stringify(profile));
     return { session: data, profile };
-  } catch (profileError) {
+  } catch (err) {
     clearSessionStorage();
-    throw profileError;
+    throw new Error(formatAuthError(err), { cause: err });
   }
 }

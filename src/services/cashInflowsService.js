@@ -1,29 +1,45 @@
 import { supabaseRest } from "../lib/supabaseApi";
+import {
+    requireIsoDate,
+    toCleanText,
+    toPositiveNumber,
+} from "./dataValidation";
+import { requestSupabase } from "./serviceErrors";
 
 export async function getCashInflows() {
-    const { data } = await supabaseRest.get("/cash_inflows", {
-        params: {
-            select: "id,inflow_date,amount,source_reason,created_at",
-            order: "inflow_date.desc,created_at.desc",
-        },
-    });
+    const { data } = await requestSupabase(
+        () =>
+            supabaseRest.get("/cash_inflows", {
+                params: {
+                    select: "id,inflow_date,amount,source_reason,created_at",
+                    order: "inflow_date.desc,created_at.desc",
+                },
+            }),
+        "No se pudieron cargar las entradas de caja."
+    );
 
     return Array.isArray(data) ? data : [];
 }
 
 export async function createCashInflow({ inflow_date, amount, source_reason }) {
-    const { data } = await supabaseRest.post(
-        "/cash_inflows",
-        {
-            inflow_date,
-            amount: Number(amount),
-            source_reason: String(source_reason || "").trim() || "Ingreso en caja",
-        },
-        {
-            headers: {
-                Prefer: "return=representation",
-            },
-        }
+    const normalizedDate = requireIsoDate(inflow_date, "La fecha del ingreso");
+    const normalizedReason = toCleanText(source_reason) || "Ingreso en caja";
+    const { data } = await requestSupabase(
+        () =>
+            supabaseRest.post(
+                "/cash_inflows",
+                {
+                    inflow_date: normalizedDate,
+                    amount: toPositiveNumber(amount, { field: "El monto del ingreso" }),
+                    source_reason: normalizedReason,
+                },
+                {
+                    headers: {
+                        Prefer: "return=representation",
+                    },
+                }
+            ),
+        "No se pudo registrar la entrada en caja."
     );
 
     return Array.isArray(data) ? data[0] : data;
@@ -35,8 +51,9 @@ export async function settleOrdersPayout({
     amount,
     source_reason,
 }) {
+    const normalizedDate = requireIsoDate(inflow_date, "La fecha del ingreso");
     const inflow = await createCashInflow({
-        inflow_date,
+        inflow_date: normalizedDate,
         amount,
         source_reason,
     });
@@ -47,19 +64,23 @@ export async function settleOrdersPayout({
 
     if (Array.isArray(orderIds) && orderIds.length > 0) {
         const formattedIds = orderIds.map((id) => `"${id}"`).join(",");
-        await supabaseRest.patch(
-            "/orders",
-            {
-                payout_status: "Recibido",
-                payout_date: inflow_date,
-                cash_inflow_id: inflow.id,
-            },
-            {
-                params: { id: `in.(${formattedIds})` },
-                headers: {
-                    Prefer: "return=representation",
-                },
-            }
+        await requestSupabase(
+            () =>
+                supabaseRest.patch(
+                    "/orders",
+                    {
+                        payout_status: "Recibido",
+                        payout_date: normalizedDate,
+                        cash_inflow_id: inflow.id,
+                    },
+                    {
+                        params: { id: `in.(${formattedIds})` },
+                        headers: {
+                            Prefer: "return=representation",
+                        },
+                    }
+                ),
+            "No se pudieron actualizar los pedidos liquidados."
         );
     }
 

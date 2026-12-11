@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 const rawServiceCode = fs.readFileSync(
     path.resolve("src/services/cashInflowsService.js"),
@@ -21,7 +22,12 @@ export const supabaseRest = {
 `;
 
 const mockSupabaseUrl = `data:text/javascript,${encodeURIComponent(mockSupabaseModuleCode)}`;
-const patchedServiceCode = rawServiceCode.replace("../lib/supabaseApi", mockSupabaseUrl);
+const validationUrl = pathToFileURL(path.resolve("src/services/dataValidation.js")).href;
+const serviceErrorsUrl = pathToFileURL(path.resolve("src/services/serviceErrors.js")).href;
+const patchedServiceCode = rawServiceCode
+    .replace("../lib/supabaseApi", mockSupabaseUrl)
+    .replace("./dataValidation", validationUrl)
+    .replace("./serviceErrors", serviceErrorsUrl);
 
 let counter = 0;
 async function loadCashInflowsService() {
@@ -69,8 +75,42 @@ test("createCashInflow aplica motivo por defecto y convierte amount a número", 
     assert.equal(posted.url, "/cash_inflows");
     assert.equal(posted.body.amount, 185000);
     assert.equal(posted.body.source_reason, "Ingreso en caja");
+    assert.equal(posted.body.inflow_date, "2026-12-09");
     assert.match(posted.config.headers.Prefer, /return=representation/);
     assert.equal(created.id, "inf-10");
+});
+
+test("createCashInflow normaliza texto y fecha, y rechaza montos inválidos", async () => {
+    let postedBody = null;
+    let postCalls = 0;
+    setMockRest({
+        async post(_url, body) {
+            postCalls += 1;
+            postedBody = body;
+            return { data: [body] };
+        },
+    });
+
+    const { createCashInflow } = await loadCashInflowsService();
+    for (const amount of [Number.NaN, 0, -4]) {
+        await assert.rejects(() =>
+            createCashInflow({
+                inflow_date: "2026-12-09",
+                amount,
+                source_reason: "Abono",
+            })
+        );
+    }
+    assert.equal(postCalls, 0);
+
+    await createCashInflow({
+        inflow_date: "2026-12-09T08:30:00Z",
+        amount: "24000",
+        source_reason: "  Abono   pasarela  ",
+    });
+    assert.equal(postedBody.inflow_date, "2026-12-09");
+    assert.equal(postedBody.amount, 24000);
+    assert.equal(postedBody.source_reason, "Abono pasarela");
 });
 
 test("settleOrdersPayout crea entrada en caja y liquida órdenes asociadas", async () => {
@@ -104,6 +144,30 @@ test("settleOrdersPayout crea entrada en caja y liquida órdenes asociadas", asy
         payout_date: "2026-12-09",
         cash_inflow_id: "inf-99",
     });
+});
+
+test("settleOrdersPayout normaliza inflow_date también en la liquidación", async () => {
+    const calls = [];
+    setMockRest({
+        async post(url, body) {
+            calls.push({ method: "post", url, body });
+            return { data: [{ id: "inf-100", ...body }] };
+        },
+        async patch(url, body, config) {
+            calls.push({ method: "patch", url, body, config });
+            return { data: [] };
+        },
+    });
+
+    const { settleOrdersPayout } = await loadCashInflowsService();
+    await settleOrdersPayout({
+        orderIds: ["ord-3"],
+        inflow_date: "2026-12-10T12:00:00Z",
+        amount: 1000,
+        source_reason: "  Abono  ",
+    });
+    assert.equal(calls[0].body.inflow_date, "2026-12-10");
+    assert.equal(calls[1].body.payout_date, "2026-12-10");
 });
 
 test("settleOrdersPayout lanza error si no se obtiene id del ingreso", async () => {

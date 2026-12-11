@@ -1,58 +1,98 @@
 import { supabaseRest } from "../lib/supabaseApi";
+import { toCleanText, toFiniteNumber } from "./dataValidation";
+import { requestSupabase } from "./serviceErrors";
 
 export async function getProducts() {
-  const { data } = await supabaseRest.get("/products", {
-    params: {
-      select:
-        "id,name,variant_name,sku,stock_qty,unit_cost,unit_price,active,deleted,brand_id,brands(id,name)",
-      deleted: "eq.false",
-      order: "name.asc",
-    },
-  });
+  const { data } = await requestSupabase(
+    () =>
+      supabaseRest.get("/products", {
+        params: {
+          select:
+            "id,name,variant_name,sku,stock_qty,unit_cost,unit_price,active,deleted,brand_id,brands(id,name)",
+          deleted: "eq.false",
+          order: "name.asc",
+        },
+      }),
+    "No se pudieron cargar los productos."
+  );
 
-  return Array.isArray(data) ? data : [];
+  return Array.isArray(data)
+    ? data.map((product) => ({
+        ...product,
+        stock_qty: toFiniteNumber(product.stock_qty, 0, {
+          min: 0,
+          field: "El inventario",
+        }),
+        unit_cost: toFiniteNumber(product.unit_cost, 0, {
+          min: 0,
+          field: "El costo unitario",
+        }),
+        unit_price: toFiniteNumber(product.unit_price, 0, {
+          min: 0,
+          field: "El precio unitario",
+        }),
+      }))
+    : [];
 }
 
 export async function updateProductStock(id, stock_qty) {
-  const response = await supabaseRest.patch(
-    "/products",
-    { stock_qty: Math.max(0, Number(stock_qty ?? 0)) },
-    {
-      params: { id: `eq.${id}` },
-      headers: {
-        Prefer: "return=representation",
-      },
-    }
+  const normalizedStock = toFiniteNumber(stock_qty, 0, {
+    min: 0,
+    field: "El inventario",
+  });
+  const response = await requestSupabase(
+    () =>
+      supabaseRest.patch(
+        "/products",
+        { stock_qty: normalizedStock },
+        {
+          params: { id: `eq.${id}` },
+          headers: {
+            Prefer: "return=representation",
+          },
+        }
+      ),
+    "No se pudo actualizar el inventario."
   );
 
   return Array.isArray(response.data) ? response.data[0] : response.data;
 }
 
 async function getOrCreateBrandId(brandName) {
-  const cleanName = String(brandName || "Sin marca")
-    .trim()
-    .replace(/\s+/g, " ");
+  const cleanName = toCleanText(brandName) || "Sin marca";
 
-  const { data: existing } = await supabaseRest.get("/brands", {
-    params: {
-      select: "id,name",
-      name: `ilike.${cleanName}`,
-      limit: 1,
-    },
-  });
+  const { data: existing } = await requestSupabase(
+    () =>
+      supabaseRest.get("/brands", {
+        params: {
+          select: "id,name",
+          name: `ilike.${cleanName}`,
+          limit: 1,
+        },
+      }),
+    "No se pudo consultar la marca del producto."
+  );
 
   if (Array.isArray(existing) && existing.length > 0) {
-    return { id: existing[0].id, name: existing[0].name || cleanName };
+    const id = toCleanText(existing[0].id);
+    if (!id) {
+      throw new Error("No se pudo resolver el identificador de la marca.");
+    }
+    return { id, name: toCleanText(existing[0].name) || cleanName };
   }
 
-  const { data: createdBrand } = await supabaseRest.post(
-    "/brands",
-    { name: cleanName, active: true },
-    {
-      headers: {
-        Prefer: "return=representation",
-      },
-    }
+  const { data: createdBrand } = await requestSupabase(
+    () =>
+      supabaseRest.post(
+        "/brands",
+        { name: cleanName, active: true },
+        {
+          headers: {
+            Prefer: "return=representation",
+          },
+        }
+      ),
+    "No se pudo crear la marca del producto."
   );
 
   const brandObj = Array.isArray(createdBrand) ? createdBrand[0] : createdBrand;
@@ -60,28 +100,68 @@ async function getOrCreateBrandId(brandName) {
     throw new Error("No se pudo resolver la marca del producto.");
   }
 
-  return { id: brandObj.id, name: brandObj.name || cleanName };
+  const id = toCleanText(brandObj.id);
+  if (!id) {
+    throw new Error("No se pudo resolver el identificador de la marca.");
+  }
+  return { id, name: toCleanText(brandObj.name) || cleanName };
+}
+
+function normalizeProductPayload(payload) {
+  const name = toCleanText(payload.name);
+  if (!name) {
+    throw new Error("El nombre del producto es obligatorio.");
+  }
+
+  return {
+    brandName: toCleanText(payload.brand_name) || "Sin marca",
+    name,
+    variant_name: toCleanText(payload.variant_name) || null,
+    sku: toCleanText(payload.sku) || null,
+    stock_qty: toFiniteNumber(payload.stock_qty, 0, {
+      min: 0,
+      field: "El inventario",
+    }),
+    unit_cost: toFiniteNumber(payload.unit_cost, 0, {
+      min: 0,
+      field: "El costo unitario",
+    }),
+    unit_price: toFiniteNumber(payload.unit_price, 0, {
+      min: 0,
+      field: "El precio unitario",
+    }),
+  };
+}
+
+function createProductBody(product, brand) {
+  return {
+    brand_id: toCleanText(brand.id),
+    name: product.name,
+    variant_name: product.variant_name,
+    sku: product.sku,
+    stock_qty: product.stock_qty,
+    unit_cost: product.unit_cost,
+    unit_price: product.unit_price,
+  };
 }
 
 export async function createProduct(payload) {
-  const brand = await getOrCreateBrandId(payload.brand_name);
-
+  const product = normalizeProductPayload(payload);
+  const brand = await getOrCreateBrandId(product.brandName);
   const body = {
-    brand_id: brand.id,
-    name: String(payload.name || "").trim().replace(/\s+/g, " "),
-    variant_name: payload.variant_name?.trim() || null,
-    sku: payload.sku?.trim() || null,
-    stock_qty: Math.max(0, Number(payload.stock_qty ?? 0)),
-    unit_cost: Math.max(0, Number(payload.unit_cost ?? 0)),
-    unit_price: Math.max(0, Number(payload.unit_price ?? 0)),
+    ...createProductBody(product, brand),
     active: true,
   };
 
-  const { data } = await supabaseRest.post("/products", body, {
-    headers: {
-      Prefer: "return=representation",
-    },
-  });
+  const { data } = await requestSupabase(
+    () =>
+      supabaseRest.post("/products", body, {
+        headers: {
+          Prefer: "return=representation",
+        },
+      }),
+    "No se pudo crear el producto."
+  );
 
   const created = Array.isArray(data) ? data[0] : data;
 
@@ -92,24 +172,20 @@ export async function createProduct(payload) {
 }
 
 export async function updateProduct(id, payload) {
-  const brand = await getOrCreateBrandId(payload.brand_name);
+  const product = normalizeProductPayload(payload);
+  const brand = await getOrCreateBrandId(product.brandName);
+  const body = createProductBody(product, brand);
 
-  const body = {
-    brand_id: brand.id,
-    name: String(payload.name || "").trim().replace(/\s+/g, " "),
-    variant_name: payload.variant_name?.trim() || null,
-    sku: payload.sku?.trim() || null,
-    stock_qty: Math.max(0, Number(payload.stock_qty ?? 0)),
-    unit_cost: Math.max(0, Number(payload.unit_cost ?? 0)),
-    unit_price: Math.max(0, Number(payload.unit_price ?? 0)),
-  };
-
-  const { data } = await supabaseRest.patch("/products", body, {
-    params: { id: `eq.${id}` },
-    headers: {
-      Prefer: "return=representation",
-    },
-  });
+  const { data } = await requestSupabase(
+    () =>
+      supabaseRest.patch("/products", body, {
+        params: { id: `eq.${id}` },
+        headers: {
+          Prefer: "return=representation",
+        },
+      }),
+    "No se pudo actualizar el producto."
+  );
 
   const updated = Array.isArray(data) ? data[0] : data;
 
@@ -120,17 +196,21 @@ export async function updateProduct(id, payload) {
 }
 
 export async function deleteProduct(id) {
-  const { data } = await supabaseRest.patch(
-    "/products",
-    { deleted: true },
-    {
-      params: {
-        id: `eq.${id}`,
-      },
-      headers: {
-        Prefer: "return=representation",
-      },
-    }
+  const { data } = await requestSupabase(
+    () =>
+      supabaseRest.patch(
+        "/products",
+        { deleted: true },
+        {
+          params: {
+            id: `eq.${id}`,
+          },
+          headers: {
+            Prefer: "return=representation",
+          },
+        }
+      ),
+    "No se pudo eliminar el producto."
   );
 
   return Array.isArray(data) ? data[0] : data;

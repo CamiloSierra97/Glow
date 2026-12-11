@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 const rawServiceCode = fs.readFileSync(
     path.resolve("src/services/expensesService.js"),
@@ -32,10 +33,14 @@ export function getCurrentProfile() {
 
 const mockSupabaseUrl = `data:text/javascript,${encodeURIComponent(mockSupabaseModuleCode)}`;
 const mockAuthUrl = `data:text/javascript,${encodeURIComponent(mockAuthModuleCode)}`;
+const validationUrl = pathToFileURL(path.resolve("src/services/dataValidation.js")).href;
+const serviceErrorsUrl = pathToFileURL(path.resolve("src/services/serviceErrors.js")).href;
 
 const patchedServiceCode = rawServiceCode
     .replace("../lib/supabaseApi", mockSupabaseUrl)
-    .replace("./authService", mockAuthUrl);
+    .replace("./authService", mockAuthUrl)
+    .replace("./dataValidation", validationUrl)
+    .replace("./serviceErrors", serviceErrorsUrl);
 
 let counter = 0;
 async function loadExpensesService() {
@@ -79,16 +84,72 @@ test("createExpense adjunta created_by cuando hay perfil y convierte amount a n�
     const created = await createExpense({
         expense_date: "2026-12-09",
         category: "Empaques",
-        reason: "Bolsas Tracy Store",
-        description: "Lote de bolsas de envío",
+        reason: "  Bolsas Tracy Store ",
+        description: " Lote de bolsas de envío ",
         amount: "78000",
     });
 
     assert.equal(posts[0].url, "/expenses");
+    assert.equal(posts[0].body.expense_date, "2026-12-09");
     assert.equal(posts[0].body.amount, 78000);
+    assert.equal(posts[0].body.reason, "Bolsas Tracy Store");
+    assert.equal(posts[0].body.description, "Lote de bolsas de envío");
     assert.equal(posts[0].body.created_by, "prof-99");
     assert.match(posts[0].config.headers.Prefer, /return=representation/);
     assert.equal(created.id, "exp-10");
+});
+
+test("createExpense rechaza montos no finitos, cero o negativos antes de enviar", async () => {
+    let postCalls = 0;
+    setMockProfile(null);
+    setMockRest({
+        async post() {
+            postCalls += 1;
+            return { data: [] };
+        },
+    });
+
+    const { createExpense } = await loadExpensesService();
+    for (const amount of [Number.NaN, 0, -1]) {
+        await assert.rejects(() =>
+            createExpense({
+                expense_date: "2026-12-09",
+                amount,
+            })
+        );
+    }
+    await assert.rejects(() =>
+        createExpense({
+            expense_date: "2026-02-31",
+            amount: 10,
+        })
+    );
+    assert.equal(postCalls, 0);
+});
+
+test("createExpense traduce errores HTTP de Supabase a un mensaje legible", async () => {
+    setMockProfile(null);
+    setMockRest({
+        async post() {
+            throw Object.assign(new Error("Request failed with status code 400"), {
+                response: {
+                    status: 400,
+                    data: { msg: "La categoría no está permitida." },
+                },
+            });
+        },
+    });
+    const { createExpense } = await loadExpensesService();
+
+    await assert.rejects(
+        () =>
+            createExpense({
+                expense_date: "2026-12-09",
+                category: "Operativo",
+                amount: 100,
+            }),
+        /La categoría no está permitida\./
+    );
 });
 
 test("createExpense omite created_by si no hay perfil activo", async () => {
@@ -112,6 +173,34 @@ test("createExpense omite created_by si no hay perfil activo", async () => {
 
     assert.equal("created_by" in sentBody, false);
     assert.equal(sentBody.amount, 15000);
+});
+
+test("updateExpense rechaza montos negativos y normaliza fechas ISO", async () => {
+    let patchedBody = null;
+    setMockRest({
+        async patch(_url, body) {
+            patchedBody = body;
+            return { data: [body] };
+        },
+    });
+
+    const { updateExpense } = await loadExpensesService();
+    await assert.rejects(() =>
+        updateExpense("exp-1", {
+            expense_date: "2026-12-08",
+            amount: -5,
+        })
+    );
+    assert.equal(patchedBody, null);
+
+    await updateExpense("exp-1", {
+        expense_date: "2026-12-08T15:30:00Z",
+        amount: "12.5",
+        reason: "  Mensajería  ",
+    });
+    assert.equal(patchedBody.expense_date, "2026-12-08");
+    assert.equal(patchedBody.amount, 12.5);
+    assert.equal(patchedBody.reason, "Mensajería");
 });
 
 test("updateExpense y deleteExpense envían PATCH con id correcto", async () => {

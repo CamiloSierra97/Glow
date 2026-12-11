@@ -8,7 +8,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { loginWithEmail } from "@/services/authService" // o "../services/authService" según tu alias
+import { formatAuthError, loginWithEmail } from "@/services/authService"
 
 const LogInChart = ({ onLoginSuccess }) => {
   const [email, setEmail] = useState("")
@@ -25,11 +25,7 @@ const LogInChart = ({ onLoginSuccess }) => {
       const { profile } = await loginWithEmail(email, password)
       onLoginSuccess?.(profile)
     } catch (err) {
-      setError(
-        err.response?.data?.error_description ||
-        err.message ||
-        "Correo o contraseña incorrectos. Verifica tus datos."
-      )
+      setError(formatAuthError(err))
     } finally {
       setIsLoading(false)
     }
@@ -69,7 +65,10 @@ const LogInChart = ({ onLoginSuccess }) => {
                 id="email"
                 type="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value)
+                  setError("")
+                }}
                 placeholder="admin@glowcosmeticoscol.com"
                 disabled={isLoading}
                 required
@@ -93,7 +92,10 @@ const LogInChart = ({ onLoginSuccess }) => {
                 id="password"
                 type="password"
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => {
+                  setPassword(e.target.value)
+                  setError("")
+                }}
                 placeholder="••••••••"
                 disabled={isLoading}
                 required

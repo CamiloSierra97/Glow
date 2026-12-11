@@ -142,3 +142,85 @@ test("loginWithEmail guarda sesión si perfil está activo y limpia si está ina
     assert.equal(isAuthenticated(), false);
     assert.equal(localStorage.getItem(TOKEN_KEY), null);
 });
+
+test("formatAuthError traduce credenciales incorrectas para HTTP 400 y 401", async () => {
+    const { formatAuthError } = await loadAuthService();
+    const credentialsMessage =
+        "Correo o contraseña incorrectos. Verifica tus datos.";
+
+    assert.equal(
+        formatAuthError({
+            response: {
+                status: 400,
+                data: { error_code: "invalid_credentials" },
+            },
+        }),
+        credentialsMessage
+    );
+    assert.equal(
+        formatAuthError({
+            response: {
+                status: 401,
+                data: { msg: "Invalid login credentials" },
+            },
+        }),
+        credentialsMessage
+    );
+    assert.equal(
+        formatAuthError(
+            new Error("Tu perfil está inactivo. Contacta al administrador.")
+        ),
+        "Tu perfil está inactivo. Contacta al administrador."
+    );
+});
+
+test("formatAuthError traduce acceso denegado y límite de intentos", async () => {
+    const { formatAuthError } = await loadAuthService();
+
+    assert.equal(
+        formatAuthError({ response: { status: 403, data: {} } }),
+        "Acceso denegado (403). Verifica permisos o políticas de acceso del usuario."
+    );
+    assert.equal(
+        formatAuthError({ response: { status: 429, data: {} } }),
+        "Demasiados intentos. Espera un momento e inténtalo de nuevo."
+    );
+});
+
+test("formatAuthError traduce errores de red y no expone errores HTTP crudos", async () => {
+    const { formatAuthError } = await loadAuthService();
+
+    assert.equal(
+        formatAuthError(Object.assign(new Error("Network Error"), { code: "ERR_NETWORK" })),
+        "No se pudo conectar con el servidor. Revisa tu conexión a internet."
+    );
+    assert.equal(
+        formatAuthError({
+            response: {
+                status: 500,
+                data: { message: "Request failed with status code 500" },
+            },
+            message: "Request failed with status code 500",
+        }),
+        "No se pudo completar la autenticación (error HTTP 500). Inténtalo de nuevo."
+    );
+});
+
+test("loginWithEmail devuelve errores HTTP traducidos en español", async () => {
+    const { loginWithEmail } = await loadAuthService();
+    setAxiosMock({
+        async post() {
+            throw Object.assign(new Error("Request failed with status code 401"), {
+                response: {
+                    status: 401,
+                    data: { error_code: "invalid_credentials" },
+                },
+            });
+        },
+    });
+
+    await assert.rejects(
+        () => loginWithEmail("incorrecto@example.com", "clave"),
+        /Correo o contraseña incorrectos\. Verifica tus datos\./
+    );
+});
