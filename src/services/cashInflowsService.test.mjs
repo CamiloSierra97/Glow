@@ -118,7 +118,14 @@ test("settleOrdersPayout crea entrada en caja y liquida órdenes asociadas", asy
     setMockRest({
         async post(url, body) {
             calls.push({ method: "post", url, body });
-            return { data: [{ id: "inf-99", ...body }] };
+            return {
+                data: [
+                    {
+                        id: "70000000-0000-4000-8000-000000000099",
+                        ...body,
+                    },
+                ],
+            };
         },
         async patch(url, body, config) {
             calls.push({ method: "patch", url, body, config });
@@ -128,21 +135,27 @@ test("settleOrdersPayout crea entrada en caja y liquida órdenes asociadas", asy
 
     const { settleOrdersPayout } = await loadCashInflowsService();
     const inflow = await settleOrdersPayout({
-        orderIds: ["ord-1", "ord-2"],
+        orderIds: [
+            "70000000-0000-4000-8000-000000000011",
+            "70000000-0000-4000-8000-000000000012",
+        ],
         inflow_date: "2026-12-09",
         amount: 320000,
         source_reason: "Liquidación Sistecrédito",
     });
 
-    assert.equal(inflow.id, "inf-99");
+    assert.equal(inflow.id, "70000000-0000-4000-8000-000000000099");
     assert.equal(calls.length, 2);
     assert.equal(calls[1].method, "patch");
     assert.equal(calls[1].url, "/orders");
-    assert.equal(calls[1].config.params.id, 'in.("ord-1","ord-2")');
+    assert.equal(
+        calls[1].config.params.id,
+        'in.("70000000-0000-4000-8000-000000000011","70000000-0000-4000-8000-000000000012")'
+    );
     assert.deepEqual(calls[1].body, {
         payout_status: "Recibido",
         payout_date: "2026-12-09",
-        cash_inflow_id: "inf-99",
+        cash_inflow_id: "70000000-0000-4000-8000-000000000099",
     });
 });
 
@@ -151,7 +164,14 @@ test("settleOrdersPayout normaliza inflow_date también en la liquidación", asy
     setMockRest({
         async post(url, body) {
             calls.push({ method: "post", url, body });
-            return { data: [{ id: "inf-100", ...body }] };
+            return {
+                data: [
+                    {
+                        id: "70000000-0000-4000-8000-000000000100",
+                        ...body,
+                    },
+                ],
+            };
         },
         async patch(url, body, config) {
             calls.push({ method: "patch", url, body, config });
@@ -161,7 +181,7 @@ test("settleOrdersPayout normaliza inflow_date también en la liquidación", asy
 
     const { settleOrdersPayout } = await loadCashInflowsService();
     await settleOrdersPayout({
-        orderIds: ["ord-3"],
+        orderIds: ["70000000-0000-4000-8000-000000000013"],
         inflow_date: "2026-12-10T12:00:00Z",
         amount: 1000,
         source_reason: "  Abono  ",

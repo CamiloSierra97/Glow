@@ -1,5 +1,10 @@
 import { supabaseRest } from "../lib/supabaseApi";
-import { toCleanText, toFiniteNumber } from "./dataValidation";
+import {
+  toCleanText,
+  toFiniteInteger,
+  toFiniteNumber,
+  toRequiredUuid,
+} from "./dataValidation";
 import { requestSupabase } from "./serviceErrors";
 
 export async function getProducts() {
@@ -19,7 +24,7 @@ export async function getProducts() {
   return Array.isArray(data)
     ? data.map((product) => ({
         ...product,
-        stock_qty: toFiniteNumber(product.stock_qty, 0, {
+        stock_qty: toFiniteInteger(product.stock_qty, 0, {
           min: 0,
           field: "El inventario",
         }),
@@ -36,7 +41,7 @@ export async function getProducts() {
 }
 
 export async function updateProductStock(id, stock_qty) {
-  const normalizedStock = toFiniteNumber(stock_qty, 0, {
+  const normalizedStock = toFiniteInteger(stock_qty, 0, {
     min: 0,
     field: "El inventario",
   });
@@ -74,10 +79,7 @@ async function getOrCreateBrandId(brandName) {
   );
 
   if (Array.isArray(existing) && existing.length > 0) {
-    const id = toCleanText(existing[0].id);
-    if (!id) {
-      throw new Error("No se pudo resolver el identificador de la marca.");
-    }
+    const id = toRequiredUuid(existing[0].id, "El identificador de la marca");
     return { id, name: toCleanText(existing[0].name) || cleanName };
   }
 
@@ -100,10 +102,7 @@ async function getOrCreateBrandId(brandName) {
     throw new Error("No se pudo resolver la marca del producto.");
   }
 
-  const id = toCleanText(brandObj.id);
-  if (!id) {
-    throw new Error("No se pudo resolver el identificador de la marca.");
-  }
+  const id = toRequiredUuid(brandObj.id, "El identificador de la marca");
   return { id, name: toCleanText(brandObj.name) || cleanName };
 }
 
@@ -118,7 +117,7 @@ function normalizeProductPayload(payload) {
     name,
     variant_name: toCleanText(payload.variant_name) || null,
     sku: toCleanText(payload.sku) || null,
-    stock_qty: toFiniteNumber(payload.stock_qty, 0, {
+    stock_qty: toFiniteInteger(payload.stock_qty, 0, {
       min: 0,
       field: "El inventario",
     }),
@@ -135,7 +134,7 @@ function normalizeProductPayload(payload) {
 
 function createProductBody(product, brand) {
   return {
-    brand_id: toCleanText(brand.id),
+    brand_id: toRequiredUuid(brand.id, "El identificador de la marca"),
     name: product.name,
     variant_name: product.variant_name,
     sku: product.sku,

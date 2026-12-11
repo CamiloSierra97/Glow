@@ -3,6 +3,7 @@ import {
     requireIsoDate,
     toCleanText,
     toPositiveNumber,
+    toRequiredUuid,
 } from "./dataValidation";
 import { requestSupabase } from "./serviceErrors";
 
@@ -63,7 +64,10 @@ export async function settleOrdersPayout({
     }
 
     if (Array.isArray(orderIds) && orderIds.length > 0) {
-        const formattedIds = orderIds.map((id) => `"${id}"`).join(",");
+        const normalizedOrderIds = orderIds.map((id, index) =>
+            toRequiredUuid(id, `El pedido ${index + 1}`)
+        );
+        const formattedIds = normalizedOrderIds.map((id) => `"${id}"`).join(",");
         await requestSupabase(
             () =>
                 supabaseRest.patch(
@@ -71,7 +75,7 @@ export async function settleOrdersPayout({
                     {
                         payout_status: "Recibido",
                         payout_date: normalizedDate,
-                        cash_inflow_id: inflow.id,
+                        cash_inflow_id: toRequiredUuid(inflow.id, "La entrada de caja"),
                     },
                     {
                         params: { id: `in.(${formattedIds})` },

@@ -22,7 +22,20 @@ const NAV_ITEMS = [
 ];
 
 export default function DashboardLayout({ user, onLogout, children }) {
-  const [activeTab, setActiveTab] = useState("dashboard");
+  const [activeTab, setActiveTab] = useState(() =>
+    window.location.hash.startsWith("#orders/") ? "orders" : "dashboard"
+  );
+
+  const navigateToTab = (tab) => {
+    if (tab !== "orders" && window.location.hash.startsWith("#orders/")) {
+      window.history.replaceState(
+        null,
+        "",
+        `${window.location.pathname}${window.location.search}`
+      );
+    }
+    setActiveTab(tab);
+  };
 
   const visibleNav = NAV_ITEMS.filter(
     (item) => !item.adminOnly || user?.role === "admin"
@@ -54,7 +67,7 @@ export default function DashboardLayout({ user, onLogout, children }) {
               return (
                 <button
                   key={item.id}
-                  onClick={() => setActiveTab(item.id)}
+                  onClick={() => navigateToTab(item.id)}
                   className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer ${isActive
                     ? "bg-[#a86d43] text-white shadow-xs"
                     : "text-[#733a22] hover:bg-[#e2c6bc]/30"
@@ -106,7 +119,7 @@ export default function DashboardLayout({ user, onLogout, children }) {
         {/* Contenido dinámico */}
         <main className="p-6 max-w-7xl w-full mx-auto space-y-6">
           {children ? (
-            children(activeTab, setActiveTab)
+            children(activeTab, navigateToTab)
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <StatCard

@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {
     calculateSistecreditoPayoutDate,
     calculateOrderFinancials,
+    isNonRevenueOrderStatus,
+    shouldRestockOrder,
 } from "./paymentRules.js";
 
 test("Transferencia/Nequi entra el mismo día sin comisión", () => {
@@ -87,6 +89,36 @@ test("Pedido cancelado deja neto en 0 y cartera en No aplica", () => {
         expected_payout_date: null,
         payout_date: null,
     });
+});
+
+test("Cancelado y Devolución son estados sin ingresos", () => {
+    assert.equal(isNonRevenueOrderStatus(" Cancelado "), true);
+    assert.equal(isNonRevenueOrderStatus("Devolución"), true);
+    assert.equal(isNonRevenueOrderStatus("devolucion"), true);
+    assert.equal(isNonRevenueOrderStatus("Pagado"), false);
+
+    const res = calculateOrderFinancials({
+        totalAmount: 180000,
+        paymentMethod: "PSE",
+        orderDate: "2026-12-01",
+        status: "Devolución",
+    });
+
+    assert.deepEqual(res, {
+        gross_amount: 180000,
+        gateway_fee: 0,
+        net_amount: 0,
+        payout_status: "No aplica",
+        expected_payout_date: null,
+        payout_date: null,
+    });
+});
+
+test("Solo reintegra inventario al pasar de un estado activo a uno sin ingresos", () => {
+    assert.equal(shouldRestockOrder("Enviado", "Devolución"), true);
+    assert.equal(shouldRestockOrder("Pagado", "Cancelado"), true);
+    assert.equal(shouldRestockOrder("Cancelado", "Devolución"), false);
+    assert.equal(shouldRestockOrder("Devolución", "Cancelado"), false);
 });
 
 test("Casos borde: monto cero/negativo, cambio de año y fronteras de Sistecrédito", () => {

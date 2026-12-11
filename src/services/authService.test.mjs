@@ -179,7 +179,7 @@ test("formatAuthError traduce acceso denegado y límite de intentos", async () =
 
     assert.equal(
         formatAuthError({ response: { status: 403, data: {} } }),
-        "Acceso denegado (403). Verifica permisos o políticas de acceso del usuario."
+        "Acceso denegado (403). Verifica que tu perfil esté activo y tenga permisos de administrador."
     );
     assert.equal(
         formatAuthError({ response: { status: 429, data: {} } }),

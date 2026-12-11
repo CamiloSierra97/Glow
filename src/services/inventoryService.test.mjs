@@ -117,7 +117,14 @@ test("createProduct reutiliza marca existente y normaliza campos", async () => {
     setMockRest({
         async get(url, config) {
             calls.push({ method: "get", url, config });
-            return { data: [{ id: "brand-tracy", name: "Tracy Store" }] };
+            return {
+                data: [
+                    {
+                        id: "70000000-0000-4000-8000-000000000001",
+                        name: "Tracy Store",
+                    },
+                ],
+            };
         },
         async post(url, body, config) {
             calls.push({ method: "post", url, body, config });
@@ -137,7 +144,7 @@ test("createProduct reutiliza marca existente y normaliza campos", async () => {
     });
 
     assert.equal(calls.filter((c) => c.method === "post" && c.url === "/brands").length, 0);
-    assert.equal(created.brand_id, "brand-tracy");
+    assert.equal(created.brand_id, "70000000-0000-4000-8000-000000000001");
     assert.equal(created.name, "Body Tanga");
     assert.equal(created.variant_name, "Negro / M");
     assert.equal(created.sku, "TS-001");
@@ -194,7 +201,14 @@ test("createProduct crea marca nueva si no existe y deleteProduct aplica soft de
         async post(url, body) {
             calls.push({ method: "post", url, body });
             if (url === "/brands") {
-                return { data: [{ id: "brand-new", name: body.name }] };
+                return {
+                    data: [
+                        {
+                            id: "70000000-0000-4000-8000-000000000002",
+                            name: body.name,
+                        },
+                    ],
+                };
             }
             return { data: [{ id: "prod-88", ...body }] };
         },
@@ -214,8 +228,8 @@ test("createProduct crea marca nueva si no existe y deleteProduct aplica soft de
         unit_price: 55000,
     });
 
-    assert.equal(created.brand_id, "brand-new");
-    assert.equal(created.brands.id, "brand-new");
+    assert.equal(created.brand_id, "70000000-0000-4000-8000-000000000002");
+    assert.equal(created.brands.id, "70000000-0000-4000-8000-000000000002");
 
     const deleted = await deleteProduct("prod-88");
     assert.deepEqual(deleted, { id: "prod-88", deleted: true });

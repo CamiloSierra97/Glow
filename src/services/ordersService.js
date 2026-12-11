@@ -1,9 +1,32 @@
 import { supabaseRest } from "../lib/supabaseApi";
-import { calculateOrderFinancials } from "../lib/paymentRules";
-import { toFiniteNumber, toIsoDateOrNull } from "./dataValidation";
+import {
+    calculateOrderFinancials,
+    isNonRevenueOrderStatus,
+} from "../lib/paymentRules";
+import {
+    toFiniteInteger,
+    toFiniteNumber,
+    toIsoDateOrNull,
+    toNullableInteger,
+    toNullableUuid,
+    toRequiredUuid,
+} from "./dataValidation";
 import { requestSupabase } from "./serviceErrors";
 
 function prepareOrderPayload(payload) {
+    const normalizedPayload = { ...payload };
+    const uuidFields = {
+        customer_id: "El cliente",
+        created_by: "El creador del pedido",
+        cash_inflow_id: "La entrada de caja",
+        supplier_id: "El proveedor",
+    };
+    for (const [field, label] of Object.entries(uuidFields)) {
+        if (Object.hasOwn(payload, field)) {
+            normalizedPayload[field] = toNullableUuid(payload[field], label);
+        }
+    }
+
     const totalAmount = toFiniteNumber(payload.total_amount, 0, {
         min: 0,
         field: "El total del pedido",
@@ -30,8 +53,18 @@ function prepareOrderPayload(payload) {
             : payload.net_amount;
 
     return {
-        ...payload,
+        ...normalizedPayload,
+        wc_order_number: toNullableInteger(payload.wc_order_number, {
+            min: 0,
+            field: "El número de pedido WC",
+        }),
         total_amount: totalAmount,
+        shipping_cost: toFiniteNumber(payload.shipping_cost, 0, {
+            field: "El costo de envío",
+        }),
+        discount_amount: toFiniteNumber(payload.discount_amount, 0, {
+            field: "El descuento",
+        }),
         order_date: orderDate,
         gateway_fee: toFiniteNumber(gatewayFeeValue, 0, {
             min: 0,
@@ -42,15 +75,61 @@ function prepareOrderPayload(payload) {
             field: "El valor neto del pedido",
         }),
         payout_status: payload.payout_status ?? financials.payout_status,
-        expected_payout_date:
+        expected_payout_date: toIsoDateOrNull(
             payload.expected_payout_date !== undefined
                 ? payload.expected_payout_date
-                : financials.expected_payout_date,
-        payout_date:
+                : financials.expected_payout_date
+        ),
+        payout_date: toIsoDateOrNull(
             payload.payout_date !== undefined
                 ? payload.payout_date
-                : financials.payout_date,
+                : financials.payout_date
+        ),
     };
+}
+
+function normalizeOrderItem(item, index, { requireProductId = false } = {}) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) {
+        throw new TypeError(`El producto ${index + 1} del pedido no es válido.`);
+    }
+
+    const normalized = {
+        ...item,
+        quantity: toFiniteInteger(item.quantity, 0, {
+            min: 0,
+            field: `La cantidad del producto ${index + 1}`,
+        }),
+        unit_price: toFiniteNumber(item.unit_price, 0, {
+            min: 0,
+            field: `El precio del producto ${index + 1}`,
+        }),
+        unit_cost: toFiniteNumber(item.unit_cost, 0, {
+            min: 0,
+            field: `El costo del producto ${index + 1}`,
+        }),
+    };
+
+    if (requireProductId || Object.hasOwn(item, "product_id")) {
+        normalized.product_id = toRequiredUuid(
+            item.product_id,
+            `El producto ${index + 1}`
+        );
+    }
+    if (Object.hasOwn(item, "order_id")) {
+        normalized.order_id = toRequiredUuid(
+            item.order_id,
+            `El pedido del producto ${index + 1}`
+        );
+    }
+
+    return normalized;
+}
+
+function normalizeOrderItems(items, options) {
+    if (!Array.isArray(items)) {
+        throw new TypeError("Los productos del pedido deben ser una lista.");
+    }
+    return items.map((item, index) => normalizeOrderItem(item, index, options));
 }
 
 export async function getOrders() {
@@ -58,7 +137,8 @@ export async function getOrders() {
         () =>
             supabaseRest.get("/orders", {
                 params: {
-                    select: "*,customers(id,full_name,phone,city)",
+                    select:
+                        "*,customers(id,full_name,document_id,phone,email,city,address,notes)",
                     deleted: "eq.false",
                     order: "order_date.desc,created_at.desc",
                 },
@@ -66,6 +146,22 @@ export async function getOrders() {
         "No se pudieron cargar los pedidos."
     );
 
+    return Array.isArray(data) ? data : [];
+}
+
+export async function getOrderItems(orderId) {
+    const normalizedOrderId = toRequiredUuid(orderId, "El pedido");
+    const { data } = await requestSupabase(
+        () =>
+            supabaseRest.get("/order_items", {
+                params: {
+                    select:
+                        "id,order_id,product_id,quantity,unit_price,unit_cost,products(id,name,variant_name,sku,stock_qty,unit_cost,unit_price,brands(name))",
+                    order_id: `eq.${normalizedOrderId}`,
+                },
+            }),
+        "No se pudieron cargar los productos del pedido."
+    );
     return Array.isArray(data) ? data : [];
 }
 
@@ -92,7 +188,7 @@ export async function deleteOrder(id) {
 
 export async function createOrder(payload) {
     const body = prepareOrderPayload(payload);
-    const hasWcNumber = Boolean(body.wc_order_number);
+    const hasWcNumber = body.wc_order_number !== null;
 
     const { data } = await requestSupabase(
         () =>
@@ -111,15 +207,22 @@ export async function createOrder(payload) {
 }
 
 export async function updateOrderStatus(id, status) {
-    const patchBody =
-        status === "Cancelado"
-            ? { status, payout_status: "No aplica" }
-            : { status };
+    const orderId = toRequiredUuid(id, "El pedido");
+    const patchBody = isNonRevenueOrderStatus(status)
+        ? {
+            status,
+            gateway_fee: 0,
+            net_amount: 0,
+            payout_status: "No aplica",
+            expected_payout_date: null,
+            payout_date: null,
+        }
+        : { status };
 
     const { data } = await requestSupabase(
         () =>
             supabaseRest.patch("/orders", patchBody, {
-                params: { id: `eq.${id}` },
+                params: { id: `eq.${orderId}` },
                 headers: {
                     Prefer: "return=representation",
                 },
@@ -127,29 +230,44 @@ export async function updateOrderStatus(id, status) {
         "No se pudo actualizar el estado del pedido."
     );
 
-    return Array.isArray(data) ? data[0] : data;
+    const updatedOrder = Array.isArray(data) ? data[0] : data;
+    if (!updatedOrder?.id) {
+        throw new Error(
+            "Supabase no confirmó el cambio de estado. El pedido no se actualizó; verifica permisos RLS y que el pedido exista."
+        );
+    }
+    if (updatedOrder.status !== status) {
+        throw new Error(
+            "Supabase no guardó el estado solicitado. Recarga los pedidos e inténtalo de nuevo."
+        );
+    }
+
+    return updatedOrder;
+}
+
+export async function createOrderItems(orderId, items) {
+    const normalizedOrderId = toRequiredUuid(orderId, "El pedido");
+    const normalizedItems = normalizeOrderItems(items, { requireProductId: true }).map(
+        (item) => ({
+            ...item,
+            order_id: normalizedOrderId,
+        })
+    );
+    const { data } = await requestSupabase(
+        () =>
+            supabaseRest.post("/order_items", normalizedItems, {
+                headers: {
+                    Prefer: "return=representation",
+                },
+            }),
+        "No se pudieron guardar los productos del pedido."
+    );
+    return data;
 }
 
 export async function createOrderWithItems(payload, items = []) {
-    if (!Array.isArray(items)) {
-        throw new TypeError("Los productos del pedido deben ser una lista.");
-    }
     const orderPayload = prepareOrderPayload(payload);
-    const normalizedItems = items.map((item, index) => ({
-        ...item,
-        quantity: toFiniteNumber(item.quantity, 0, {
-            min: 0,
-            field: `La cantidad del producto ${index + 1}`,
-        }),
-        unit_price: toFiniteNumber(item.unit_price, 0, {
-            min: 0,
-            field: `El precio del producto ${index + 1}`,
-        }),
-        unit_cost: toFiniteNumber(item.unit_cost, 0, {
-            min: 0,
-            field: `El costo del producto ${index + 1}`,
-        }),
-    }));
+    const normalizedItems = normalizeOrderItems(items, { requireProductId: true });
 
     const { data } = await requestSupabase(
         () =>

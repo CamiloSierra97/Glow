@@ -5,6 +5,8 @@ import { getOrders } from "../services/ordersService";
 import { getProducts } from "../services/inventoryService";
 import { getExpenses } from "../services/expensesService";
 import { getCashInflows } from "../services/cashInflowsService";
+import { requestSupabase } from "../services/serviceErrors";
+import { isNonRevenueOrderStatus } from "../lib/paymentRules";
 import {
     DEFAULT_SECTION_ORDER,
     SECTION_LABELS,
@@ -39,23 +41,27 @@ async function fetchDashboardDatasets() {
         getOrders(),
         getProducts(),
         getExpenses(),
-        getCashInflows().catch(() => []),
-        supabaseRest
-            .get("/order_items", {
-                params: {
-                    select:
-                        "id,order_id,product_id,quantity,unit_price,unit_cost,products(id,name,variant_name,unit_price,unit_cost,brand_id,brands(id,name))",
-                },
-            })
-            .catch(() => ({ data: [] })),
-        supabaseRest
-            .get("/customers", {
-                params: {
-                    select: "id,full_name,phone,city",
-                    deleted: "eq.false",
-                },
-            })
-            .catch(() => ({ data: [] })),
+        getCashInflows(),
+        requestSupabase(
+            () =>
+                supabaseRest.get("/order_items", {
+                    params: {
+                        select:
+                            "id,order_id,product_id,quantity,unit_price,unit_cost,products(id,name,variant_name,unit_price,unit_cost,brand_id,brands(id,name))",
+                    },
+                }),
+            "No se pudieron cargar los productos de los pedidos."
+        ),
+        requestSupabase(
+            () =>
+                supabaseRest.get("/customers", {
+                    params: {
+                        select: "id,full_name,phone,city",
+                        deleted: "eq.false",
+                    },
+                }),
+            "No se pudieron cargar los clientes."
+        ),
     ]);
 
     return {
@@ -278,7 +284,8 @@ export default function DashboardPage({ onNavigateTab, onSelectConsistencyAlert 
 
     const metrics = useMemo(() => {
         const isCancelled = (st) =>
-            ["cancelado", "cancelada", "devuelto", "devuelta", "anulado"].includes(
+            isNonRevenueOrderStatus(st) ||
+            ["cancelada", "devuelto", "devuelta", "anulado"].includes(
                 String(st || "").trim().toLowerCase()
             );
         const isInventoryPurchase = (cat) =>

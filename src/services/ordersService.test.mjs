@@ -56,6 +56,24 @@ test("getOrders filtra no eliminados y ordena por fecha", async () => {
     assert.equal(rows[0].id, "ord-1");
 });
 
+test("getOrderItems carga datos de producto para el detalle de pedido", async () => {
+    let captured = null;
+    setMockRest({
+        async get(url, config) {
+            captured = { url, config };
+            return { data: [{ id: "line-1", quantity: 2, products: { name: "Crema" } }] };
+        },
+    });
+
+    const { getOrderItems } = await loadOrdersService();
+    const items = await getOrderItems("70000000-0000-4000-8000-000000000022");
+
+    assert.equal(captured.url, "/order_items");
+    assert.equal(captured.config.params.order_id, "eq.70000000-0000-4000-8000-000000000022");
+    assert.match(captured.config.params.select, /products\(id,name,variant_name,sku/);
+    assert.equal(items[0].products.name, "Crema");
+});
+
 test("createOrder calcula financieros y usa on_conflict cuando hay wc_order_number", async () => {
     const calls = [];
     setMockRest({
@@ -68,14 +86,23 @@ test("createOrder calcula financieros y usa on_conflict cuando hay wc_order_numb
     const { createOrder } = await loadOrdersService();
 
     const wcCreated = await createOrder({
-        wc_order_number: "WC-1042",
+        wc_order_number: "1042",
+        customer_id: "70000000-0000-4000-8000-000000000014",
+        supplier_id: "",
         total_amount: "100000",
+        shipping_cost: "5000",
+        discount_amount: "2000",
         payment_method: "PSE",
         order_date: "2026-12-04T15:30:00Z",
         status: "Pagado",
     });
 
     assert.equal(calls[0].config.params.on_conflict, "wc_order_number");
+    assert.equal(calls[0].body.wc_order_number, 1042);
+    assert.equal(calls[0].body.customer_id, "70000000-0000-4000-8000-000000000014");
+    assert.equal(calls[0].body.supplier_id, null);
+    assert.equal(calls[0].body.shipping_cost, 5000);
+    assert.equal(calls[0].body.discount_amount, 2000);
     assert.match(calls[0].config.headers.Prefer, /resolution=ignore-duplicates/);
     assert.equal(wcCreated.gateway_fee, 3330);
     assert.equal(wcCreated.net_amount, 96670);
@@ -113,6 +140,8 @@ test("createOrder rechaza valores financieros negativos o no finitos", async () 
         { total_amount: 100, gateway_fee: -1 },
         { total_amount: 100, net_amount: Number.NaN },
         { total_amount: 100, order_date: "fecha inválida" },
+        { total_amount: 100, wc_order_number: 1.5 },
+        { total_amount: 100, customer_id: "no-es-uuid" },
     ]) {
         await assert.rejects(() => createOrder(payload));
     }
@@ -136,7 +165,7 @@ test("createOrderWithItems normaliza números y rechaza ítems inválidos", asyn
         },
         [
             {
-                product_id: "prod-1",
+                product_id: "70000000-0000-4000-8000-000000000021",
                 quantity: "2",
                 unit_price: "15000",
                 unit_cost: "8000",
@@ -152,43 +181,113 @@ test("createOrderWithItems normaliza números y rechaza ítems inválidos", asyn
     await assert.rejects(() =>
         createOrderWithItems(
             { total_amount: 1000, order_date: "2026-12-04" },
-            [{ product_id: "prod-1", quantity: Number.NaN, unit_price: 1000 }]
+            [
+                {
+                    product_id: "70000000-0000-4000-8000-000000000021",
+                    quantity: Number.NaN,
+                    unit_price: 1000,
+                },
+            ]
         )
     );
     await assert.rejects(() =>
         createOrderWithItems(
             { total_amount: 1000, order_date: "2026-12-04" },
-            [{ product_id: "prod-1", quantity: 1, unit_price: -1 }]
+            [
+                {
+                    product_id: "70000000-0000-4000-8000-000000000021",
+                    quantity: 1,
+                    unit_price: -1,
+                },
+            ]
         )
     );
     await assert.rejects(() =>
         createOrderWithItems(
             { total_amount: 1000, order_date: "2026-12-04" },
-            [{ product_id: "prod-1", quantity: 1, unit_price: 10, unit_cost: Number.NaN }]
+            [
+                {
+                    product_id: "70000000-0000-4000-8000-000000000021",
+                    quantity: 1,
+                    unit_price: 10,
+                    unit_cost: Number.NaN,
+                },
+            ]
+        )
+    );
+    await assert.rejects(() =>
+        createOrderWithItems(
+            { total_amount: 1000, order_date: "2026-12-04" },
+            [
+                {
+                    product_id: "70000000-0000-4000-8000-000000000021",
+                    quantity: 1.25,
+                    unit_price: 10,
+                },
+            ]
+        )
+    );
+    await assert.rejects(() =>
+        createOrderWithItems(
+            { total_amount: 1000, order_date: "2026-12-04" },
+            [{ quantity: 1, unit_price: 10 }]
         )
     );
 });
 
 test("updateOrderStatus marca payout_status en 'No aplica' al cancelar", async () => {
+    const orderId = "70000000-0000-4000-8000-000000000022";
     const patches = [];
     setMockRest({
         async patch(url, body, config) {
             patches.push({ url, body, config });
-            return { data: [{ id: "ord-9", ...body }] };
+            return { data: [{ id: orderId, ...body }] };
         },
     });
 
     const { updateOrderStatus, deleteOrder } = await loadOrdersService();
 
-    const cancelled = await updateOrderStatus("ord-9", "Cancelado");
+    const cancelled = await updateOrderStatus(orderId, "Cancelado");
     assert.deepEqual(patches[0].body, {
         status: "Cancelado",
+        gateway_fee: 0,
+        net_amount: 0,
         payout_status: "No aplica",
+        expected_payout_date: null,
+        payout_date: null,
     });
-    assert.equal(patches[0].config.params.id, "eq.ord-9");
+    assert.equal(patches[0].config.params.id, `eq.${orderId}`);
     assert.equal(cancelled.payout_status, "No aplica");
 
+    await updateOrderStatus(orderId, "Devolución");
+    assert.deepEqual(patches[1].body, {
+        status: "Devolución",
+        gateway_fee: 0,
+        net_amount: 0,
+        payout_status: "No aplica",
+        expected_payout_date: null,
+        payout_date: null,
+    });
+
     const deleted = await deleteOrder("ord-9");
-    assert.deepEqual(patches[1].body, { deleted: true });
-    assert.equal(deleted.id, "ord-9");
+    assert.deepEqual(patches[2].body, { deleted: true });
+    assert.equal(deleted.id, orderId);
+});
+
+test("updateOrderStatus falla si Supabase no devuelve una fila actualizada", async () => {
+    setMockRest({
+        async patch() {
+            return { data: [] };
+        },
+    });
+
+    const { updateOrderStatus } = await loadOrdersService();
+    await assert.rejects(
+        () =>
+            updateOrderStatus(
+                "70000000-0000-4000-8000-000000000022",
+                "Enviado"
+            ),
+        /Supabase no confirmó el cambio de estado/
+    );
 });

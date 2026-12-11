@@ -72,7 +72,7 @@ test("getExpenses consulta gastos no eliminados ordenados por fecha", async () =
 
 test("createExpense adjunta created_by cuando hay perfil y convierte amount a número", async () => {
     const posts = [];
-    setMockProfile({ id: "prof-99", role: "admin" });
+    setMockProfile({ id: "70000000-0000-4000-8000-000000000099", role: "admin" });
     setMockRest({
         async post(url, body, config) {
             posts.push({ url, body, config });
@@ -94,7 +94,7 @@ test("createExpense adjunta created_by cuando hay perfil y convierte amount a n�
     assert.equal(posts[0].body.amount, 78000);
     assert.equal(posts[0].body.reason, "Bolsas Tracy Store");
     assert.equal(posts[0].body.description, "Lote de bolsas de envío");
-    assert.equal(posts[0].body.created_by, "prof-99");
+    assert.equal(posts[0].body.created_by, "70000000-0000-4000-8000-000000000099");
     assert.match(posts[0].config.headers.Prefer, /return=representation/);
     assert.equal(created.id, "exp-10");
 });

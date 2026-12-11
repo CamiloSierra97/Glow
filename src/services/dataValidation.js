@@ -21,6 +21,25 @@ export function toFiniteNumber(value, fallback = 0, { min, field = "El valor" } 
     return number;
 }
 
+export function toFiniteInteger(value, fallback = 0, options = {}) {
+    const number = toFiniteNumber(value, fallback, options);
+    if (!Number.isInteger(number)) {
+        throw new TypeError(`${options.field || "El valor"} debe ser un número entero.`);
+    }
+    return number;
+}
+
+export function toNullableInteger(value, options = {}) {
+    if (
+        value === null ||
+        value === undefined ||
+        (typeof value === "string" && value.trim() === "")
+    ) {
+        return null;
+    }
+    return toFiniteInteger(value, 0, options);
+}
+
 export function toPositiveNumber(value, { field = "El monto" } = {}) {
     const number = toFiniteNumber(value, 0, { min: 0, field });
     if (number <= 0) {
@@ -83,4 +102,25 @@ export function toCleanText(value, fallback = "") {
     return String(value ?? fallback)
         .trim()
         .replace(/\s+/g, " ");
+}
+
+export function toNullableUuid(value, field = "El identificador") {
+    const uuid = toCleanText(value);
+    if (!uuid) return null;
+    if (
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+            uuid
+        )
+    ) {
+        throw new TypeError(`${field} debe ser un UUID válido.`);
+    }
+    return uuid;
+}
+
+export function toRequiredUuid(value, field = "El identificador") {
+    const uuid = toNullableUuid(value, field);
+    if (!uuid) {
+        throw new TypeError(`${field} es obligatorio.`);
+    }
+    return uuid;
 }

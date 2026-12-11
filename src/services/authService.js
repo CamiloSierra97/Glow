@@ -46,7 +46,7 @@ export function formatAuthError(
     status === 403 ||
     /access denied|forbidden|acceso denegado/.test(searchableText)
   ) {
-    return "Acceso denegado (403). Verifica permisos o políticas de acceso del usuario.";
+    return "Acceso denegado (403). Verifica que tu perfil esté activo y tenga permisos de administrador.";
   }
   if (
     status === 429 ||

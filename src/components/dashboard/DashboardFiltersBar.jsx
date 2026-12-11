@@ -156,6 +156,7 @@ export default function DashboardFiltersBar({
                         <option value="Enviado">Enviado</option>
                         <option value="Entregado">Entregado</option>
                         <option value="Cancelado">Cancelado</option>
+                        <option value="Devolución">Devolución</option>
                     </select>
 
                     <button

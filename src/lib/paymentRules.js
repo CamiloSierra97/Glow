@@ -51,13 +51,25 @@ export function calculateSistecreditoPayoutDate(orderDateStr) {
 export const EPAYCO_METHODS = ["PSE", "TarjetaCredito", "Efecty"];
 export const RECEIVABLE_METHODS = ["Sistecredito", "Contraentrega", ...EPAYCO_METHODS];
 
+export function isNonRevenueOrderStatus(status) {
+    const normalizedStatus = String(status || "").trim().toLowerCase();
+    return ["cancelado", "devolución", "devolucion"].includes(normalizedStatus);
+}
+
+export function shouldRestockOrder(previousStatus, nextStatus) {
+    return (
+        isNonRevenueOrderStatus(nextStatus) &&
+        !isNonRevenueOrderStatus(previousStatus)
+    );
+}
+
 export function calculateOrderFinancials({ totalAmount, paymentMethod, orderDate, status }) {
     const gross = Math.max(0, Number(totalAmount || 0));
     const method = String(paymentMethod || "Transferencia");
     const dateStr = String(orderDate || new Date().toISOString().slice(0, 10)).slice(0, 10);
     const orderStatus = String(status || "Pagado");
 
-    if (orderStatus === "Cancelado") {
+    if (isNonRevenueOrderStatus(orderStatus)) {
         return {
             gross_amount: gross,
             gateway_fee: 0,

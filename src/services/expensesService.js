@@ -1,6 +1,11 @@
 import { supabaseRest } from "../lib/supabaseApi";
 import { getCurrentProfile } from "./authService";
-import { requireIsoDate, toCleanText, toPositiveNumber } from "./dataValidation";
+import {
+  requireIsoDate,
+  toCleanText,
+  toNullableUuid,
+  toPositiveNumber,
+} from "./dataValidation";
 import { requestSupabase } from "./serviceErrors";
 
 export async function getExpenses() {
@@ -28,7 +33,9 @@ export async function createExpense(payload) {
     reason: toCleanText(payload.reason),
     description: toCleanText(payload.description),
     amount: toPositiveNumber(payload.amount, { field: "El monto del gasto" }),
-    ...(profile?.id ? { created_by: profile.id } : {}),
+    ...(profile?.id
+      ? { created_by: toNullableUuid(profile.id, "El creador del gasto") }
+      : {}),
   };
 
   const { data } = await requestSupabase(
