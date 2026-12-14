@@ -2,6 +2,7 @@ import { supabaseRest } from "../lib/supabaseApi";
 import {
     calculateOrderFinancials,
     isNonRevenueOrderStatus,
+    PAYMENT_METHODS,
 } from "../lib/paymentRules";
 import {
     toFiniteInteger,
@@ -365,6 +366,95 @@ export async function updateOrderStatus(id, status, currentOrder = null) {
     if (updatedOrder.status !== status) {
         throw new Error(
             "Supabase no guardó el estado solicitado. Recarga los pedidos e inténtalo de nuevo."
+        );
+    }
+
+    return updatedOrder;
+}
+
+export async function updateOrderPaymentMethod(
+    id,
+    paymentMethod,
+    { confirmReceivedChange = false } = {}
+) {
+    const orderId = toRequiredUuid(id, "El pedido");
+    const nextPaymentMethod = String(paymentMethod || "").trim();
+    if (!PAYMENT_METHODS.includes(nextPaymentMethod)) {
+        throw new TypeError("Selecciona un método de pago válido.");
+    }
+
+    const { data: orderData } = await requestSupabase(
+        () =>
+            supabaseRest.get("/orders", {
+                params: {
+                    select:
+                        "id,status,payment_method,total_amount,order_date,payout_status,payout_date,cash_inflow_id",
+                    id: `eq.${orderId}`,
+                    limit: 1,
+                },
+            }),
+        "No se pudieron consultar los datos del pedido."
+    );
+    const order = Array.isArray(orderData) ? orderData[0] : orderData;
+    if (!order?.id) {
+        throw new Error("No se encontró el pedido para actualizar su método de pago.");
+    }
+    if (order.payment_method === nextPaymentMethod) return order;
+    if (order.cash_inflow_id) {
+        throw new Error(
+            "Este pedido ya está conciliado en caja. Deshaz o ajusta la conciliación antes de cambiar el método de pago."
+        );
+    }
+    if (order.payout_status === "Recibido" && !confirmReceivedChange) {
+        throw new Error(
+            "El recaudo ya figura como recibido. Confirma el cambio para recalcular los valores financieros."
+        );
+    }
+
+    const financials = calculateOrderFinancials({
+        totalAmount: order.total_amount,
+        paymentMethod: nextPaymentMethod,
+        orderDate: order.order_date,
+        status: order.status,
+    });
+    let payoutDate = financials.payout_date;
+    if (
+        financials.payout_status === "Recibido" &&
+        order.payout_status === "Recibido" &&
+        order.payout_date
+    ) {
+        try {
+            payoutDate = toIsoDateOrNull(order.payout_date);
+        } catch {
+            payoutDate = financials.payout_date;
+        }
+    }
+
+    const patchBody = {
+        payment_method: nextPaymentMethod,
+        gateway_fee: financials.gateway_fee,
+        net_amount: financials.net_amount,
+        payout_status: financials.payout_status,
+        expected_payout_date: financials.expected_payout_date,
+        payout_date: payoutDate,
+    };
+    const { data } = await requestSupabase(
+        () =>
+            supabaseRest.patch("/orders", patchBody, {
+                params: {
+                    id: `eq.${orderId}`,
+                    cash_inflow_id: "is.null",
+                },
+                headers: {
+                    Prefer: "return=representation",
+                },
+            }),
+        "No se pudo actualizar el método de pago del pedido."
+    );
+    const updatedOrder = Array.isArray(data) ? data[0] : data;
+    if (!updatedOrder?.id || updatedOrder.payment_method !== nextPaymentMethod) {
+        throw new Error(
+            "Supabase no confirmó el cambio de método de pago. El pedido pudo conciliarse mientras se editaba; vuelve a cargarlo y verifica los permisos."
         );
     }
 

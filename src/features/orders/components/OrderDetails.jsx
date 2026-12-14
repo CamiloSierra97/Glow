@@ -1,6 +1,21 @@
-import { AlertCircle, ArrowLeft, CheckCircle2, Loader2, Sparkles } from "lucide-react";
+import {
+    AlertCircle,
+    ArrowLeft,
+    CheckCircle2,
+    Loader2,
+    Pencil,
+    Save,
+    Sparkles,
+    X,
+} from "lucide-react";
+import { useState } from "react";
 import { isNonRevenueOrderStatus } from "../../../lib/paymentRules";
-import { ORDER_STATUSES, formatCOP, formatProductLabel } from "../orderUtils";
+import {
+    ORDER_STATUSES,
+    PAYMENT_METHODS,
+    formatCOP,
+    formatProductLabel,
+} from "../orderUtils";
 
 export function OrderStatusConfirmationModal({ change, loading, onCancel, onConfirm }) {
     if (!change) return null
@@ -73,8 +88,31 @@ export function OrderDetailView({
     askingAssistant,
     onBack,
     onStatusChange,
+    onUpdatePaymentMethod,
     onAskAssistant,
 }) {
+    const [paymentEditor, setPaymentEditor] = useState(null);
+    const initialPaymentEditor = {
+        orderId: order?.id,
+        draftPaymentMethod: order?.payment_method || "",
+        isEditing: false,
+        saving: false,
+        confirmingReceivedChange: false,
+        error: "",
+        notice: "",
+    };
+    const paymentEditorState =
+        paymentEditor?.orderId === order?.id ? paymentEditor : initialPaymentEditor;
+
+    const updatePaymentEditor = (updates) => {
+        setPaymentEditor((previous) => ({
+            ...(previous?.orderId === order?.id
+                ? previous
+                : initialPaymentEditor),
+            ...updates,
+            orderId: order?.id,
+        }));
+    };
     const customer = order?.customers
     const lines = items.map((item) => {
         const product = Array.isArray(item.products) ? item.products[0] : item.products
@@ -132,6 +170,62 @@ export function OrderDetailView({
             label: "El total del pedido es válido",
         },
     ]
+    const paymentMethodRequiresConfirmation = order?.payout_status === "Recibido";
+
+    const beginPaymentMethodEdit = () => {
+        updatePaymentEditor({
+            draftPaymentMethod: order.payment_method || "",
+            isEditing: true,
+            confirmingReceivedChange: false,
+            error: "",
+            notice: "",
+        });
+    };
+
+    const cancelPaymentMethodEdit = () => {
+        updatePaymentEditor({
+            draftPaymentMethod: order.payment_method || "",
+            isEditing: false,
+            confirmingReceivedChange: false,
+            error: "",
+        });
+    };
+
+    const savePaymentMethod = async () => {
+        if (paymentEditorState.draftPaymentMethod === order.payment_method) {
+            cancelPaymentMethodEdit();
+            return;
+        }
+        if (
+            paymentMethodRequiresConfirmation &&
+            !paymentEditorState.confirmingReceivedChange
+        ) {
+            updatePaymentEditor({ confirmingReceivedChange: true });
+            return;
+        }
+
+        updatePaymentEditor({ saving: true, error: "" });
+        try {
+            await onUpdatePaymentMethod?.(
+                order.id,
+                paymentEditorState.draftPaymentMethod,
+                {
+                confirmReceivedChange: paymentMethodRequiresConfirmation,
+                }
+            );
+            updatePaymentEditor({
+                isEditing: false,
+                confirmingReceivedChange: false,
+                notice: "Método actualizado; los valores de recaudo fueron recalculados.",
+            });
+        } catch (err) {
+            updatePaymentEditor({
+                error: err?.message || "No se pudo actualizar el método de pago.",
+            });
+        } finally {
+            updatePaymentEditor({ saving: false });
+        }
+    };
 
     if (!order) {
         return (
@@ -205,7 +299,7 @@ export function OrderDetailView({
                 </div>
             ) : (
                 <>
-                    <div className="grid gap-4 lg:grid-cols-2">
+                    <div className="grid items-start gap-4 lg:grid-cols-2">
                         <div className="rounded-2xl border border-[#e2c6bc] bg-white p-5">
                             <h2 className="mb-3 text-sm font-bold">Cliente</h2>
                             <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
@@ -219,16 +313,159 @@ export function OrderDetailView({
                         </div>
 
                         <div className="rounded-2xl border border-[#e2c6bc] bg-white p-5">
-                            <h2 className="mb-3 text-sm font-bold">Datos y pago</h2>
+                            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                                <h2 className="text-sm font-bold">Datos y recaudo</h2>
+                                {order.cash_inflow_id ? (
+                                    <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800">
+                                        Conciliado en caja
+                                    </span>
+                                ) : onUpdatePaymentMethod ? (
+                                    <button
+                                        type="button"
+                                        onClick={
+                                            paymentEditorState.isEditing
+                                                ? cancelPaymentMethodEdit
+                                                : beginPaymentMethodEdit
+                                        }
+                                        disabled={paymentEditorState.saving}
+                                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#e2c6bc] px-2.5 py-1.5 text-xs font-semibold text-[#733a22] transition hover:bg-[#e2c6bc]/20 disabled:opacity-50"
+                                    >
+                                        {paymentEditorState.isEditing ? (
+                                            <X className="h-3.5 w-3.5" />
+                                        ) : (
+                                            <Pencil className="h-3.5 w-3.5" />
+                                        )}
+                                        {paymentEditorState.isEditing
+                                            ? "Cancelar"
+                                            : "Editar método"}
+                                    </button>
+                                ) : null}
+                            </div>
                             <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
                                 <DetailField label="Fecha" value={order.order_date} />
                                 <DetailField label="Canal" value={order.channel} />
-                                <DetailField label="Método de pago" value={order.payment_method} />
-                                <DetailField label="Estado de cobro" value={order.payout_status} />
-                                <DetailField label="Fecha esperada" value={order.expected_payout_date} />
-                                <DetailField label="Fecha de pago" value={order.payout_date} />
+                                {paymentEditorState.isEditing ? (
+                                    <div>
+                                        <label
+                                            htmlFor="order-payment-method"
+                                            className="text-[11px] font-semibold uppercase text-[#733a22]/70"
+                                        >
+                                            Método de pago del cliente
+                                        </label>
+                                        <select
+                                            id="order-payment-method"
+                                            value={paymentEditorState.draftPaymentMethod}
+                                            onChange={(event) =>
+                                                updatePaymentEditor({
+                                                    draftPaymentMethod: event.target.value,
+                                                })
+                                            }
+                                            disabled={paymentEditorState.saving}
+                                            className="mt-1 w-full rounded-lg border border-[#e2c6bc] bg-white px-2.5 py-2 text-sm text-[#222222] outline-none focus:border-[#a86d43] disabled:opacity-60"
+                                        >
+                                            {PAYMENT_METHODS.map((method) => (
+                                                <option key={method} value={method}>
+                                                    {method}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                ) : (
+                                    <DetailField
+                                        label="Método de pago del cliente"
+                                        value={order.payment_method}
+                                    />
+                                )}
+                                <DetailField label="Estado de recaudo" value={order.payout_status} />
+                                <DetailField label="Recaudo estimado" value={order.expected_payout_date} />
+                                <DetailField label="Fecha de recaudo" value={order.payout_date} />
                                 <DetailField label="Notas" value={order.notes || order.external_ref} />
                             </dl>
+                            {paymentEditorState.isEditing && (
+                                <div className="mt-3 space-y-3">
+                                    {paymentEditorState.confirmingReceivedChange && (
+                                        <div
+                                            className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-900"
+                                            role="alert"
+                                        >
+                                            El recaudo ya figura como recibido. El cambio recalculará comisión, neto y recaudo; confirma que el método actual fue registrado por error.
+                                            <div className="mt-2 flex justify-end gap-2">
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        updatePaymentEditor({
+                                                            confirmingReceivedChange: false,
+                                                        })
+                                                    }
+                                                    disabled={paymentEditorState.saving}
+                                                    className="rounded-lg border border-amber-300 px-2.5 py-1.5 font-semibold disabled:opacity-50"
+                                                >
+                                                    Volver
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={savePaymentMethod}
+                                                    disabled={paymentEditorState.saving}
+                                                    className="rounded-lg bg-[#733a22] px-2.5 py-1.5 font-semibold text-white disabled:opacity-50"
+                                                >
+                                                    {paymentEditorState.saving
+                                                        ? "Guardando..."
+                                                        : "Confirmar cambio"}
+                                                </button>
+                                            </div>
+                                        </div>
+                                    )}
+                                    {paymentEditorState.error && (
+                                        <p
+                                            className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
+                                            role="alert"
+                                        >
+                                            {paymentEditorState.error}
+                                        </p>
+                                    )}
+                                    {!paymentEditorState.confirmingReceivedChange && (
+                                        <div className="flex justify-end">
+                                            <button
+                                                type="button"
+                                                onClick={savePaymentMethod}
+                                                disabled={
+                                                    paymentEditorState.saving ||
+                                                    paymentEditorState.draftPaymentMethod ===
+                                                        order.payment_method
+                                                }
+                                                className="inline-flex items-center gap-1.5 rounded-lg bg-[#733a22] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#a86d43] disabled:cursor-not-allowed disabled:opacity-50"
+                                            >
+                                                {paymentEditorState.saving ? (
+                                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                                ) : (
+                                                    <Save className="h-3.5 w-3.5" />
+                                                )}
+                                                {paymentEditorState.saving
+                                                    ? "Guardando..."
+                                                    : "Guardar método"}
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                            {paymentEditorState.notice && (
+                                <p
+                                    className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800"
+                                    role="status"
+                                >
+                                    {paymentEditorState.notice}
+                                </p>
+                            )}
+                            {order.cash_inflow_id && (
+                                <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                                    El pedido está vinculado a un ingreso de caja; primero ajusta o deshaz la conciliación para editar el método de pago.
+                                </p>
+                            )}
+                            {!order.cash_inflow_id && (
+                                <p className="mt-3 text-xs text-[#733a22]/75">
+                                    El estado del pedido es independiente del recaudo que Glow recibe del canal de pago.
+                                </p>
+                            )}
                             <div className="mt-4 grid grid-cols-2 gap-3 border-t border-[#e2c6bc]/60 pt-3 text-sm sm:grid-cols-3">
                                 <MoneyField label="Bruto" value={order.total_amount} />
                                 <MoneyField label="Envío" value={order.shipping_cost} />

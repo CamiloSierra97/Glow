@@ -11,6 +11,7 @@ import {
     getOrderStockAdjustments,
     getOrderItems,
     getOrders,
+    updateOrderPaymentMethod,
     updateOrderStatus,
 } from "../../../services/ordersService";
 import { settleOrdersPayout } from "../../../services/cashInflowsService";
@@ -398,6 +399,30 @@ export default function useOrdersPageController(preselectedCustomer) {
             previousStatus: prevOrder.status || "Sin estado",
             wasReceived: prevOrder.payout_status === "Recibido",
         })
+    }
+
+    const handleUpdatePaymentMethod = async (
+        orderId,
+        paymentMethod,
+        options
+    ) => {
+        setError("")
+        try {
+            const updatedOrder = await updateOrderPaymentMethod(
+                orderId,
+                paymentMethod,
+                options
+            )
+            setOrders((prev) =>
+                prev.map((order) =>
+                    order.id === orderId ? { ...order, ...updatedOrder } : order
+                )
+            )
+            return updatedOrder
+        } catch (err) {
+            await loadData()
+            throw err
+        }
     }
 
     const handleConfirmStatusChange = async () => {
@@ -811,6 +836,7 @@ export default function useOrdersPageController(preselectedCustomer) {
         clearFilters,
         selectedOrder,
         handleStatusChange,
+        handleUpdatePaymentMethod,
         handleConfirmStatusChange,
         openOrderDetail,
         closeOrderDetail,

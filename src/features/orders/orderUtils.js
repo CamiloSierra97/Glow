@@ -1,3 +1,5 @@
+import { PAYMENT_METHODS } from "../../lib/paymentRules";
+
 export const EMPTY_LABEL = "No proporciona";
 
 export const formatCOP = (value) =>
@@ -18,18 +20,7 @@ export const ORDER_STATUSES = [
 
 export const CHANNELS = ["WhatsApp", "Instagram", "Facebook", "TikTok", "Página Web"];
 
-export const PAYMENT_METHODS = [
-    "Transferencia",
-    "Nequi",
-    "Bancolombia",
-    "Daviplata",
-    "Sistecredito",
-    "Contraentrega",
-    "TarjetaCredito",
-    "PSE",
-    "Efecty",
-    "PayPal",
-];
+export { PAYMENT_METHODS };
 
 export function formatProductLabel(product) {
     if (!product) return "";

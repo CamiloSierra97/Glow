@@ -384,7 +384,7 @@ export default function OrderCreatePage({ form }) {
                                 </div>
                             </div>
 
-                            {/* Vista previa de comisión y desembolso */}
+                            {/* Vista previa de comisión y recaudo */}
                             <div className="grid grid-cols-3 gap-2 rounded-xl border border-[#e2c6bc] bg-[#e2c6bc]/20 p-3 text-xs">
                                 <div>
                                     <span className="block text-[#733a22]/80">Comisión pasarela</span>
@@ -399,7 +399,7 @@ export default function OrderCreatePage({ form }) {
                                     </strong>
                                 </div>
                                 <div>
-                                    <span className="block text-[#733a22]/80">Liquidación</span>
+                                    <span className="block text-[#733a22]/80">Recaudo previsto</span>
                                     <strong className="text-[#222222]">
                                         {draftFinancials.payout_status === "Recibido"
                                             ? "Inmediata"

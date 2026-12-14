@@ -521,6 +521,155 @@ test("updateOrderStatus consulta datos financieros si no se proporciona el pedid
     assert.equal(capturedPatch.payout_date, null);
 });
 
+test("updateOrderPaymentMethod recalcula neto y recaudo sin cambiar el estado del pedido", async () => {
+    let capturedPatch = null;
+    let capturedConfig = null;
+    setMockRest({
+        async get() {
+            return {
+                data: [
+                    {
+                        id: "70000000-0000-4000-8000-000000000022",
+                        status: "Pagado",
+                        payment_method: "Sistecredito",
+                        total_amount: 100000,
+                        order_date: "2026-12-07",
+                        payout_status: "Por cobrar",
+                        payout_date: null,
+                        cash_inflow_id: null,
+                    },
+                ],
+            };
+        },
+        async patch(_url, body, config) {
+            capturedPatch = body;
+            capturedConfig = config;
+            return {
+                data: [
+                    {
+                        id: "70000000-0000-4000-8000-000000000022",
+                        status: "Pagado",
+                        ...body,
+                    },
+                ],
+            };
+        },
+    });
+
+    const { updateOrderPaymentMethod } = await loadOrdersService();
+    const updated = await updateOrderPaymentMethod(
+        "70000000-0000-4000-8000-000000000022",
+        "PSE"
+    );
+
+    assert.deepEqual(capturedPatch, {
+        payment_method: "PSE",
+        gateway_fee: 3330,
+        net_amount: 96670,
+        payout_status: "Por cobrar",
+        expected_payout_date: "2026-12-09",
+        payout_date: null,
+    });
+    assert.equal(capturedConfig.params.cash_inflow_id, "is.null");
+    assert.equal(updated.status, "Pagado");
+    assert.equal(updated.payment_method, "PSE");
+});
+
+test("updateOrderPaymentMethod pide confirmación si el recaudo ya figura como recibido", async () => {
+    let patchCount = 0;
+    let capturedPatch = null;
+    setMockRest({
+        async get() {
+            return {
+                data: [
+                    {
+                        id: "70000000-0000-4000-8000-000000000022",
+                        status: "Pagado",
+                        payment_method: "Transferencia",
+                        total_amount: 100000,
+                        order_date: "2026-12-07",
+                        payout_status: "Recibido",
+                        payout_date: "2026-12-08",
+                        cash_inflow_id: null,
+                    },
+                ],
+            };
+        },
+        async patch(_url, body) {
+            patchCount += 1;
+            capturedPatch = body;
+            return {
+                data: [
+                    {
+                        id: "70000000-0000-4000-8000-000000000022",
+                        ...body,
+                    },
+                ],
+            };
+        },
+    });
+
+    const { updateOrderPaymentMethod } = await loadOrdersService();
+    await assert.rejects(
+        () =>
+            updateOrderPaymentMethod(
+                "70000000-0000-4000-8000-000000000022",
+                "Sistecredito"
+            ),
+        /recaudo ya figura como recibido.*Confirma el cambio/
+    );
+    assert.equal(patchCount, 0);
+
+    await updateOrderPaymentMethod(
+        "70000000-0000-4000-8000-000000000022",
+        "Sistecredito",
+        { confirmReceivedChange: true }
+    );
+    assert.equal(patchCount, 1);
+    assert.equal(capturedPatch.gateway_fee, 3000);
+    assert.equal(capturedPatch.net_amount, 97000);
+    assert.equal(capturedPatch.payout_status, "Por cobrar");
+    assert.equal(capturedPatch.payout_date, null);
+});
+
+test("updateOrderPaymentMethod bloquea pedidos ya conciliados en caja", async () => {
+    let patchCount = 0;
+    setMockRest({
+        async get() {
+            return {
+                data: [
+                    {
+                        id: "70000000-0000-4000-8000-000000000022",
+                        status: "Pagado",
+                        payment_method: "Sistecredito",
+                        total_amount: 100000,
+                        order_date: "2026-12-07",
+                        payout_status: "Recibido",
+                        payout_date: "2026-12-08",
+                        cash_inflow_id: "70000000-0000-4000-8000-000000000024",
+                    },
+                ],
+            };
+        },
+        async patch() {
+            patchCount += 1;
+            return { data: [] };
+        },
+    });
+
+    const { updateOrderPaymentMethod } = await loadOrdersService();
+    await assert.rejects(
+        () =>
+            updateOrderPaymentMethod(
+                "70000000-0000-4000-8000-000000000022",
+                "PSE",
+                { confirmReceivedChange: true }
+            ),
+        /ya está conciliado en caja/
+    );
+    assert.equal(patchCount, 0);
+});
+
 test("updateOrderStatus falla si Supabase no devuelve una fila actualizada", async () => {
     setMockRest({
         async get() {

@@ -50,6 +50,18 @@ export function calculateSistecreditoPayoutDate(orderDateStr) {
 
 export const EPAYCO_METHODS = ["PSE", "TarjetaCredito", "Efecty"];
 export const RECEIVABLE_METHODS = ["Sistecredito", "Contraentrega", ...EPAYCO_METHODS];
+export const PAYMENT_METHODS = [
+    "Transferencia",
+    "Nequi",
+    "Bancolombia",
+    "Daviplata",
+    "Sistecredito",
+    "Contraentrega",
+    "TarjetaCredito",
+    "PSE",
+    "Efecty",
+    "PayPal",
+];
 
 export function isNonRevenueOrderStatus(status) {
     const normalizedStatus = String(status || "").trim().toLowerCase();

@@ -61,6 +61,7 @@ export default function OrdersPageView({ page }) {
         clearFilters,
         selectedOrder,
         handleStatusChange,
+        handleUpdatePaymentMethod,
         handleConfirmStatusChange,
         openOrderDetail,
         closeOrderDetail,
@@ -85,6 +86,7 @@ export default function OrdersPageView({ page }) {
                     askingAssistant={askingAssistant}
                     onBack={closeOrderDetail}
                     onStatusChange={handleStatusChange}
+                    onUpdatePaymentMethod={handleUpdatePaymentMethod}
                     onAskAssistant={handleAskAssistant}
                 />
                 <OrderStatusConfirmationModal
@@ -129,13 +131,13 @@ export default function OrdersPageView({ page }) {
 
                 <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 shadow-xs">
                     <p className="text-[11px] font-semibold tracking-wide text-amber-800 uppercase">
-                        Por Cobrar (En tránsito)
+                        Recaudo pendiente
                     </p>
                     <p className="mt-1 text-xl font-bold text-amber-900">
                         {formatCOP(kpis.receivableNet)}
                     </p>
                     <p className="mt-0.5 text-xs text-amber-800/80">
-                        {kpis.receivableCount} pedidos pendientes de abono
+                        {kpis.receivableCount} pedidos pendientes de abono del canal
                     </p>
                 </div>
 
@@ -267,16 +269,16 @@ export default function OrdersPageView({ page }) {
                     </select>
 
                     <select
-                        aria-label="Estado de cobro"
+                        aria-label="Estado de recaudo"
                         data-filter="payout-status"
                         value={payoutFilter}
                         onChange={(e) => setPayoutFilter(e.target.value)}
                         className={SELECT_CLASS}
                     >
-                        <option value="ALL">Cobro: Todos</option>
-                        <option value="Por cobrar">Cobro: Por cobrar</option>
-                        <option value="Recibido">Cobro: Recibido</option>
-                        <option value="No aplica">Cobro: No aplica</option>
+                        <option value="ALL">Recaudo: Todos</option>
+                        <option value="Por cobrar">Recaudo: Por cobrar</option>
+                        <option value="Recibido">Recaudo: Recibido</option>
+                        <option value="No aplica">Recaudo: No aplica</option>
                     </select>
 
                     <select
@@ -366,7 +368,7 @@ export default function OrdersPageView({ page }) {
                                     <th className="px-4 py-3.5">Cliente / Pago</th>
                                     <th className="px-3 py-3.5">Nota / Referencia</th>
                                     <th className="px-4 py-3.5">Bruto / Neto</th>
-                                    <th className="px-4 py-3.5">Cobro</th>
+                                    <th className="px-4 py-3.5">Recaudo</th>
                                     <th className="px-4 py-3.5">Estado</th>
                                     <th className="px-4 py-3.5 text-right">Acción</th>
                                 </tr>
