@@ -215,18 +215,36 @@ export async function createOrder(payload) {
     return Array.isArray(data) ? data[0] : data;
 }
 
-export async function updateOrderStatus(id, status) {
+export async function updateOrderStatus(id, status, currentOrder = null) {
     const orderId = toRequiredUuid(id, "El pedido");
-    const patchBody = isNonRevenueOrderStatus(status)
-        ? {
+    let patchBody;
+    if (isNonRevenueOrderStatus(status)) {
+        patchBody = {
             status,
             gateway_fee: 0,
             net_amount: 0,
             payout_status: "No aplica",
             expected_payout_date: null,
             payout_date: null,
-        }
-        : { status };
+        };
+    } else if (currentOrder) {
+        const financials = calculateOrderFinancials({
+            totalAmount: currentOrder.total_amount,
+            paymentMethod: currentOrder.payment_method,
+            orderDate: currentOrder.order_date,
+            status,
+        });
+        patchBody = {
+            status,
+            gateway_fee: financials.gateway_fee,
+            net_amount: financials.net_amount,
+            payout_status: financials.payout_status,
+            expected_payout_date: financials.expected_payout_date,
+            payout_date: financials.payout_date,
+        };
+    } else {
+        patchBody = { status };
+    }
 
     const { data } = await requestSupabase(
         () =>

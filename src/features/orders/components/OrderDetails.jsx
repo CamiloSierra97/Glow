@@ -1,0 +1,393 @@
+import { AlertCircle, ArrowLeft, CheckCircle2, Loader2, Sparkles } from "lucide-react";
+import { isNonRevenueOrderStatus } from "../../../lib/paymentRules";
+import { ORDER_STATUSES, formatCOP, formatProductLabel } from "../orderUtils";
+
+export function OrderStatusConfirmationModal({ change, loading, onCancel, onConfirm }) {
+    if (!change) return null
+
+    return (
+        <div
+            className="fixed inset-0 z-60 flex items-center justify-center bg-[#222222]/45 p-4 backdrop-blur-[1px]"
+            data-component="order-status-confirmation"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="confirm-order-status-title"
+        >
+            <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[#e2c6bc] bg-white shadow-2xl">
+                <div className="border-b border-[#e2c6bc] bg-[#f2f2f2]/70 px-5 py-4">
+                    <h2
+                        id="confirm-order-status-title"
+                        className="text-sm font-bold text-[#222222]"
+                    >
+                        Confirmar cambio de estado
+                    </h2>
+                </div>
+                <div className="space-y-2 p-5 text-sm text-[#733a22]">
+                    <p>
+                        ¿Cambiar el estado de <strong>{change.previousStatus}</strong> a{" "}
+                        <strong>{change.nextStatus}</strong>?
+                    </p>
+                    {isNonRevenueOrderStatus(change.nextStatus) && (
+                        <p className="text-xs">
+                            Esta acción excluye el pedido de los ingresos y reintegra sus
+                            unidades al inventario.
+                        </p>
+                    )}
+                    {change.nextStatus === "Devolución" && change.wasReceived && (
+                        <p className="text-xs font-semibold text-amber-800">
+                            Si se devolvió dinero al cliente, registra el reembolso en Gastos.
+                        </p>
+                    )}
+                </div>
+                <div className="flex justify-end gap-2 border-t border-[#e2c6bc]/70 px-5 py-3.5">
+                    <button
+                        type="button"
+                        disabled={loading}
+                        onClick={onCancel}
+                        className="cursor-pointer rounded-xl border border-[#e2c6bc] px-3.5 py-2 text-xs font-semibold text-[#733a22] disabled:opacity-50"
+                    >
+                        Cancelar
+                    </button>
+                    <button
+                        type="button"
+                        disabled={loading}
+                        onClick={onConfirm}
+                        className="cursor-pointer rounded-xl bg-[#733a22] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                    >
+                        {loading ? "Guardando..." : "Confirmar cambio"}
+                    </button>
+                </div>
+            </div>
+        </div>
+    )
+}
+
+export function OrderDetailView({
+    order,
+    items,
+    loading,
+    error,
+    itemsError,
+    assistantReply,
+    assistantError,
+    askingAssistant,
+    onBack,
+    onStatusChange,
+    onAskAssistant,
+}) {
+    const customer = order?.customers
+    const lines = items.map((item) => {
+        const product = Array.isArray(item.products) ? item.products[0] : item.products
+        const quantity = Number(item.quantity)
+        const unitPrice = Number(item.unit_price)
+        const unitCost = Number(item.unit_cost)
+        const safeQuantity = Number.isFinite(quantity) ? quantity : 0
+        const safePrice = Number.isFinite(unitPrice) ? unitPrice : 0
+        const safeCost = Number.isFinite(unitCost) ? unitCost : 0
+
+        return {
+            ...item,
+            product,
+            quantity: safeQuantity,
+            unitPrice: safePrice,
+            unitCost: safeCost,
+            subtotal: safeQuantity * safePrice,
+        }
+    })
+    const itemsSubtotal = lines.reduce((sum, item) => sum + item.subtotal, 0)
+    const shippingCost = Number(order?.shipping_cost ?? 0)
+    const discount = Number(order?.discount_amount ?? 0)
+    const total = Number(order?.total_amount ?? 0)
+    const expectedTotal = itemsSubtotal + (Number.isFinite(shippingCost) ? shippingCost : 0) -
+        (Number.isFinite(discount) ? discount : 0)
+    const totalIsValid = Number.isFinite(total) && total >= 0
+    const totalDifference = totalIsValid ? total - expectedTotal : 0
+    const allProductsFound = lines.length > 0 && lines.every((line) => line.product)
+    const validLineItems = lines.length > 0 && lines.every(
+        (line) =>
+            Number.isInteger(line.quantity) &&
+            line.quantity > 0 &&
+            Number.isFinite(line.unitPrice) &&
+            line.unitPrice >= 0
+    )
+    const checks = [
+        {
+            ok: Boolean(order?.customer_id && customer?.id),
+            label: "Cliente asociado al pedido",
+        },
+        {
+            ok: lines.length > 0,
+            label: "El pedido contiene productos",
+        },
+        {
+            ok: allProductsFound,
+            label: "Los productos siguen disponibles en el catálogo",
+        },
+        {
+            ok: validLineItems,
+            label: "Cantidades y precios de las líneas son válidos",
+        },
+        {
+            ok: totalIsValid,
+            label: "El total del pedido es válido",
+        },
+    ]
+
+    if (!order) {
+        return (
+            <section className="rounded-2xl border border-[#e2c6bc] bg-white p-8 text-center" data-component="order-detail-state">
+                {loading ? (
+                    <Loader2 className="mx-auto h-6 w-6 animate-spin text-[#a86d43]" />
+                ) : (
+                    <>
+                        <p className="font-semibold">
+                            {error || "No se encontró el pedido."}
+                        </p>
+                        <button
+                            type="button"
+                            onClick={onBack}
+                            className="mt-4 rounded-xl border border-[#e2c6bc] px-4 py-2 text-sm text-[#733a22]"
+                        >
+                            Volver a pedidos
+                        </button>
+                    </>
+                )}
+            </section>
+        )
+    }
+
+    return (
+        <section className="space-y-5 text-[#222222]" data-component="order-detail">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <button
+                        type="button"
+                        onClick={onBack}
+                        className="mb-2 inline-flex items-center gap-1.5 text-sm font-semibold text-[#733a22] hover:text-[#a86d43]"
+                    >
+                        <ArrowLeft className="h-4 w-4" />
+                        Volver a pedidos
+                    </button>
+                    <h1 className="text-xl font-bold">
+                        Pedido {order.wc_order_number ? `#${order.wc_order_number}` : ""}
+                    </h1>
+                    <p className="text-xs text-[#733a22]/80">
+                        Referencia: {order.external_ref || order.id}
+                    </p>
+                </div>
+                <label className="flex items-center gap-2 text-xs font-semibold text-[#733a22]">
+                    Estado
+                    <select
+                        value={String(order.status || "Pendiente")}
+                        data-field="order-status"
+                        onChange={(event) => onStatusChange(order.id, event.target.value)}
+                        className="rounded-xl border border-[#e2c6bc] bg-white px-3 py-2 text-sm text-[#222222]"
+                    >
+                        {ORDER_STATUSES.map((statusOption) => (
+                            <option key={statusOption.value} value={statusOption.value}>
+                                {statusOption.label}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+            </div>
+
+            {error && (
+                <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                    {error}
+                </div>
+            )}
+
+            {loading ? (
+                <div className="rounded-2xl border border-[#e2c6bc] bg-white p-8 text-center">
+                    <Loader2 className="mx-auto h-6 w-6 animate-spin text-[#a86d43]" />
+                    <p className="mt-2 text-sm text-[#733a22]">Cargando líneas del pedido...</p>
+                </div>
+            ) : (
+                <>
+                    <div className="grid gap-4 lg:grid-cols-2">
+                        <div className="rounded-2xl border border-[#e2c6bc] bg-white p-5">
+                            <h2 className="mb-3 text-sm font-bold">Cliente</h2>
+                            <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
+                                <DetailField label="Nombre" value={customer?.full_name} />
+                                <DetailField label="Documento" value={customer?.document_id} />
+                                <DetailField label="Teléfono" value={customer?.phone} />
+                                <DetailField label="Correo" value={customer?.email} />
+                                <DetailField label="Ciudad" value={customer?.city} />
+                                <DetailField label="Dirección" value={customer?.address} />
+                            </dl>
+                        </div>
+
+                        <div className="rounded-2xl border border-[#e2c6bc] bg-white p-5">
+                            <h2 className="mb-3 text-sm font-bold">Datos y pago</h2>
+                            <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
+                                <DetailField label="Fecha" value={order.order_date} />
+                                <DetailField label="Canal" value={order.channel} />
+                                <DetailField label="Método de pago" value={order.payment_method} />
+                                <DetailField label="Estado de cobro" value={order.payout_status} />
+                                <DetailField label="Fecha esperada" value={order.expected_payout_date} />
+                                <DetailField label="Fecha de pago" value={order.payout_date} />
+                                <DetailField label="Notas" value={order.notes || order.external_ref} />
+                            </dl>
+                            <div className="mt-4 grid grid-cols-2 gap-3 border-t border-[#e2c6bc]/60 pt-3 text-sm sm:grid-cols-3">
+                                <MoneyField label="Bruto" value={order.total_amount} />
+                                <MoneyField label="Envío" value={order.shipping_cost} />
+                                <MoneyField label="Descuento" value={order.discount_amount} />
+                                <MoneyField label="Comisión" value={order.gateway_fee} />
+                                <MoneyField label="Neto" value={order.net_amount} strong />
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="overflow-hidden rounded-2xl border border-[#e2c6bc] bg-white">
+                        <div className="border-b border-[#e2c6bc]/70 px-5 py-4">
+                            <h2 className="text-sm font-bold">Productos solicitados</h2>
+                        </div>
+                        {itemsError ? (
+                            <p className="p-5 text-sm text-red-700">{itemsError}</p>
+                        ) : lines.length === 0 ? (
+                            <p className="p-5 text-sm text-amber-800">
+                                Este pedido no tiene productos registrados.
+                            </p>
+                        ) : (
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-left text-sm" data-table="order-items">
+                                    <thead className="bg-[#f2f2f2]/70 text-xs uppercase text-[#733a22]">
+                                        <tr>
+                                            <th className="px-4 py-3">Producto / SKU</th>
+                                            <th className="px-4 py-3 text-right">Unidades</th>
+                                            <th className="px-4 py-3 text-right">Precio unitario</th>
+                                            <th className="px-4 py-3 text-right">Costo unitario</th>
+                                            <th className="px-4 py-3 text-right">Subtotal</th>
+                                            <th className="px-4 py-3 text-right">Stock actual</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-[#e2c6bc]/55">
+                                        {lines.map((line) => (
+                                            <tr key={line.id || `${line.order_id}-${line.product_id}`}>
+                                                <td className="px-4 py-3">
+                                                    <p className="font-semibold">
+                                                        {line.product
+                                                            ? formatProductLabel(line.product)
+                                                            : "Producto no disponible"}
+                                                    </p>
+                                                    <p className="text-xs text-[#733a22]/75">
+                                                        SKU: {line.product?.sku || "—"} · Marca:{" "}
+                                                        {line.product?.brands?.name || "—"}
+                                                    </p>
+                                                </td>
+                                                <td className="px-4 py-3 text-right">{line.quantity}</td>
+                                                <td className="px-4 py-3 text-right">{formatCOP(line.unitPrice)}</td>
+                                                <td className="px-4 py-3 text-right">
+                                                    {line.unitCost > 0
+                                                        ? formatCOP(line.unitCost)
+                                                        : <span className="text-amber-800">Sin costo</span>}
+                                                </td>
+                                                <td className="px-4 py-3 text-right font-semibold">
+                                                    {formatCOP(line.subtotal)}
+                                                </td>
+                                                <td className="px-4 py-3 text-right">
+                                                    {line.product?.stock_qty ?? "—"}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                        <div className="flex flex-wrap justify-end gap-x-6 gap-y-1 border-t border-[#e2c6bc]/60 px-5 py-3 text-sm">
+                            <span>Subtotal productos: <strong>{formatCOP(itemsSubtotal)}</strong></span>
+                            <span>Total guardado: <strong>{formatCOP(total)}</strong></span>
+                        </div>
+                    </div>
+
+                    <div className="grid gap-4 lg:grid-cols-2">
+                        <div className="rounded-2xl border border-[#e2c6bc] bg-white p-5">
+                            <h2 className="mb-3 text-sm font-bold">Validaciones</h2>
+                            <ul className="space-y-2 text-sm">
+                                {checks.map((check) => (
+                                    <li key={check.label} className="flex items-center gap-2">
+                                        {check.ok ? (
+                                            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
+                                        ) : (
+                                            <AlertCircle className="h-4 w-4 shrink-0 text-amber-700" />
+                                        )}
+                                        <span>{check.label}</span>
+                                    </li>
+                                ))}
+                                {Math.abs(totalDifference) > 1 && (
+                                    <li className="flex items-start gap-2 text-amber-800">
+                                        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                                        <span>
+                                            Total guardado y suma de líneas + envío - descuento difieren en{" "}
+                                            {formatCOP(totalDifference)}; revisa si hubo un ajuste manual.
+                                        </span>
+                                    </li>
+                                )}
+                            </ul>
+                        </div>
+
+                        <div className="rounded-2xl border border-[#e2c6bc] bg-white p-5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <h2 className="flex items-center gap-2 text-sm font-bold">
+                                        <Sparkles className="h-4 w-4 text-[#a86d43]" />
+                                        Recomendaciones de Asistente Glow
+                                    </h2>
+                                    <p className="mt-1 text-xs text-[#733a22]/75">
+                                        Envía solo datos operativos del pedido, sin datos personales del cliente.
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    disabled={askingAssistant || lines.length === 0}
+                                    onClick={onAskAssistant}
+                                    className="inline-flex items-center gap-2 rounded-xl bg-[#733a22] px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                                >
+                                    {askingAssistant && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                                    {askingAssistant ? "Analizando..." : "Analizar pedido"}
+                                </button>
+                            </div>
+                            {assistantError && (
+                                <p className="mt-3 rounded-xl bg-red-50 p-3 text-xs text-red-700">
+                                    {assistantError}
+                                </p>
+                            )}
+                            {assistantReply && (
+                                <p className="mt-3 whitespace-pre-wrap rounded-xl bg-[#f2f2f2]/70 p-3.5 text-sm leading-relaxed">
+                                    {assistantReply}
+                                </p>
+                            )}
+                            {!assistantReply && !assistantError && (
+                                <p className="mt-3 text-xs text-[#733a22]/70">
+                                    El agente puede señalar inconsistencias y sugerir pasos de revisión; confirma sus recomendaciones con los registros.
+                                </p>
+                            )}
+                        </div>
+                    </div>
+                </>
+            )}
+        </section>
+    )
+}
+
+function DetailField({ label, value }) {
+    return (
+        <div data-component="order-detail-field">
+            <dt className="text-[11px] font-semibold uppercase text-[#733a22]/70">{label}</dt>
+            <dd className="wrap-break-word font-medium">{value || "—"}</dd>
+        </div>
+    )
+}
+
+function MoneyField({ label, value, strong = false }) {
+    return (
+        <div data-component="order-money-field">
+            <p className="text-[11px] font-semibold uppercase text-[#733a22]/70">{label}</p>
+            <p className={strong ? "font-bold text-[#733a22]" : "font-medium"}>
+                {formatCOP(value ?? 0)}
+            </p>
+        </div>
+    )
+}
+

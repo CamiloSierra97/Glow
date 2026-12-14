@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Trash2 } from "lucide-react";
-import ConfirmDeleteModal from "./ConfirmDeleteModal";
+import ConfirmDeleteModal from "../../../components/ConfirmDeleteModal";
 
 const calcProductMetrics = (product) => {
   const stock = Number(product?.stock_qty ?? 0);

@@ -1,13 +1,13 @@
 import { Analytics } from '@vercel/analytics/react'; // o '@vercel/analytics/next'
 import { useEffect, useState, useCallback } from "react"
-import LogInChart from "./components/LogInChart"
+import LogInChart from "./features/auth/components/LogInChart"
 import DashboardLayout from "./components/DashboardLayout"
-import MainPage from "./components/InventoryPage"
-import CustomersPage from "./components/customers/CustomersPage"
-import OrdersPage from "./components/OrdersPage"
-import ExpensesPage from "./components/expenses/ExpensesPage";
-import DashboardPage from "./components/DashboardPage"
-import SessionExpiredModal from "./components/SessionExpiredModal"
+import MainPage from "./features/inventory/pages/InventoryPage"
+import CustomersPage from "./features/customers/CustomersPage"
+import OrdersPage from "./features/orders/pages/OrdersPage"
+import ExpensesPage from "./features/expenses/ExpensesPage";
+import DashboardPage from "./features/dashboard/pages/DashboardPage"
+import SessionExpiredModal from "./features/auth/components/SessionExpiredModal"
 import {
   getCurrentProfile,
   getValidAccessToken,

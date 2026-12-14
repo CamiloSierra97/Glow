@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react"
 import { supabase } from "@/lib/supabase"
-import LogInChart from "./components/LogInChart"
+import LogInChart from "./features/auth/components/LogInChart"
 
 function App() {
   const [user, setUser] = useState(null)

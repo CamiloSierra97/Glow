@@ -76,15 +76,20 @@ Glow/
 │   ├── App.css
 │   ├── index.css              # Global Tailwind styles
 │   ├── components/
-│   │   ├── dashboard/         # Dashboard filters, KPIs, charts, alerts, rankings
-│   │   ├── customers/         # Customer directory, forms, and detail drawer
-│   │   ├── expenses/          # Expense and cash-inflow views and forms
 │   │   ├── ui/                # Shared UI primitives
 │   │   ├── DashboardLayout.jsx
-│   │   ├── DashboardPage.jsx
-│   │   ├── InventoryPage.jsx
-│   │   ├── InventoryView.jsx
-│   │   └── OrdersPage.jsx
+│   │   └── ...
+│   ├── features/
+│   │   ├── auth/components/   # Login chart and session-expiry dialog
+│   │   ├── customers/         # Customer directory, forms, and detail drawer
+│   │   ├── dashboard/         # Dashboard page, filters, charts, and KPIs
+│   │   ├── expenses/          # Expense and cash-inflow views and forms
+│   │   ├── inventory/         # Inventory page and product dialogs
+│   │   └── orders/
+│   │       ├── components/    # Order details, creation, and settlement dialogs
+│   │       ├── hooks/         # Orders page controller and order creation workflow
+│   │       ├── pages/         # Orders page composition and presentation
+│   │       └── orderUtils.js  # Order labels, statuses, and formatting
 │   ├── lib/
 │   │   ├── supabaseApi.js     # Shared authenticated Supabase REST client
 │   │   └── paymentRules.js    # Order fees and payout-date rules
@@ -95,6 +100,15 @@ Glow/
 ```
 
 Service tests live alongside their implementations as `*.test.mjs` files. The `@/` import alias points to `src/`.
+
+### Feature-based organization
+
+The migration to feature-based architecture is incremental. New or migrated domain
+pages belong under `src/features/<feature>/`, with feature-owned pages, components,
+hooks, and domain logic grouped together. Reusable UI remains in `src/components/`;
+the dashboard, customer, expense, inventory, order, and authentication modules are
+now grouped under `src/features/`. Shared layout and UI primitives remain in
+`src/components/`.
 
 ## Supabase integration
 

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { GripVertical } from "lucide-react";
-import { supabaseRest } from "../lib/supabaseApi";
-import { getOrders } from "../services/ordersService";
-import { getProducts } from "../services/inventoryService";
-import { getExpenses } from "../services/expensesService";
-import { getCashInflows } from "../services/cashInflowsService";
-import { requestSupabase } from "../services/serviceErrors";
-import { isNonRevenueOrderStatus } from "../lib/paymentRules";
+import { supabaseRest } from "../../../lib/supabaseApi";
+import { getOrders } from "../../../services/ordersService";
+import { getProducts } from "../../../services/inventoryService";
+import { getExpenses } from "../../../services/expensesService";
+import { getCashInflows } from "../../../services/cashInflowsService";
+import { requestSupabase } from "../../../services/serviceErrors";
+import { isNonRevenueOrderStatus } from "../../../lib/paymentRules";
 import {
     DEFAULT_SECTION_ORDER,
     SECTION_LABELS,
@@ -18,16 +18,16 @@ import {
     matchesDateFilter,
     parseDiscountAmount,
     readStoredJSON,
-} from "./dashboard/dashboardHelpers";
-import DashboardFiltersBar from "./dashboard/DashboardFiltersBar";
+} from "../components/dashboardHelpers";
+import DashboardFiltersBar from "../components/DashboardFiltersBar";
 import {
     DashboardDiscountsAndProfitKpis,
     DashboardMainKpis,
-} from "./dashboard/DashboardKpisSection";
-import DashboardAlertsSection from "./dashboard/DashboardAlertsSection";
-import DashboardChartsSection from "./dashboard/DashboardChartsSection";
-import DashboardRankingsSection from "./dashboard/DashboardRankingsSection";
-import DashboardJoinsAndUtilsSection from "./dashboard/DashboardJoinsAndUtilsSection";
+} from "../components/DashboardKpisSection";
+import DashboardAlertsSection from "../components/DashboardAlertsSection";
+import DashboardChartsSection from "../components/DashboardChartsSection";
+import DashboardRankingsSection from "../components/DashboardRankingsSection";
+import DashboardJoinsAndUtilsSection from "../components/DashboardJoinsAndUtilsSection";
 
 async function fetchDashboardDatasets() {
     const [

@@ -6,7 +6,6 @@ const INITIAL_FORM = {
     phone: "",
     email: "",
     city: "",
-    segment: "",
     notes: "",
 };
 
@@ -17,7 +16,6 @@ function buildFormFromCustomer(customer) {
         phone: isMissingValue(customer.phone) ? "" : String(customer.phone),
         email: isMissingValue(customer.email) ? "" : String(customer.email),
         city: isMissingValue(customer.city) ? "" : String(customer.city),
-        segment: isMissingValue(customer.segment) ? "" : String(customer.segment),
         notes: isMissingValue(customer.notes) ? "" : String(customer.notes),
     };
 }
@@ -102,32 +100,17 @@ export default function CustomerFormModal({
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700">
-                                Ciudad
-                            </label>
-                            <input
-                                type="text"
-                                data-field="city"
-                                value={form.city}
-                                onChange={(e) => updateField("city", e.target.value)}
-                                className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
-                            />
-                        </div>
-
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700">
-                                Segmento
-                            </label>
-                            <input
-                                type="text"
-                                data-field="segment"
-                                value={form.segment}
-                                onChange={(e) => updateField("segment", e.target.value)}
-                                className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
-                            />
-                        </div>
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700">
+                            Ciudad
+                        </label>
+                        <input
+                            type="text"
+                            data-field="city"
+                            value={form.city}
+                            onChange={(e) => updateField("city", e.target.value)}
+                            className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                        />
                     </div>
 
                     <div>

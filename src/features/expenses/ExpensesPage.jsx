@@ -8,7 +8,7 @@ import {
     getCashInflows,
     createCashInflow,
 } from "../../services/cashInflowsService";
-import ConfirmDeleteModal from "../ConfirmDeleteModal";
+import ConfirmDeleteModal from "../../components/ConfirmDeleteModal";
 import ExpensesToolbar from "./ExpensesToolbar";
 import ExpensesTable from "./ExpensesTable";
 import ExpenseFormModal from "./ExpenseFormModal";

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { formatAuthError } from "../services/authService";
+import { formatAuthError } from "../../../services/authService";
 
 export default function SessionExpiredModal({
     isOpen,

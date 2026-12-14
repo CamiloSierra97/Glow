@@ -298,8 +298,23 @@ test("updateOrderStatus marca payout_status en 'No aplica' al cancelar", async (
         payout_date: null,
     });
 
+    const reactivated = await updateOrderStatus(orderId, "Pagado", {
+        total_amount: 200000,
+        payment_method: "Sistecredito",
+        order_date: "2026-12-01",
+    });
+    assert.deepEqual(patches[2].body, {
+        status: "Pagado",
+        gateway_fee: 6000,
+        net_amount: 194000,
+        payout_status: "Por cobrar",
+        expected_payout_date: "2026-12-18",
+        payout_date: null,
+    });
+    assert.equal(reactivated.net_amount, 194000);
+
     const deleted = await deleteOrder("ord-9");
-    assert.deepEqual(patches[2].body, { deleted: true });
+    assert.deepEqual(patches[3].body, { deleted: true });
     assert.equal(deleted.id, orderId);
 });
 

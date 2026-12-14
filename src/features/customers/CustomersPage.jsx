@@ -9,7 +9,7 @@ import CustomersToolbar from "./CustomersToolbar"
 import CustomersTable from "./CustomersTable"
 import CustomerDetailDrawer from "./CustomerDetailDrawer"
 import CustomerFormModal from "./CustomerFormModal"
-import ConfirmDeleteModal from "../ConfirmDeleteModal"
+import ConfirmDeleteModal from "../../components/ConfirmDeleteModal"
 
 const PAGE_SIZE = 15
 const EMPTY_LABEL = "No proporciona"
@@ -262,7 +262,7 @@ export default function CustomersPage({
         if (!customerId) return []
         const { data } = await supabaseRest.get("/orders", {
             params: {
-                select: "id,total_amount,status,order_date,created_at",
+                select: "id,total_amount,status,order_date,created_at,payment_method,wc_order_number",
                 customer_id: `eq.${customerId}`,
                 deleted: "eq.false",
                 order: "order_date.desc",
@@ -277,7 +277,6 @@ export default function CustomersPage({
             phone: normalizeTextOrEmpty(formValues.phone),
             email: normalizeTextOrEmpty(formValues.email),
             city: normalizeTextOrEmpty(formValues.city),
-            segment: normalizeTextOrEmpty(formValues.segment),
             notes: normalizeTextOrEmpty(formValues.notes),
         }
 
@@ -463,6 +462,7 @@ export default function CustomersPage({
                 customer={detailCustomer}
                 fetchCustomerOrders={fetchCustomerOrders}
                 onSaveNotes={handleSaveCustomerNotes}
+                onCreateOrderForCustomer={onCreateOrderForCustomer}
                 onClose={handleCloseDetail}
             />
 
