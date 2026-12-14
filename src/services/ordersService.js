@@ -174,6 +174,67 @@ export async function getOrderItems(orderId) {
     return Array.isArray(data) ? data : [];
 }
 
+export async function getOrderStockAdjustments(orderId) {
+    const items = await getOrderItems(orderId);
+    const quantitiesByProduct = new Map();
+    for (const item of items) {
+        const quantity = toFiniteInteger(item.quantity, 0, {
+            min: 0,
+            field: "La cantidad del producto",
+        });
+        if (!quantity || !item.product_id) continue;
+
+        const productId = toRequiredUuid(item.product_id, "El producto del pedido");
+        quantitiesByProduct.set(
+            productId,
+            (quantitiesByProduct.get(productId) || 0) + quantity
+        );
+    }
+
+    if (quantitiesByProduct.size === 0) return [];
+
+    const productIds = [...quantitiesByProduct.keys()];
+    const { data } = await requestSupabase(
+        () =>
+            supabaseRest.get("/products", {
+                params: {
+                    select: "id,name,stock_qty",
+                    id: `in.(${productIds.join(",")})`,
+                },
+            }),
+        "No se pudo verificar el inventario para reactivar el pedido."
+    );
+    const productsById = new Map(
+        (Array.isArray(data) ? data : []).map((product) => [product.id, product])
+    );
+
+    return productIds.map((productId) => {
+        const product = productsById.get(productId);
+        if (!product) {
+            throw new Error(
+                `No se encontró el producto ${productId} asociado al pedido; no se modificó el inventario.`
+            );
+        }
+
+        const currentStock = toFiniteInteger(product.stock_qty, 0, {
+            min: 0,
+            field: `El inventario de ${product.name || "un producto"}`,
+        });
+        const requestedQuantity = quantitiesByProduct.get(productId);
+        if (requestedQuantity > currentStock) {
+            throw new Error(
+                `Stock insuficiente para reactivar el pedido: "${product.name || "Producto"}" requiere ${requestedQuantity} unidades y hay ${currentStock} disponibles.`
+            );
+        }
+
+        return {
+            productId,
+            previousStock: currentStock,
+            nextStock: currentStock - requestedQuantity,
+        };
+    });
+}
+
 export async function deleteOrder(id) {
     const { data } = await requestSupabase(
         () =>
@@ -217,6 +278,33 @@ export async function createOrder(payload) {
 
 export async function updateOrderStatus(id, status, currentOrder = null) {
     const orderId = toRequiredUuid(id, "El pedido");
+    let orderForUpdate = currentOrder;
+
+    if (!orderForUpdate && !isNonRevenueOrderStatus(status)) {
+        const { data } = await requestSupabase(
+            () =>
+                supabaseRest.get("/orders", {
+                    params: {
+                        select:
+                            "id,status,total_amount,payment_method,order_date,payout_status,payout_date",
+                        id: `eq.${orderId}`,
+                        limit: 1,
+                    },
+                }),
+            "No se pudieron consultar los datos financieros del pedido."
+        );
+        orderForUpdate = Array.isArray(data) ? data[0] : data;
+        if (!orderForUpdate?.id) {
+            throw new Error(
+                "No se encontró el pedido para recalcular sus valores financieros."
+            );
+        }
+    }
+
+    const isReactivating =
+        orderForUpdate &&
+        isNonRevenueOrderStatus(orderForUpdate.status) &&
+        !isNonRevenueOrderStatus(status);
     let patchBody;
     if (isNonRevenueOrderStatus(status)) {
         patchBody = {
@@ -227,20 +315,31 @@ export async function updateOrderStatus(id, status, currentOrder = null) {
             expected_payout_date: null,
             payout_date: null,
         };
-    } else if (currentOrder) {
+    } else if (orderForUpdate) {
         const financials = calculateOrderFinancials({
-            totalAmount: currentOrder.total_amount,
-            paymentMethod: currentOrder.payment_method,
-            orderDate: currentOrder.order_date,
+            totalAmount: orderForUpdate.total_amount,
+            paymentMethod: orderForUpdate.payment_method,
+            orderDate: orderForUpdate.order_date,
             status,
         });
+        let payoutDate = financials.payout_date;
+        if (isReactivating) {
+            payoutDate = null;
+            if (orderForUpdate.payout_status === "Recibido" && orderForUpdate.payout_date) {
+                try {
+                    payoutDate = toIsoDateOrNull(orderForUpdate.payout_date);
+                } catch {
+                    payoutDate = null;
+                }
+            }
+        }
         patchBody = {
             status,
             gateway_fee: financials.gateway_fee,
             net_amount: financials.net_amount,
             payout_status: financials.payout_status,
             expected_payout_date: financials.expected_payout_date,
-            payout_date: financials.payout_date,
+            payout_date: payoutDate,
         };
     } else {
         patchBody = { status };

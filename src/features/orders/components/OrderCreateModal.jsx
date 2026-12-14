@@ -2,9 +2,16 @@ import {
     CHANNELS,
     ORDER_STATUSES,
     PAYMENT_METHODS,
+    EMPTY_LABEL,
     formatCOP,
     formatProductLabel,
 } from "../orderUtils"
+import GooglePlacesAddressInput from "../../../components/GooglePlacesAddressInput"
+
+function toEditableCustomerValue(value) {
+    const text = String(value ?? "").trim()
+    return text.toLowerCase() === EMPTY_LABEL.toLowerCase() ? "" : text
+}
 
 export default function OrderCreateModal({ form }) {
     const {
@@ -23,10 +30,10 @@ export default function OrderCreateModal({ form }) {
         setNewCustomerDoc,
         newCustomerPhone,
         setNewCustomerPhone,
-        newCustomerCity,
-        setNewCustomerCity,
-        newCustomerAddress,
-        setNewCustomerAddress,
+        customerCity,
+        setCustomerCity,
+        customerAddress,
+        setCustomerAddress,
         selectedProductId,
         setSelectedProductId,
         products,
@@ -93,11 +100,46 @@ export default function OrderCreateModal({ form }) {
                                     value={customerInput}
                                     onChange={(e) => {
                                         setCustomerInput(e.target.value)
+                                        if (selectedCustomer) {
+                                            setCustomerCity("")
+                                            setCustomerAddress("")
+                                        }
                                         setSelectedCustomer(null)
                                     }}
                                     placeholder="Ej. Milena Vélez, cédula o nombre nuevo..."
                                     className="w-full rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/60 px-3.5 py-2 text-sm outline-none focus:border-[#a86d43] focus:bg-[#ffffff]"
                                 />
+
+                                <div className="mt-2 rounded-xl border border-[#e2c6bc]/80 bg-white/80 p-3">
+                                    <p className="mb-2 text-xs font-semibold text-[#733a22]">
+                                        Ciudad y dirección del cliente
+                                    </p>
+                                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                                        <input
+                                            type="text"
+                                            aria-label="Ciudad del cliente"
+                                            data-field="customer-city"
+                                            value={customerCity}
+                                            onChange={(e) => setCustomerCity(e.target.value)}
+                                            placeholder="Ciudad"
+                                            className="w-full rounded-lg border border-[#e2c6bc] bg-white px-2.5 py-1.5 text-xs"
+                                        />
+                                        <GooglePlacesAddressInput
+                                            id="order-customer-address"
+                                            value={customerAddress}
+                                            onChange={setCustomerAddress}
+                                            onPlaceSelected={({ address, city }) => {
+                                                if (address) setCustomerAddress(address)
+                                                if (city) setCustomerCity(city)
+                                            }}
+                                            placeholder="Dirección"
+                                            inputClassName="w-full rounded-lg border border-[#e2c6bc] bg-white px-2.5 py-1.5 text-xs"
+                                        />
+                                    </div>
+                                    <p className="mt-1.5 text-[11px] text-[#733a22]/70">
+                                        Se guardan en la ficha del cliente al registrar el pedido.
+                                    </p>
+                                </div>
 
                                 {selectedCustomer ? (
                                     <div className="mt-2 flex items-center justify-between rounded-xl border border-[#a86d43]/50 bg-[#e2c6bc]/25 px-3 py-2 text-xs">
@@ -115,6 +157,8 @@ export default function OrderCreateModal({ form }) {
                                             onClick={() => {
                                                 setSelectedCustomer(null)
                                                 setCustomerInput("")
+                                                setCustomerCity("")
+                                                setCustomerAddress("")
                                             }}
                                             className="cursor-pointer font-semibold text-[#733a22] underline"
                                         >
@@ -132,6 +176,8 @@ export default function OrderCreateModal({ form }) {
                                                         onClick={() => {
                                                             setSelectedCustomer(c)
                                                             setCustomerInput(c.full_name)
+                                                            setCustomerCity(toEditableCustomerValue(c.city))
+                                                            setCustomerAddress(toEditableCustomerValue(c.address))
                                                             setShowNewCustomerFields(false)
                                                         }}
                                                         className="flex w-full cursor-pointer items-center justify-between px-3 py-2 text-left text-xs hover:bg-[#e2c6bc]/25"
@@ -156,7 +202,7 @@ export default function OrderCreateModal({ form }) {
                                                         onClick={() => setShowNewCustomerFields((prev) => !prev)}
                                                         className="cursor-pointer font-semibold text-[#a86d43] underline"
                                                     >
-                                                        {showNewCustomerFields ? "Ocultar datos extra" : "+ Datos opcionales"}
+                                                        {showNewCustomerFields ? "Ocultar cédula y teléfono" : "+ Cédula y teléfono opcionales"}
                                                     </button>
                                                 </div>
 
@@ -176,26 +222,13 @@ export default function OrderCreateModal({ form }) {
                                                             placeholder="Celular / WhatsApp"
                                                             className="rounded-lg border border-[#e2c6bc] bg-white px-2.5 py-1.5 text-xs"
                                                         />
-                                                        <input
-                                                            type="text"
-                                                            value={newCustomerCity}
-                                                            onChange={(e) => setNewCustomerCity(e.target.value)}
-                                                            placeholder="Ciudad"
-                                                            className="rounded-lg border border-[#e2c6bc] bg-white px-2.5 py-1.5 text-xs"
-                                                        />
-                                                        <input
-                                                            type="text"
-                                                            value={newCustomerAddress}
-                                                            onChange={(e) => setNewCustomerAddress(e.target.value)}
-                                                            placeholder="Dirección"
-                                                            className="rounded-lg border border-[#e2c6bc] bg-white px-2.5 py-1.5 text-xs"
-                                                        />
                                                     </div>
                                                 )}
                                             </div>
                                         )}
                                     </>
                                 )}
+
                             </div>
 
                             {/* 2. Ítems del pedido */}

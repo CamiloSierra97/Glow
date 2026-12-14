@@ -17,6 +17,11 @@ function toStoredText(value) {
     return cleaned === "" ? EMPTY_LABEL : cleaned;
 }
 
+function toInputText(value) {
+    const cleaned = String(value ?? "").trim();
+    return cleaned.toLowerCase() === EMPTY_LABEL.toLowerCase() ? "" : cleaned;
+}
+
 export default function useOrderCreation({
     preselectedCustomer,
     customers,
@@ -35,8 +40,13 @@ export default function useOrderCreation({
     const [showNewCustomerFields, setShowNewCustomerFields] = useState(false)
     const [newCustomerDoc, setNewCustomerDoc] = useState("")
     const [newCustomerPhone, setNewCustomerPhone] = useState("")
-    const [newCustomerCity, setNewCustomerCity] = useState("")
-    const [newCustomerAddress, setNewCustomerAddress] = useState("")
+    const [customerCity, setCustomerCity] = useState(() =>
+        toInputText(preselectedCustomer?.city)
+    )
+    const [customerAddress, setCustomerAddress] = useState(() =>
+        toInputText(preselectedCustomer?.address)
+    )
+    const [customerLocation, setCustomerLocation] = useState(null)
 
     const [orderItemsDraft, setOrderItemsDraft] = useState([])
 
@@ -56,8 +66,9 @@ export default function useOrderCreation({
         setShowNewCustomerFields(false)
         setNewCustomerDoc("")
         setNewCustomerPhone("")
-        setNewCustomerCity("")
-        setNewCustomerAddress("")
+        setCustomerCity("")
+        setCustomerAddress("")
+        setCustomerLocation(null)
         setSelectedProductId(products[0]?.id || "")
         setItemQty(1)
         setOrderItemsDraft([])
@@ -192,8 +203,8 @@ export default function useOrderCreation({
                         document_id: docClean,
                         phone: toStoredText(newCustomerPhone),
                         email: EMPTY_LABEL,
-                        city: toStoredText(newCustomerCity),
-                        address: toStoredText(newCustomerAddress),
+                        city: toStoredText(customerCity),
+                        address: toStoredText(customerAddress),
                         notes: EMPTY_LABEL,
                     },
                     { headers: { Prefer: "return=representation" } }
@@ -206,6 +217,28 @@ export default function useOrderCreation({
             throw new Error("No se pudo crear el cliente automáticamente.")
         }
         return createdCustomer
+    }
+
+    const updateCustomerLocation = async (customerRecord) => {
+        const updates = {};
+        const city = String(customerCity ?? "").trim();
+        const address = String(customerAddress ?? "").trim();
+
+        if (city && city !== String(customerRecord.city ?? "").trim()) {
+            updates.city = city;
+        }
+        if (address && address !== String(customerRecord.address ?? "").trim()) {
+            updates.address = address;
+        }
+        if (Object.keys(updates).length === 0) return;
+
+        await requestSupabase(
+            () =>
+                supabaseRest.patch("/customers", updates, {
+                    params: { id: `eq.${customerRecord.id}` },
+                }),
+            "No se pudo actualizar la ciudad o dirección del cliente."
+        );
     }
 
     const handleSubmitOrder = async (e) => {
@@ -243,6 +276,7 @@ export default function useOrderCreation({
 
         try {
             const customerRecord = await resolveOrCreateCustomer()
+            await updateCustomerLocation(customerRecord)
 
             const summaryNotes =
                 notes.trim() ||
@@ -322,10 +356,12 @@ export default function useOrderCreation({
         setNewCustomerDoc,
         newCustomerPhone,
         setNewCustomerPhone,
-        newCustomerCity,
-        setNewCustomerCity,
-        newCustomerAddress,
-        setNewCustomerAddress,
+        customerCity,
+        setCustomerCity,
+        customerAddress,
+        setCustomerAddress,
+        customerLocation,
+        setCustomerLocation,
         selectedProductId,
         setSelectedProductId,
         products,
@@ -366,10 +402,12 @@ export default function useOrderCreation({
         setNewCustomerDoc,
         newCustomerPhone,
         setNewCustomerPhone,
-        newCustomerCity,
-        setNewCustomerCity,
-        newCustomerAddress,
-        setNewCustomerAddress,
+        customerCity,
+        setCustomerCity,
+        customerAddress,
+        setCustomerAddress,
+        customerLocation,
+        setCustomerLocation,
         selectedProductId,
         setSelectedProductId,
         itemQty,

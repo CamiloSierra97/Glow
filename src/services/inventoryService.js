@@ -60,7 +60,15 @@ export async function updateProductStock(id, stock_qty) {
     "No se pudo actualizar el inventario."
   );
 
-  return Array.isArray(response.data) ? response.data[0] : response.data;
+  const updatedProduct = Array.isArray(response.data)
+    ? response.data[0]
+    : response.data;
+  if (!updatedProduct?.id) {
+    throw new Error(
+      "Supabase no confirmó la actualización del inventario. Verifica los permisos y que el producto exista."
+    );
+  }
+  return updatedProduct;
 }
 
 async function getOrCreateBrandId(brandName) {

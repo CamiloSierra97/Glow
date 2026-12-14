@@ -8,7 +8,7 @@ import {
 import CustomersToolbar from "./CustomersToolbar"
 import CustomersTable from "./CustomersTable"
 import CustomerDetailDrawer from "./CustomerDetailDrawer"
-import CustomerFormModal from "./CustomerFormModal"
+import CustomerFormPage from "./CustomerFormPage"
 import ConfirmDeleteModal from "../../components/ConfirmDeleteModal"
 
 const PAGE_SIZE = 15
@@ -36,7 +36,7 @@ export default function CustomersPage({
     const [onlyIncomplete, setOnlyIncomplete] = useState(false)
     const [currentPage, setCurrentPage] = useState(1)
 
-    // Panel de detalle y modal crear/editar
+    // Panel de detalle y página crear/editar
     const [selectedCustomer, setSelectedCustomer] = useState(null)
     const [isDetailOpen, setIsDetailOpen] = useState(false)
     const [isFormOpen, setIsFormOpen] = useState(false)
@@ -277,6 +277,7 @@ export default function CustomersPage({
             phone: normalizeTextOrEmpty(formValues.phone),
             email: normalizeTextOrEmpty(formValues.email),
             city: normalizeTextOrEmpty(formValues.city),
+            address: normalizeTextOrEmpty(formValues.address),
             notes: normalizeTextOrEmpty(formValues.notes),
         }
 
@@ -375,6 +376,17 @@ export default function CustomersPage({
             ? "No se encontró el cliente seleccionado en el directorio."
             : "")
 
+    if (isFormOpen) {
+        return (
+            <CustomerFormPage
+                key={editingCustomer?.id || "new-customer"}
+                customer={editingCustomer}
+                onSave={handleSaveCustomer}
+                onClose={handleCloseForm}
+            />
+        )
+    }
+
     return (
         <section className="space-y-5 text-[#222222]" data-component="customers-page">
             {/* Barra de contexto y acción */}
@@ -464,15 +476,6 @@ export default function CustomersPage({
                 onSaveNotes={handleSaveCustomerNotes}
                 onCreateOrderForCustomer={onCreateOrderForCustomer}
                 onClose={handleCloseDetail}
-            />
-
-            {/* Modal de crear / editar */}
-            <CustomerFormModal
-                key={isFormOpen ? editingCustomer?.id || "new" : "closed"}
-                isOpen={isFormOpen}
-                customer={editingCustomer}
-                onSave={handleSaveCustomer}
-                onClose={handleCloseForm}
             />
 
             {/* Modal de confirmación de eliminación lógica */}

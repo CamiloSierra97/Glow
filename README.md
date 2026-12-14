@@ -41,9 +41,15 @@ Create a local `.env.local` file in the project root:
 ```dotenv
 SUPABASE_URL=https://<your-project-ref>.supabase.co
 SUPABASE_ANON_KEY=<your-supabase-publishable-or-anon-key>
+GOOGLE_MAPS_API_KEY=<your-restricted-browser-key>
 ```
 
 `vite.config.js` loads these values and makes them available to the client at build time. Restart the Vite server after changing them. Do not commit `.env.local`; local environment files are ignored by Git.
+
+Google Maps is optional; without `GOOGLE_MAPS_API_KEY`, city and address remain
+editable text fields. The Maps key is delivered to the browser, so restrict it by
+HTTP referrer and enable the Maps JavaScript API and [Places API (New)](https://console.cloud.google.com/apis/library/places.googleapis.com)
+in its Google Cloud project. Glow uses Google's current Place Autocomplete widget.
 
 Start the development server:
 
@@ -86,7 +92,7 @@ Glow/
 │   │   ├── expenses/          # Expense and cash-inflow views and forms
 │   │   ├── inventory/         # Inventory page and product dialogs
 │   │   └── orders/
-│   │       ├── components/    # Order details, creation, and settlement dialogs
+│   │       ├── components/    # Order creation page, map, details, and settlement
 │   │       ├── hooks/         # Orders page controller and order creation workflow
 │   │       ├── pages/         # Orders page composition and presentation
 │   │       └── orderUtils.js  # Order labels, statuses, and formatting

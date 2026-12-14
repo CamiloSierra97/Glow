@@ -14,7 +14,7 @@ import {
     OrderDetailView,
     OrderStatusConfirmationModal,
 } from "../components/OrderDetails";
-import OrderCreateModal from "../components/OrderCreateModal";
+import OrderCreatePage from "../components/OrderCreatePage";
 import OrderSettlementModal from "../components/OrderSettlementModal";
 
 export default function OrdersPageView({ page }) {
@@ -97,6 +97,10 @@ export default function OrdersPageView({ page }) {
                 />
             </section>
         )
+    }
+
+    if (orderCreateForm.isCreateOpen) {
+        return <OrderCreatePage form={orderCreateForm} />;
     }
 
     return (
@@ -480,8 +484,6 @@ export default function OrdersPageView({ page }) {
                     </div>
                 )}
             </div>
-
-            <OrderCreateModal form={orderCreateForm} />
 
             <OrderSettlementModal form={orderSettlementForm} />
 

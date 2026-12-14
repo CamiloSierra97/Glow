@@ -22,11 +22,15 @@ export default defineConfig(({ mode }) => {
     process.env.SUPABASE_ANON_KEY ||
     "sb_publishable_y4z3sHMpemAklV4V-91rTg_98MgWTsv";
 
+  const googleMapsApiKey =
+    env.GOOGLE_MAPS_API_KEY || process.env.GOOGLE_MAPS_API_KEY || "";
+
   return {
     plugins: [react(), tailwindcss()],
     define: {
       "import.meta.env.SUPABASE_URL": JSON.stringify(supabaseUrl),
       "import.meta.env.SUPABASE_ANON_KEY": JSON.stringify(supabaseAnonKey),
+      "import.meta.env.GOOGLE_MAPS_API_KEY": JSON.stringify(googleMapsApiKey),
     },
     resolve: {
       alias: {

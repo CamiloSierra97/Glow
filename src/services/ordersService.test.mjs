@@ -74,6 +74,71 @@ test("getOrderItems carga datos de producto para el detalle de pedido", async ()
     assert.equal(items[0].products.name, "Crema");
 });
 
+test("getOrderStockAdjustments agrupa ítems y calcula el descuento pendiente", async () => {
+    const firstProductId = "70000000-0000-4000-8000-000000000021";
+    const secondProductId = "70000000-0000-4000-8000-000000000023";
+    const getCalls = [];
+    setMockRest({
+        async get(url, config) {
+            getCalls.push({ url, config });
+            if (url === "/order_items") {
+                return {
+                    data: [
+                        { product_id: firstProductId, quantity: 2 },
+                        { product_id: firstProductId, quantity: 1 },
+                        { product_id: secondProductId, quantity: 2 },
+                    ],
+                };
+            }
+            return {
+                data: [
+                    { id: firstProductId, name: "Blusa", stock_qty: 8 },
+                    { id: secondProductId, name: "Pantalón", stock_qty: 5 },
+                ],
+            };
+        },
+    });
+
+    const { getOrderStockAdjustments } = await loadOrdersService();
+    const adjustments = await getOrderStockAdjustments(
+        "70000000-0000-4000-8000-000000000022"
+    );
+
+    assert.deepEqual(adjustments, [
+        { productId: firstProductId, previousStock: 8, nextStock: 5 },
+        { productId: secondProductId, previousStock: 5, nextStock: 3 },
+    ]);
+    assert.equal(getCalls[0].url, "/order_items");
+    assert.equal(getCalls[1].url, "/products");
+    assert.equal(
+        getCalls[1].config.params.id,
+        `in.(${firstProductId},${secondProductId})`
+    );
+});
+
+test("getOrderStockAdjustments rechaza reactivar si no hay existencias suficientes", async () => {
+    const productId = "70000000-0000-4000-8000-000000000021";
+    setMockRest({
+        async get(url) {
+            return {
+                data:
+                    url === "/order_items"
+                        ? [{ product_id: productId, quantity: 3 }]
+                        : [{ id: productId, name: "Blusa", stock_qty: 2 }],
+            };
+        },
+    });
+
+    const { getOrderStockAdjustments } = await loadOrdersService();
+    await assert.rejects(
+        () =>
+            getOrderStockAdjustments(
+                "70000000-0000-4000-8000-000000000022"
+            ),
+        /Stock insuficiente.*Blusa.*requiere 3 unidades y hay 2 disponibles/
+    );
+});
+
 test("createOrder calcula financieros y usa on_conflict cuando hay wc_order_number", async () => {
     const calls = [];
     setMockRest({
@@ -299,9 +364,12 @@ test("updateOrderStatus marca payout_status en 'No aplica' al cancelar", async (
     });
 
     const reactivated = await updateOrderStatus(orderId, "Pagado", {
+        status: "Devolución",
         total_amount: 200000,
         payment_method: "Sistecredito",
         order_date: "2026-12-01",
+        payout_status: "No aplica",
+        payout_date: null,
     });
     assert.deepEqual(patches[2].body, {
         status: "Pagado",
@@ -318,8 +386,156 @@ test("updateOrderStatus marca payout_status en 'No aplica' al cancelar", async (
     assert.equal(deleted.id, orderId);
 });
 
+test("updateOrderStatus recalcula finanzas al reactivar una devolución como entregado", async () => {
+    let capturedPatch = null;
+    setMockRest({
+        async patch(_url, body) {
+            capturedPatch = body;
+            return { data: [{ id: "70000000-0000-4000-8000-000000000022", ...body }] };
+        },
+    });
+
+    const { updateOrderStatus } = await loadOrdersService();
+    const updated = await updateOrderStatus(
+        "70000000-0000-4000-8000-000000000022",
+        "Entregado",
+        {
+            status: "Devolución",
+            total_amount: 120000,
+            payment_method: "TarjetaCredito",
+            order_date: "2026-12-07",
+            payout_status: "No aplica",
+            payout_date: null,
+        }
+    );
+
+    assert.deepEqual(capturedPatch, {
+        status: "Entregado",
+        gateway_fee: 3858,
+        net_amount: 116142,
+        payout_status: "Por cobrar",
+        expected_payout_date: "2026-12-09",
+        payout_date: null,
+    });
+    assert.equal(updated.net_amount, 116142);
+});
+
+test("updateOrderStatus recalcula finanzas al reactivar un pedido cancelado como pagado", async () => {
+    let capturedPatch = null;
+    setMockRest({
+        async patch(_url, body) {
+            capturedPatch = body;
+            return { data: [{ id: "70000000-0000-4000-8000-000000000022", ...body }] };
+        },
+    });
+
+    const { updateOrderStatus } = await loadOrdersService();
+    const updated = await updateOrderStatus(
+        "70000000-0000-4000-8000-000000000022",
+        "Pagado",
+        {
+            status: "Cancelado",
+            total_amount: 80000,
+            payment_method: "Nequi",
+            order_date: "2026-12-09",
+            payout_status: "No aplica",
+            payout_date: null,
+        }
+    );
+
+    assert.deepEqual(capturedPatch, {
+        status: "Pagado",
+        gateway_fee: 0,
+        net_amount: 80000,
+        payout_status: "Recibido",
+        expected_payout_date: "2026-12-09",
+        payout_date: null,
+    });
+    assert.equal(updated.net_amount, 80000);
+});
+
+test("updateOrderStatus conserva fecha de pago previa válida al reactivar un pedido recibido", async () => {
+    let capturedPatch = null;
+    setMockRest({
+        async patch(_url, body) {
+            capturedPatch = body;
+            return { data: [{ id: "70000000-0000-4000-8000-000000000022", ...body }] };
+        },
+    });
+
+    const { updateOrderStatus } = await loadOrdersService();
+    await updateOrderStatus(
+        "70000000-0000-4000-8000-000000000022",
+        "Pagado",
+        {
+            status: "Cancelado",
+            total_amount: 50000,
+            payment_method: "Transferencia",
+            order_date: "2026-12-01",
+            payout_status: "Recibido",
+            payout_date: "2026-12-03",
+        }
+    );
+
+    assert.equal(capturedPatch.payout_date, "2026-12-03");
+});
+
+test("updateOrderStatus consulta datos financieros si no se proporciona el pedido", async () => {
+    let capturedGet = null;
+    let capturedPatch = null;
+    setMockRest({
+        async get(url, config) {
+            capturedGet = { url, config };
+            return {
+                data: [
+                    {
+                        id: "70000000-0000-4000-8000-000000000022",
+                        status: "Cancelado",
+                        total_amount: 100000,
+                        payment_method: "PSE",
+                        order_date: "2026-12-07",
+                        payout_status: "No aplica",
+                        payout_date: null,
+                    },
+                ],
+            };
+        },
+        async patch(_url, body) {
+            capturedPatch = body;
+            return { data: [{ id: "70000000-0000-4000-8000-000000000022", ...body }] };
+        },
+    });
+
+    const { updateOrderStatus } = await loadOrdersService();
+    await updateOrderStatus(
+        "70000000-0000-4000-8000-000000000022",
+        "Entregado"
+    );
+
+    assert.equal(capturedGet.url, "/orders");
+    assert.equal(
+        capturedGet.config.params.select,
+        "id,status,total_amount,payment_method,order_date,payout_status,payout_date"
+    );
+    assert.equal(capturedPatch.net_amount, 96670);
+    assert.equal(capturedPatch.payout_date, null);
+});
+
 test("updateOrderStatus falla si Supabase no devuelve una fila actualizada", async () => {
     setMockRest({
+        async get() {
+            return {
+                data: [
+                    {
+                        id: "70000000-0000-4000-8000-000000000022",
+                        status: "Pendiente",
+                        total_amount: 10000,
+                        payment_method: "Transferencia",
+                        order_date: "2026-12-01",
+                    },
+                ],
+            };
+        },
         async patch() {
             return { data: [] };
         },

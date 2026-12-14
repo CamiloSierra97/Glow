@@ -8,6 +8,7 @@ import {
 } from "../../../lib/paymentRules";
 import {
     deleteOrder,
+    getOrderStockAdjustments,
     getOrderItems,
     getOrders,
     updateOrderStatus,
@@ -412,6 +413,9 @@ export default function useOrdersPageController(preselectedCustomer) {
             prevOrder?.status,
             nextStatus
         )
+        const isBecomingActive =
+            isNonRevenueOrderStatus(prevOrder.status) &&
+            !isNonRevenueOrderStatus(nextStatus)
         const shouldShowRefundNotice =
             nextStatus === "Devolución" &&
             isBecomingNonRevenue &&
@@ -422,7 +426,19 @@ export default function useOrdersPageController(preselectedCustomer) {
         setUpdatingOrderStatus(true)
 
         let statusSaved = false
+        const appliedStockChanges = []
         try {
+            if (isBecomingActive) {
+                const stockAdjustments = await getOrderStockAdjustments(orderId)
+                for (const adjustment of stockAdjustments) {
+                    appliedStockChanges.push(adjustment)
+                    await updateProductStock(
+                        adjustment.productId,
+                        adjustment.nextStock
+                    )
+                }
+            }
+
             const updatedOrder = await updateOrderStatus(
                 orderId,
                 nextStatus,
@@ -461,7 +477,8 @@ export default function useOrdersPageController(preselectedCustomer) {
                     })
                     await updateProductStock(productId, currentQty + returnedQuantity)
                 }
-
+            }
+            if (isBecomingNonRevenue || isBecomingActive) {
                 await loadData()
                 if (detailOrderId === orderId) {
                     setDetailItems(await getOrderItems(orderId))
@@ -473,10 +490,29 @@ export default function useOrdersPageController(preselectedCustomer) {
                 )
             }
         } catch (err) {
-            const detail =
+            let detail =
                 err?.response?.data?.message ||
                 err?.message ||
                 "Ocurrió un error inesperado."
+            if (isBecomingActive && !statusSaved && appliedStockChanges.length > 0) {
+                const rollbackErrors = []
+                for (const adjustment of [...appliedStockChanges].reverse()) {
+                    try {
+                        await updateProductStock(
+                            adjustment.productId,
+                            adjustment.previousStock
+                        )
+                    } catch (rollbackError) {
+                        rollbackErrors.push(
+                            rollbackError?.message ||
+                                `producto ${adjustment.productId}`
+                        )
+                    }
+                }
+                if (rollbackErrors.length > 0) {
+                    detail = `${detail} No se pudo revertir completamente el inventario (${rollbackErrors.join(", ")}); revisa el stock antes de reintentar.`
+                }
+            }
             await loadData()
             setError(
                 statusSaved
