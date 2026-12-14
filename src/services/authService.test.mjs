@@ -145,8 +145,7 @@ test("loginWithEmail guarda sesión si perfil está activo y limpia si está ina
 
 test("formatAuthError traduce credenciales incorrectas para HTTP 400 y 401", async () => {
     const { formatAuthError } = await loadAuthService();
-    const credentialsMessage =
-        "Correo o contraseña incorrectos. Verifica tus datos.";
+    const credentialsMessage = "Correo o contraseña incorrectos.";
 
     assert.equal(
         formatAuthError({
@@ -195,6 +194,12 @@ test("formatAuthError traduce errores de red y no expone errores HTTP crudos", a
         "No se pudo conectar con el servidor. Revisa tu conexión a internet."
     );
     assert.equal(
+        formatAuthError(
+            new Error("No se pudo conectar con el servidor. Revisa tu conexión a internet.")
+        ),
+        "No se pudo conectar con el servidor. Revisa tu conexión a internet."
+    );
+    assert.equal(
         formatAuthError({
             response: {
                 status: 500,
@@ -207,7 +212,7 @@ test("formatAuthError traduce errores de red y no expone errores HTTP crudos", a
 });
 
 test("loginWithEmail devuelve errores HTTP traducidos en español", async () => {
-    const { loginWithEmail } = await loadAuthService();
+    const { formatAuthError, loginWithEmail } = await loadAuthService();
     setAxiosMock({
         async post() {
             throw Object.assign(new Error("Request failed with status code 401"), {
@@ -219,8 +224,17 @@ test("loginWithEmail devuelve errores HTTP traducidos en español", async () => 
         },
     });
 
+    let capturedError;
     await assert.rejects(
         () => loginWithEmail("incorrecto@example.com", "clave"),
-        /Correo o contraseña incorrectos\. Verifica tus datos\./
+        (error) => {
+            capturedError = error;
+            return true;
+        }
+    );
+    assert.match(capturedError.message, /Correo o contraseña incorrectos\./);
+    assert.equal(
+        formatAuthError(capturedError),
+        "Correo o contraseña incorrectos."
     );
 });

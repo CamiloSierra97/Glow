@@ -33,9 +33,7 @@ export async function createExpense(payload) {
     reason: toCleanText(payload.reason),
     description: toCleanText(payload.description),
     amount: toPositiveNumber(payload.amount, { field: "El monto del gasto" }),
-    ...(profile?.id
-      ? { created_by: toNullableUuid(profile.id, "El creador del gasto") }
-      : {}),
+    created_by: toNullableUuid(profile?.id, "El creador del gasto"),
   };
 
   const { data } = await requestSupabase(

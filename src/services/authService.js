@@ -57,9 +57,11 @@ export function formatAuthError(
   if (
     status === 400 ||
     status === 401 ||
-    /invalid_credentials|invalid login credentials/.test(searchableText)
+    /invalid_credentials|invalid login credentials|correo o contraseña incorrectos/.test(
+      searchableText
+    )
   ) {
-    return "Correo o contraseña incorrectos. Verifica tus datos.";
+    return "Correo o contraseña incorrectos.";
   }
 
   const networkError =
@@ -71,7 +73,7 @@ export function formatAuthError(
       "ECONNRESET",
       "ENOTFOUND",
     ].includes(err?.code) ||
-      /network error|failed to fetch|fetch failed|network request failed|sin conexión/.test(
+      /network error|failed to fetch|fetch failed|network request failed|sin conexión|no se pudo conectar con el servidor/.test(
         searchableText
       ) ||
       (typeof navigator !== "undefined" && navigator.onLine === false));

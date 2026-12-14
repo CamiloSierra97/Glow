@@ -152,7 +152,7 @@ test("createExpense traduce errores HTTP de Supabase a un mensaje legible", asyn
     );
 });
 
-test("createExpense omite created_by si no hay perfil activo", async () => {
+test("createExpense normaliza created_by a null si no hay perfil activo", async () => {
     let sentBody = null;
     setMockProfile(null);
     setMockRest({
@@ -171,7 +171,7 @@ test("createExpense omite created_by si no hay perfil activo", async () => {
         amount: 15000,
     });
 
-    assert.equal("created_by" in sentBody, false);
+    assert.equal(sentBody.created_by, null);
     assert.equal(sentBody.amount, 15000);
 });
 

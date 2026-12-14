@@ -399,7 +399,7 @@ export default function ExpensesPage() {
     };
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-6" data-component="expenses-page">
             <ExpensesToolbar
                 activeSection={activeSection}
                 onChangeSection={setActiveSection}
@@ -420,7 +420,7 @@ export default function ExpensesPage() {
             />
 
             {error && (
-                <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800">
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800" data-role="page-error">
                     {error}
                 </div>
             )}

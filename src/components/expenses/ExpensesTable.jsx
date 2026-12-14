@@ -8,9 +8,9 @@ export default function ExpensesTable({
     onDelete,
 }) {
     return (
-        <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] shadow-xs overflow-hidden">
+        <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] shadow-xs overflow-hidden" data-component="expenses-table">
             <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
+                <table className="w-full text-left border-collapse" data-table="expenses">
                     <thead>
                         <tr className="border-b border-[#e2c6bc] text-xs uppercase text-[#733a22] bg-[#e2c6bc]/25">
                             <th className="py-3.5 px-4">Fecha</th>

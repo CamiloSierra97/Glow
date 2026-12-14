@@ -32,7 +32,7 @@ const LogInChart = ({ onLoginSuccess }) => {
   }
 
   return (
-    <Card className="w-full border-[#e2c6bc] bg-[#ffffff] shadow-xl shadow-[#733a22]/10">
+    <Card data-component="login-panel" className="w-full border-[#e2c6bc] bg-[#ffffff] shadow-xl shadow-[#733a22]/10">
       <CardHeader>
         <CardTitle className="text-lg text-[#222222]">Iniciar sesión</CardTitle>
         <CardDescription className="text-[#733a22]/80">
@@ -49,10 +49,10 @@ const LogInChart = ({ onLoginSuccess }) => {
       </CardHeader>
 
       <CardContent>
-        <form id="login-form" onSubmit={handleSubmit}>
+        <form id="login-form" onSubmit={handleSubmit} data-role="authentication-form">
           <div className="flex flex-col gap-5">
             {error && (
-              <div className="rounded-md border border-[#733a22]/30 bg-[#e2c6bc]/35 px-3 py-2 text-xs font-medium text-[#733a22]">
+              <div className="rounded-md border border-[#733a22]/30 bg-[#e2c6bc]/35 px-3 py-2 text-xs font-medium text-[#733a22]" data-role="authentication-error">
                 {error}
               </div>
             )}
@@ -63,6 +63,7 @@ const LogInChart = ({ onLoginSuccess }) => {
               </label>
               <input
                 id="email"
+                data-field="email"
                 type="email"
                 value={email}
                 onChange={(e) => {
@@ -90,6 +91,7 @@ const LogInChart = ({ onLoginSuccess }) => {
               </div>
               <input
                 id="password"
+                data-field="password"
                 type="password"
                 value={password}
                 onChange={(e) => {
@@ -108,6 +110,7 @@ const LogInChart = ({ onLoginSuccess }) => {
 
       <CardFooter className="flex-col gap-2.5 border-t border-[#e2c6bc]/70 bg-[#f2f2f2]/80">
         <button
+          data-role="submit-login"
           type="submit"
           form="login-form"
           disabled={isLoading}
@@ -116,6 +119,7 @@ const LogInChart = ({ onLoginSuccess }) => {
           {isLoading ? "Verificando..." : "Ingresar"}
         </button>
         <button
+          data-role="login-with-google"
           type="button"
           disabled={isLoading}
           className="inline-flex h-9 w-full cursor-pointer items-center justify-center gap-2 rounded-md border border-[#e2c6bc] bg-[#ffffff] px-4 py-2 text-sm font-medium text-[#222222] shadow-2xs transition-colors hover:bg-[#e2c6bc]/25 disabled:opacity-50"

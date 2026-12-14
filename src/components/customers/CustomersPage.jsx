@@ -360,7 +360,7 @@ export default function CustomersPage({ onCreateOrderForCustomer }) {
     }
 
     return (
-        <section className="space-y-5 text-[#222222]">
+        <section className="space-y-5 text-[#222222]" data-component="customers-page">
             {/* Barra de contexto y acción */}
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex flex-wrap items-center gap-2.5">
@@ -411,7 +411,7 @@ export default function CustomersPage({ onCreateOrderForCustomer }) {
 
             {/* Error */}
             {error && (
-                <div className="flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                <div className="flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" data-role="page-error">
                     <span>{error}</span>
                     <button
                         type="button"

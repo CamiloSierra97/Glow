@@ -187,7 +187,7 @@ export default function InventoryView({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5" data-component="inventory-view">
       {/* Encabezado de sección con botón Agregar producto */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
@@ -240,9 +240,10 @@ export default function InventoryView({
       </div>
 
       {/* Buscador y filtro de agotados */}
-      <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between bg-white p-3 rounded-xl border border-stone-200">
+      <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between bg-white p-3 rounded-xl border border-stone-200" data-role="inventory-filters">
         <input
           type="text"
+          data-field="product-search"
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
           placeholder="Buscar producto, variante, SKU o marca..."
@@ -252,6 +253,7 @@ export default function InventoryView({
         <label className="inline-flex items-center gap-2 text-sm text-stone-700 cursor-pointer select-none px-1">
           <input
             type="checkbox"
+            data-filter="out-of-stock"
             checked={onlyOutOfStock}
             onChange={(e) => setOnlyOutOfStock(e.target.checked)}
             className="rounded border-stone-300 text-amber-900 focus:ring-amber-800"
@@ -293,7 +295,7 @@ export default function InventoryView({
 
       {/* Tabla de inventario */}
       <div className="bg-white rounded-xl border border-stone-200 overflow-x-auto">
-        <table className="w-full text-sm text-left">
+        <table className="w-full text-sm text-left" data-table="inventory-by-brand">
           <thead className="bg-stone-50 text-stone-600 border-b border-stone-200 text-xs uppercase">
             <tr>
               <th className="py-3 px-3">Marca</th>
@@ -415,7 +417,7 @@ export default function InventoryView({
 
       {/* Modal integrado para agregar producto (si no se maneja desde el padre) */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" data-component="product-form-modal">
           <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl border border-stone-200 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-semibold text-stone-900">
@@ -430,7 +432,7 @@ export default function InventoryView({
               </button>
             </div>
 
-            <form onSubmit={handleSubmitNewProduct} className="space-y-3">
+            <form onSubmit={handleSubmitNewProduct} className="space-y-3" data-role="product-form">
               <div>
                 <label className="block text-xs font-medium text-stone-600 mb-1">
                   Marca

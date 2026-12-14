@@ -2,9 +2,9 @@ import { X } from "lucide-react";
 
 export function CashInflowsTable({ inflows, loading, formatCOP }) {
     return (
-        <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] shadow-xs overflow-hidden">
+        <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] shadow-xs overflow-hidden" data-component="cash-inflows-table">
             <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
+                <table className="w-full text-left border-collapse" data-table="cash-inflows">
                     <thead>
                         <tr className="border-b border-[#e2c6bc] text-xs uppercase text-[#733a22] bg-[#e2c6bc]/25">
                             <th className="py-3.5 px-4">Fecha abono</th>
@@ -60,7 +60,7 @@ export function CashInflowModal({
     if (!isOpen) return null;
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" data-component="cash-inflow-modal">
             <div className="w-full max-w-md rounded-2xl border border-[#e2c6bc] bg-white p-6 shadow-xl space-y-4">
                 <div className="flex items-center justify-between">
                     <h3 className="text-base font-bold text-[#222222]">
@@ -75,13 +75,14 @@ export function CashInflowModal({
                     </button>
                 </div>
 
-                <form onSubmit={onSubmit} className="space-y-3.5">
+                <form onSubmit={onSubmit} className="space-y-3.5" data-role="cash-inflow-form">
                     <div>
                         <label className="block text-xs font-semibold text-[#733a22] mb-1">
                             Fecha de ingreso
                         </label>
                         <input
                             type="date"
+                            data-field="inflow-date"
                             required
                             value={form.inflow_date}
                             onChange={(e) =>

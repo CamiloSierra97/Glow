@@ -53,19 +53,20 @@ export default function CustomerFormModal({
     }
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" data-component="customer-form-modal">
             <div className="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl">
                 <h2 className="text-lg font-semibold text-gray-900">
                     {customer ? "Editar cliente" : "Nuevo cliente"}
                 </h2>
 
-                <form onSubmit={handleSubmit} className="mt-4 space-y-3">
+                <form onSubmit={handleSubmit} className="mt-4 space-y-3" data-role="customer-form">
                     <div>
                         <label className="block text-sm font-medium text-gray-700">
                             Nombre completo
                         </label>
                         <input
                             type="text"
+                            data-field="full-name"
                             required
                             value={form.full_name}
                             onChange={(e) => updateField("full_name", e.target.value)}
@@ -80,6 +81,7 @@ export default function CustomerFormModal({
                             </label>
                             <input
                                 type="text"
+                                data-field="phone"
                                 value={form.phone}
                                 onChange={(e) => updateField("phone", e.target.value)}
                                 className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
@@ -92,6 +94,7 @@ export default function CustomerFormModal({
                             </label>
                             <input
                                 type="email"
+                                data-field="email"
                                 value={form.email}
                                 onChange={(e) => updateField("email", e.target.value)}
                                 className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
@@ -106,6 +109,7 @@ export default function CustomerFormModal({
                             </label>
                             <input
                                 type="text"
+                                data-field="city"
                                 value={form.city}
                                 onChange={(e) => updateField("city", e.target.value)}
                                 className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
@@ -118,6 +122,7 @@ export default function CustomerFormModal({
                             </label>
                             <input
                                 type="text"
+                                data-field="segment"
                                 value={form.segment}
                                 onChange={(e) => updateField("segment", e.target.value)}
                                 className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
@@ -130,6 +135,7 @@ export default function CustomerFormModal({
                             Notas
                         </label>
                         <textarea
+                            data-field="notes"
                             rows={3}
                             value={form.notes}
                             onChange={(e) => updateField("notes", e.target.value)}
@@ -137,7 +143,7 @@ export default function CustomerFormModal({
                         />
                     </div>
 
-                    {error && <p className="text-sm text-red-600">{error}</p>}
+                    {error && <p className="text-sm text-red-600" data-role="form-error">{error}</p>}
 
                     <div className="flex justify-end gap-2 pt-2">
                         <button

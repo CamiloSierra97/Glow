@@ -35,20 +35,21 @@ export default function SessionExpiredModal({
     }
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" data-component="session-expired-modal">
             <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
                 <h2 className="text-lg font-semibold text-gray-900">Sesión expirada</h2>
                 <p className="mt-1 text-sm text-gray-600">
                     Ingresa tus credenciales para continuar en Glow sin perder tu trabajo.
                 </p>
 
-                <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+                <form onSubmit={handleSubmit} className="mt-4 space-y-4" data-role="reauthentication-form">
                     <div>
                         <label className="block text-sm font-medium text-gray-700">
                             Correo electrónico
                         </label>
                         <input
                             type="email"
+                            data-field="email"
                             required
                             value={email}
                             onChange={(e) => {
@@ -65,6 +66,7 @@ export default function SessionExpiredModal({
                         </label>
                         <input
                             type="password"
+                            data-field="password"
                             required
                             value={password}
                             onChange={(e) => {
@@ -75,7 +77,7 @@ export default function SessionExpiredModal({
                         />
                     </div>
 
-                    {error && <p className="text-sm text-red-600">{error}</p>}
+                    {error && <p className="text-sm text-red-600" data-role="authentication-error">{error}</p>}
 
                     <div className="flex justify-end gap-2 pt-2">
                         <button

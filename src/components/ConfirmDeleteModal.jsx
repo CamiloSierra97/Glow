@@ -16,6 +16,7 @@ export default function ConfirmDeleteModal({
     return (
         <div
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4"
+            data-component="confirm-delete-modal"
             role="dialog"
             aria-modal="true"
             aria-labelledby="confirm-delete-title"
@@ -63,7 +64,7 @@ export default function ConfirmDeleteModal({
                 </div>
 
                 {/* Acciones */}
-                <div className="px-5 py-3.5 border-t border-[#e2c6bc]/70 bg-white flex items-center justify-end gap-2">
+                <div className="px-5 py-3.5 border-t border-[#e2c6bc]/70 bg-white flex items-center justify-end gap-2" data-role="modal-actions">
                     <button
                         type="button"
                         disabled={loading}

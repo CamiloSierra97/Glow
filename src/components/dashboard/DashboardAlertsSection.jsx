@@ -22,7 +22,7 @@ export default function DashboardAlertsSection({
     };
 
     return (
-        <div className="rounded-2xl border border-[#e2c6bc] bg-white p-5 shadow-xs space-y-4">
+        <div className="rounded-2xl border border-[#e2c6bc] bg-white p-5 shadow-xs space-y-4" data-component="dashboard-alerts">
             <h2 className="text-sm font-bold text-[#222222] flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 text-[#a86d43]" />
                 Alertas de operación
@@ -30,6 +30,7 @@ export default function DashboardAlertsSection({
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
                 <button
+                data-alert="out-of-stock"
                     type="button"
                     onClick={() => onNavigateTab?.("inventory")}
                     className="text-left rounded-xl border border-rose-200 bg-rose-50/60 p-3 hover:bg-rose-50 transition cursor-pointer"
@@ -43,6 +44,7 @@ export default function DashboardAlertsSection({
                 </button>
 
                 <button
+                data-alert="low-stock"
                     type="button"
                     onClick={() => onNavigateTab?.("inventory")}
                     className="text-left rounded-xl border border-amber-200 bg-amber-50/70 p-3 hover:bg-amber-50 transition cursor-pointer"
@@ -54,6 +56,7 @@ export default function DashboardAlertsSection({
                 </button>
 
                 <button
+                data-alert="pending-payouts"
                     type="button"
                     onClick={() => onNavigateTab?.("orders")}
                     className="text-left rounded-xl border border-[#e2c6bc] bg-[#e2c6bc]/20 p-3 hover:bg-[#e2c6bc]/35 transition cursor-pointer"
@@ -67,6 +70,7 @@ export default function DashboardAlertsSection({
                 </button>
 
                 <button
+                data-alert="missing-pricing"
                     type="button"
                     onClick={() => onNavigateTab?.("inventory")}
                     className="text-left rounded-xl border border-[#e2c6bc] bg-[#f8f6f5] p-3 hover:bg-[#e2c6bc]/20 transition cursor-pointer"

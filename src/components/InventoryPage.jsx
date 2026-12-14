@@ -327,7 +327,7 @@ export default function InventoryPage({ onAddProduct, onCreateProduct, initialIs
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" data-component="inventory-page">
       {/* Barra de contexto y acción */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -481,11 +481,12 @@ export default function InventoryPage({ onAddProduct, onCreateProduct, initialIs
       </div>
 
       {/* Filtros */}
-      <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-4 shadow-xs flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
+      <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-4 shadow-xs flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between" data-role="inventory-filters">
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-[#733a22]/70 absolute left-3.5 top-2.5" />
           <input
             type="text"
+            data-field="product-search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Buscar producto, variante, SKU o marca..."
@@ -495,6 +496,7 @@ export default function InventoryPage({ onAddProduct, onCreateProduct, initialIs
 
         <div className="flex flex-wrap gap-3 items-center">
           <select
+            data-filter="product-brand"
             value={selectedBrand}
             onChange={(e) => setSelectedBrand(e.target.value)}
             className="bg-white border border-[#e2c6bc] rounded-xl px-3 py-2 text-sm text-[#222222] focus:outline-none focus:border-[#a86d43]"
@@ -509,6 +511,7 @@ export default function InventoryPage({ onAddProduct, onCreateProduct, initialIs
           <label className="flex items-center gap-2 text-sm text-[#733a22] font-medium cursor-pointer select-none px-2">
             <input
               type="checkbox"
+              data-filter="out-of-stock"
               checked={onlyOutOfStock}
               onChange={(e) => setOnlyOutOfStock(e.target.checked)}
               className="rounded border-[#e2c6bc] accent-[#a86d43]"
@@ -521,7 +524,7 @@ export default function InventoryPage({ onAddProduct, onCreateProduct, initialIs
       {/* Tabla */}
       <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] shadow-xs">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse table-fixed min-w-255">
+          <table className="w-full text-left border-collapse table-fixed min-w-255" data-table="inventory">
             <thead>
               <tr className="border-b border-[#e2c6bc] text-xs uppercase text-[#733a22] bg-[#e2c6bc]/25">
                 <th className="py-3.5 px-4">Marca</th>
@@ -678,7 +681,7 @@ export default function InventoryPage({ onAddProduct, onCreateProduct, initialIs
 
       {/* Modal para agregar o editar producto */}
       {isProductModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" data-component="product-form-modal">
           <div className="w-full max-w-md rounded-2xl border border-[#e2c6bc] bg-white p-6 shadow-xl space-y-4">
             <div className="flex items-center justify-between">
               <div>
@@ -701,7 +704,7 @@ export default function InventoryPage({ onAddProduct, onCreateProduct, initialIs
               </button>
             </div>
 
-            <form onSubmit={handleSaveProduct} className="space-y-3.5">
+            <form onSubmit={handleSaveProduct} className="space-y-3.5" data-role="product-form">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-[#733a22] mb-1">

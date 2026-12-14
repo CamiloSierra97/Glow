@@ -52,8 +52,8 @@ export default function DashboardJoinsAndUtilsSection({
     };
 
     return (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            <div className="lg:col-span-2 rounded-2xl border border-[#e2c6bc] bg-white p-5 shadow-xs space-y-3">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4" data-component="dashboard-joins-and-utils">
+            <div className="lg:col-span-2 rounded-2xl border border-[#e2c6bc] bg-white p-5 shadow-xs space-y-3" data-panel="joined-data">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                         <h3 className="text-sm font-bold text-[#222222] flex items-center gap-2">
@@ -66,6 +66,7 @@ export default function DashboardJoinsAndUtilsSection({
                     </div>
 
                     <button
+                        data-role="export-joined-data"
                         type="button"
                         onClick={handleExportCSV}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#e2c6bc] text-xs font-semibold text-[#733a22] hover:bg-[#e2c6bc]/25 cursor-pointer"
@@ -76,7 +77,7 @@ export default function DashboardJoinsAndUtilsSection({
                 </div>
 
                 <div className="overflow-x-auto max-h-72 overflow-y-auto">
-                    <table className="w-full text-left border-collapse text-xs">
+                    <table className="w-full text-left border-collapse text-xs" data-table="joined-orders">
                         <thead>
                             <tr className="border-b border-[#e2c6bc] text-[#733a22] uppercase">
                                 <th className="py-2 pr-2">Fecha</th>

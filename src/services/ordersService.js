@@ -39,13 +39,16 @@ function prepareOrderPayload(payload) {
         orderDate,
         status: payload.status,
     });
+    const isNonRevenue = isNonRevenueOrderStatus(payload.status);
     const gatewayFeeValue =
+        isNonRevenue ||
         payload.gateway_fee === undefined ||
         payload.gateway_fee === null ||
         payload.gateway_fee === ""
             ? financials.gateway_fee
             : payload.gateway_fee;
     const netAmountValue =
+        isNonRevenue ||
         payload.net_amount === undefined ||
         payload.net_amount === null ||
         payload.net_amount === ""
@@ -74,17 +77,23 @@ function prepareOrderPayload(payload) {
             min: 0,
             field: "El valor neto del pedido",
         }),
-        payout_status: payload.payout_status ?? financials.payout_status,
-        expected_payout_date: toIsoDateOrNull(
-            payload.expected_payout_date !== undefined
-                ? payload.expected_payout_date
-                : financials.expected_payout_date
-        ),
-        payout_date: toIsoDateOrNull(
-            payload.payout_date !== undefined
-                ? payload.payout_date
-                : financials.payout_date
-        ),
+        payout_status: isNonRevenue
+            ? financials.payout_status
+            : payload.payout_status ?? financials.payout_status,
+        expected_payout_date: isNonRevenue
+            ? null
+            : toIsoDateOrNull(
+                  payload.expected_payout_date !== undefined
+                      ? payload.expected_payout_date
+                      : financials.expected_payout_date
+              ),
+        payout_date: isNonRevenue
+            ? null
+            : toIsoDateOrNull(
+                  payload.payout_date !== undefined
+                      ? payload.payout_date
+                      : financials.payout_date
+              ),
     };
 }
 

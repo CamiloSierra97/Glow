@@ -42,7 +42,7 @@ export default function DashboardLayout({ user, onLogout, children }) {
   );
 
   return (
-    <div className="min-h-screen bg-[#f2f2f2] text-[#222222] flex">
+    <div data-component="dashboard-layout" className="min-h-screen bg-[#f2f2f2] text-[#222222] flex">
       {/* Sidebar fijo */}
       <aside className="w-64 bg-[#ffffff] border-r border-[#e2c6bc] flex flex-col justify-between sticky top-0 h-screen">
         <div>
@@ -60,13 +60,14 @@ export default function DashboardLayout({ user, onLogout, children }) {
           </div>
 
           {/* Menú */}
-          <nav className="p-3 space-y-1">
+          <nav className="p-3 space-y-1" data-role="primary-navigation">
             {visibleNav.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
               return (
                 <button
                   key={item.id}
+                  data-nav-item={item.id}
                   onClick={() => navigateToTab(item.id)}
                   className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer ${isActive
                     ? "bg-[#a86d43] text-white shadow-xs"
@@ -98,6 +99,7 @@ export default function DashboardLayout({ user, onLogout, children }) {
           </div>
 
           <button
+            data-role="logout"
             onClick={onLogout}
             className="w-full flex items-center justify-center gap-2 rounded-lg border border-[#e2c6bc] bg-white py-2 text-xs font-medium text-[#733a22] hover:bg-[#e2c6bc]/25 transition cursor-pointer"
           >
@@ -117,7 +119,7 @@ export default function DashboardLayout({ user, onLogout, children }) {
         </header>
 
         {/* Contenido dinámico */}
-        <main className="p-6 max-w-7xl w-full mx-auto space-y-6">
+        <main className="p-6 max-w-7xl w-full mx-auto space-y-6" data-role="page-content">
           {children ? (
             children(activeTab, navigateToTab)
           ) : (
@@ -159,7 +161,7 @@ export default function DashboardLayout({ user, onLogout, children }) {
 
 function StatCard({ title, value, subtitle, icon: Icon }) {
   return (
-    <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-5 shadow-xs">
+    <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-5 shadow-xs" data-component="dashboard-stat-card">
       <div className="flex items-center justify-between text-[#733a22]">
         <span className="text-xs font-semibold uppercase tracking-wide">
           {title}

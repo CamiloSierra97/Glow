@@ -63,7 +63,7 @@ export default function CustomerDetailDrawer({
     }
 
     return (
-        <aside className="fixed inset-y-0 right-0 z-40 w-full max-w-md overflow-y-auto bg-white p-6 shadow-2xl">
+        <aside className="fixed inset-y-0 right-0 z-40 w-full max-w-md overflow-y-auto bg-white p-6 shadow-2xl" data-component="customer-detail-drawer">
             <div className="flex items-center justify-between border-b pb-3">
                 <h2 className="text-lg font-semibold text-gray-900">
                     {customer.full_name}
@@ -77,7 +77,7 @@ export default function CustomerDetailDrawer({
                 </button>
             </div>
 
-            <form onSubmit={handleSaveNotes} className="mt-4 space-y-2">
+            <form onSubmit={handleSaveNotes} className="mt-4 space-y-2" data-role="customer-notes-form">
                 <label className="block text-sm font-medium text-gray-700">
                     Notas internas
                 </label>
@@ -88,7 +88,7 @@ export default function CustomerDetailDrawer({
                     className="w-full rounded-lg border border-gray-300 p-2 text-sm"
                 />
                 <div className="flex items-center justify-between">
-                    <span className="text-xs text-gray-500">{notesFeedback}</span>
+                    <span className="text-xs text-gray-500" data-role="form-feedback">{notesFeedback}</span>
                     <button
                         type="submit"
                         disabled={savingNotes}
@@ -108,7 +108,7 @@ export default function CustomerDetailDrawer({
                 ) : orders.length === 0 ? (
                     <p className="mt-2 text-sm text-gray-500">Sin pedidos registrados.</p>
                 ) : (
-                    <ul className="mt-2 divide-y text-sm">
+                    <ul className="mt-2 divide-y text-sm" data-role="customer-orders">
                         {orders.map((order) => (
                             <li key={order.id} className="py-2 flex justify-between">
                                 <span>#{order.id}</span>

@@ -709,7 +709,7 @@ export default function DashboardPage({ onNavigateTab, onSelectConsistencyAlert 
     };
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-6" data-component="dashboard-page">
             <DashboardFiltersBar
                 periodType={periodType}
                 setPeriodType={setPeriodType}
@@ -741,12 +741,12 @@ export default function DashboardPage({ onNavigateTab, onSelectConsistencyAlert 
             />
 
             {error && (
-                <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800">
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800" data-role="page-error">
                     {error}
                 </div>
             )}
 
-            <div className="space-y-6">
+            <div className="space-y-6" data-role="dashboard-sections">
                 {sectionOrder.map((sectionId) => {
                     if (!visibleSections[sectionId]) return null;
                     const isDragOver = dragOverSection === sectionId;
@@ -754,6 +754,7 @@ export default function DashboardPage({ onNavigateTab, onSelectConsistencyAlert 
                     return (
                         <div
                             key={sectionId}
+                            data-section={sectionId}
                             draggable={editMode}
                             onDragStart={() => handleDragStart(sectionId)}
                             onDragOver={(e) => handleDragOver(e, sectionId)}

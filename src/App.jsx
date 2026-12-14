@@ -162,7 +162,7 @@ function App() {
   }
 
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#f2f2f2] px-4 text-[#222222]">
+    <div data-component="application-login" className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#f2f2f2] px-4 text-[#222222]">
       <div className="absolute inset-0 bg-[linear-gradient(to_right,#e2c6bc66_1px,transparent_1px),linear-gradient(to_bottom,#e2c6bc66_1px,transparent_1px)] bg-size-[4rem_4rem] mask-[radial-gradient(ellipse_65%_55%_at_50%_50%,#000_70%,transparent_100%)]" />
       <div className="pointer-events-none absolute -top-24 left-1/3 h-96 w-96 rounded-full bg-[#e2c6bc]/55 blur-3xl" />
       <div className="pointer-events-none absolute -bottom-24 right-1/3 h-96 w-96 rounded-full bg-[#a86d43]/20 blur-3xl" />
@@ -189,7 +189,7 @@ function App() {
         </p>
       </div>
 
-      <footer className="relative z-10 mt-8 w-full max-w-md border-t border-[#e2c6bc] pt-4 text-center">
+      <footer data-role="application-footer" className="relative z-10 mt-8 w-full max-w-md border-t border-[#e2c6bc] pt-4 text-center">
         <div className="flex flex-col items-center justify-between gap-2 text-xs text-[#733a22] sm:flex-row">
           <p className="font-medium text-[#222222]">
             © 2026 Glow Cosméticos

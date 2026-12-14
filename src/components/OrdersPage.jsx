@@ -86,6 +86,7 @@ function OrderStatusConfirmationModal({ change, loading, onCancel, onConfirm }) 
     return (
         <div
             className="fixed inset-0 z-60 flex items-center justify-center bg-[#222222]/45 p-4 backdrop-blur-[1px]"
+            data-component="order-status-confirmation"
             role="dialog"
             aria-modal="true"
             aria-labelledby="confirm-order-status-title"
@@ -212,7 +213,7 @@ function OrderDetailView({
 
     if (!order) {
         return (
-            <section className="rounded-2xl border border-[#e2c6bc] bg-white p-8 text-center">
+            <section className="rounded-2xl border border-[#e2c6bc] bg-white p-8 text-center" data-component="order-detail-state">
                 {loading ? (
                     <Loader2 className="mx-auto h-6 w-6 animate-spin text-[#a86d43]" />
                 ) : (
@@ -234,7 +235,7 @@ function OrderDetailView({
     }
 
     return (
-        <section className="space-y-5 text-[#222222]">
+        <section className="space-y-5 text-[#222222]" data-component="order-detail">
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <button
@@ -256,6 +257,7 @@ function OrderDetailView({
                     Estado
                     <select
                         value={String(order.status || "Pendiente")}
+                        data-field="order-status"
                         onChange={(event) => onStatusChange(order.id, event.target.value)}
                         className="rounded-xl border border-[#e2c6bc] bg-white px-3 py-2 text-sm text-[#222222]"
                     >
@@ -327,7 +329,7 @@ function OrderDetailView({
                             </p>
                         ) : (
                             <div className="overflow-x-auto">
-                                <table className="w-full text-left text-sm">
+                                <table className="w-full text-left text-sm" data-table="order-items">
                                     <thead className="bg-[#f2f2f2]/70 text-xs uppercase text-[#733a22]">
                                         <tr>
                                             <th className="px-4 py-3">Producto / SKU</th>
@@ -449,7 +451,7 @@ function OrderDetailView({
 
 function DetailField({ label, value }) {
     return (
-        <div>
+        <div data-component="order-detail-field">
             <dt className="text-[11px] font-semibold uppercase text-[#733a22]/70">{label}</dt>
             <dd className="wrap-break-word font-medium">{value || "—"}</dd>
         </div>
@@ -458,7 +460,7 @@ function DetailField({ label, value }) {
 
 function MoneyField({ label, value, strong = false }) {
     return (
-        <div>
+        <div data-component="order-money-field">
             <p className="text-[11px] font-semibold uppercase text-[#733a22]/70">{label}</p>
             <p className={strong ? "font-bold text-[#733a22]" : "font-medium"}>
                 {formatCOP(value ?? 0)}
@@ -1410,7 +1412,7 @@ export default function OrdersPage({ preselectedCustomer }) {
 
     if (detailOrderId) {
         return (
-            <section className="space-y-5">
+            <section className="space-y-5" data-component="order-detail-page">
                 <OrderDetailView
                     order={selectedOrder}
                     items={detailItems}
@@ -1437,7 +1439,7 @@ export default function OrdersPage({ preselectedCustomer }) {
     }
 
     return (
-        <section className="space-y-5 text-[#222222]">
+        <section className="space-y-5 text-[#222222]" data-component="orders-page">
             {/* Resumen financiero de pedidos */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-4 shadow-xs">
@@ -1484,7 +1486,7 @@ export default function OrdersPage({ preselectedCustomer }) {
             </div>
 
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2" data-role="order-actions">
                     <p className="text-xs text-[#733a22]/85 sm:text-sm">
                         Control de ventas, comisiones y liquidaciones de pasarela.
                     </p>
@@ -1527,12 +1529,13 @@ export default function OrdersPage({ preselectedCustomer }) {
             </div>
 
             {/* Filtros */}
-            <div className="space-y-3 rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-4 shadow-xs">
+            <div className="space-y-3 rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-4 shadow-xs" data-role="order-filters">
                 {/* Fila 1: Buscador + Rango de fechas + Limpiar */}
                 <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
                     <div className="flex-1">
                         <input
                             type="text"
+                            data-field="order-search"
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
                             placeholder="Buscar por cliente, teléfono, ciudad, referencia o nota..."
@@ -1547,6 +1550,7 @@ export default function OrdersPage({ preselectedCustomer }) {
                             </span>
                             <input
                                 type="date"
+                                data-field="order-date-from"
                                 aria-label="Desde"
                                 value={dateFrom}
                                 onChange={(e) => setDateFrom(e.target.value)}
@@ -1560,6 +1564,7 @@ export default function OrdersPage({ preselectedCustomer }) {
                             </span>
                             <input
                                 type="date"
+                                data-field="order-date-to"
                                 aria-label="Hasta"
                                 value={dateTo}
                                 onChange={(e) => setDateTo(e.target.value)}
@@ -1583,6 +1588,7 @@ export default function OrdersPage({ preselectedCustomer }) {
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
                     <select
                         aria-label="Estado del pedido"
+                        data-filter="order-status"
                         value={statusFilter}
                         onChange={(e) => setStatusFilter(e.target.value)}
                         className={SELECT_CLASS}
@@ -1597,6 +1603,7 @@ export default function OrdersPage({ preselectedCustomer }) {
 
                     <select
                         aria-label="Estado de cobro"
+                        data-filter="payout-status"
                         value={payoutFilter}
                         onChange={(e) => setPayoutFilter(e.target.value)}
                         className={SELECT_CLASS}
@@ -1609,6 +1616,7 @@ export default function OrdersPage({ preselectedCustomer }) {
 
                     <select
                         aria-label="Método de pago"
+                        data-filter="payment-method"
                         value={paymentFilter}
                         onChange={(e) => setPaymentFilter(e.target.value)}
                         className={SELECT_CLASS}
@@ -1623,6 +1631,7 @@ export default function OrdersPage({ preselectedCustomer }) {
 
                     <select
                         aria-label="Canal de venta"
+                        data-filter="sales-channel"
                         value={channelFilter}
                         onChange={(e) => setChannelFilter(e.target.value)}
                         className={SELECT_CLASS}
@@ -1676,7 +1685,7 @@ export default function OrdersPage({ preselectedCustomer }) {
                     </div>
                 ) : (
                     <div className="overflow-x-auto">
-                        <table className="w-full min-w-245 table-fixed border-collapse text-left text-sm">
+                        <table className="w-full min-w-245 table-fixed border-collapse text-left text-sm" data-table="orders">
                             <colgroup>
                                 <col className="w-[12%]" />
                                 <col className="w-[18%]" />
@@ -1770,6 +1779,7 @@ export default function OrdersPage({ preselectedCustomer }) {
                                             </td>
                                             <td className="px-4 py-3.5 whitespace-nowrap">
                                                 <select
+                                                    data-field="order-status"
                                                     value={String(order.status || "Pagado")}
                                                     onChange={(e) => handleStatusChange(order.id, e.target.value)}
                                                     disabled={updatingOrderStatus}
@@ -1830,9 +1840,9 @@ export default function OrdersPage({ preselectedCustomer }) {
                             </button>
                         </div>
 
-                        <form onSubmit={handleSubmitOrder} className="space-y-4 overflow-y-auto p-5">
+                        <form onSubmit={handleSubmitOrder} className="space-y-4 overflow-y-auto p-5" data-role="order-form">
                             {formError && (
-                                <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700">
+                                <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700" data-role="form-error">
                                     {formError}
                                 </div>
                             )}
@@ -2172,7 +2182,7 @@ export default function OrdersPage({ preselectedCustomer }) {
                             </button>
                         </div>
 
-                        <form onSubmit={handleConfirmSettle} className="space-y-4 overflow-y-auto p-5">
+                        <form onSubmit={handleConfirmSettle} className="space-y-4 overflow-y-auto p-5" data-role="payout-settlement-form">
                             {settleError && (
                                 <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700">
                                     {settleError}
@@ -2357,6 +2367,7 @@ export default function OrdersPage({ preselectedCustomer }) {
             {pendingStatusChange && (
                 <div
                     className="fixed inset-0 z-60 flex items-center justify-center bg-[#222222]/45 p-4 backdrop-blur-[1px]"
+                data-component="order-status-confirmation"
                     role="dialog"
                     aria-modal="true"
                     aria-labelledby="confirm-order-status-title"

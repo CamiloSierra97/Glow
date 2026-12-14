@@ -124,6 +124,35 @@ test("createOrder calcula financieros y usa on_conflict cuando hay wc_order_numb
     assert.equal(calls[1].body.net_amount, 80000);
 });
 
+test("createOrder fuerza los campos financieros a No aplica para devoluciones", async () => {
+    let postedBody = null;
+    setMockRest({
+        async post(_url, body) {
+            postedBody = body;
+            return { data: [{ id: "ord-returned", ...body }] };
+        },
+    });
+
+    const { createOrder } = await loadOrdersService();
+    await createOrder({
+        total_amount: 85000,
+        payment_method: "PSE",
+        order_date: "2026-12-09",
+        status: "Devolución",
+        gateway_fee: 2244,
+        net_amount: 82756,
+        payout_status: "Recibido",
+        expected_payout_date: "2026-12-11",
+        payout_date: "2026-12-11",
+    });
+
+    assert.equal(postedBody.gateway_fee, 0);
+    assert.equal(postedBody.net_amount, 0);
+    assert.equal(postedBody.payout_status, "No aplica");
+    assert.equal(postedBody.expected_payout_date, null);
+    assert.equal(postedBody.payout_date, null);
+});
+
 test("createOrder rechaza valores financieros negativos o no finitos", async () => {
     let postCalls = 0;
     setMockRest({

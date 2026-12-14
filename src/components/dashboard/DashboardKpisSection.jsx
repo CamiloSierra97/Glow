@@ -24,7 +24,7 @@ export function KpiCard({
                 : "text-[#222222]";
 
     return (
-        <div className="rounded-2xl border border-[#e2c6bc] bg-white p-5 shadow-xs">
+        <div className="rounded-2xl border border-[#e2c6bc] bg-white p-5 shadow-xs" data-component="dashboard-kpi">
             <div className="flex items-center justify-between text-[#733a22]">
                 <span className="text-xs font-semibold uppercase tracking-wide">{title}</span>
                 <div className="p-2 rounded-lg bg-[#e2c6bc]/35 text-[#a86d43]">
@@ -39,7 +39,7 @@ export function KpiCard({
 
 export function DashboardMainKpis({ metrics }) {
     return (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" data-component="dashboard-main-kpis">
             <KpiCard
                 title="Ventas Netas"
                 value={formatCOP(metrics.netSales)}
@@ -89,7 +89,7 @@ export function DashboardDiscountsAndProfitKpis({ metrics }) {
                 : "default";
 
     return (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" data-component="dashboard-profit-kpis">
             <KpiCard
                 title="Descuentos Otorgados"
                 value={formatCOP(metrics.totalDiscounts)}

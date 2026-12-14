@@ -24,7 +24,7 @@ export default function ExpensesToolbar({
     onOpenCreateInflow,
 }) {
     return (
-        <div className="space-y-4">
+        <div className="space-y-4" data-component="expenses-toolbar">
             {/* Barra de contexto y acciones */}
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2">
@@ -40,6 +40,7 @@ export default function ExpensesToolbar({
 
                 <div className="flex flex-wrap items-center gap-2">
                     <button
+                        data-action="create-inflow"
                         type="button"
                         onClick={onOpenCreateInflow}
                         className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-[#733a22] bg-white hover:bg-[#e2c6bc]/25 text-[#733a22] text-sm font-medium transition cursor-pointer shrink-0"
@@ -49,6 +50,7 @@ export default function ExpensesToolbar({
                     </button>
 
                     <button
+                        data-action="create-expense"
                         type="button"
                         onClick={onOpenCreateExpense}
                         className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#733a22] hover:bg-[#5c2d19] text-white text-sm font-medium transition shadow-xs cursor-pointer shrink-0"
@@ -119,10 +121,11 @@ export default function ExpensesToolbar({
             )}
 
             {/* Filtros de búsqueda y mes */}
-            <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-4 shadow-xs flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
+            <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-4 shadow-xs flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between" data-role="expense-filters">
                 <div className="relative flex-1">
                     <Search className="w-4 h-4 text-[#733a22]/70 absolute left-3.5 top-2.5" />
                     <input
+                        data-field="expense-search"
                         type="text"
                         value={search}
                         onChange={(e) => onSearchChange(e.target.value)}
@@ -137,6 +140,7 @@ export default function ExpensesToolbar({
 
                 <div className="flex flex-wrap items-center gap-3">
                     <select
+                        data-filter="expense-month"
                         value={selectedMonth}
                         onChange={(e) => onMonthChange(e.target.value)}
                         className="bg-white border border-[#e2c6bc] rounded-xl px-3 py-2 text-sm text-[#222222] focus:outline-none focus:border-[#a86d43]"

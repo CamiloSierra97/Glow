@@ -27,13 +27,14 @@ function ChartTypeSwitcher({ value, onChange }) {
     ];
 
     return (
-        <div className="inline-flex rounded-xl border border-[#e2c6bc] p-0.5 bg-[#f8f6f5]">
+        <div className="inline-flex rounded-xl border border-[#e2c6bc] p-0.5 bg-[#f8f6f5]" data-control="chart-type">
             {options.map((opt) => {
                 const Icon = opt.icon;
                 const active = value === opt.id;
                 return (
                     <button
                         key={opt.id}
+                        data-chart-type={opt.id}
                         type="button"
                         onClick={() => onChange(opt.id)}
                         className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${active
@@ -209,8 +210,8 @@ export default function DashboardChartsSection({
     };
 
     return (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div className="rounded-2xl border border-[#e2c6bc] bg-white p-5 shadow-xs">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4" data-component="dashboard-charts">
+            <div className="rounded-2xl border border-[#e2c6bc] bg-white p-5 shadow-xs" data-chart="timeline">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                     <h3 className="text-sm font-bold text-[#222222]">
                         Ventas Netas vs. Gastos
@@ -222,14 +223,14 @@ export default function DashboardChartsSection({
                         }
                     />
                 </div>
-                <div className="h-72 w-full">
+                <div className="h-72 w-full" data-role="timeline-chart-canvas">
                     <ResponsiveContainer width="100%" height="100%">
                         {renderTimelineChart()}
                     </ResponsiveContainer>
                 </div>
             </div>
 
-            <div className="rounded-2xl border border-[#e2c6bc] bg-white p-5 shadow-xs">
+            <div className="rounded-2xl border border-[#e2c6bc] bg-white p-5 shadow-xs" data-chart="brands">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                     <h3 className="text-sm font-bold text-[#222222]">
                         Venta Neta por Marca / Línea
@@ -241,7 +242,7 @@ export default function DashboardChartsSection({
                         }
                     />
                 </div>
-                <div className="h-72 w-full">
+                <div className="h-72 w-full" data-role="brand-chart-canvas">
                     <ResponsiveContainer width="100%" height="100%">
                         {renderBrandChart()}
                     </ResponsiveContainer>

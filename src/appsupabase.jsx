@@ -26,13 +26,14 @@ function App() {
 
   if (user) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-[#f2f2f2] p-4 text-[#222222]">
+      <div data-component="supabase-session" className="flex min-h-screen flex-col items-center justify-center bg-[#f2f2f2] p-4 text-[#222222]">
         <div className="w-full max-w-md rounded-xl border border-[#e2c6bc] bg-[#ffffff] p-6 text-center shadow-lg">
           <h1 className="text-xl font-bold text-[#222222]">¡Bienvenido a Glow!</h1>
           <p className="mt-2 text-sm text-[#733a22]">
             Sesión iniciada como: <span className="font-semibold">{user.email}</span>
           </p>
           <button
+            data-role="logout"
             onClick={handleLogout}
             className="mt-6 cursor-pointer rounded-md bg-[#a86d43] px-4 py-2 text-sm font-medium text-[#ffffff] transition-colors hover:bg-[#733a22]"
           >
@@ -44,7 +45,7 @@ function App() {
   }
 
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#f2f2f2] px-4 text-[#222222]">
+    <div data-component="supabase-login" className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#f2f2f2] px-4 text-[#222222]">
       {/* Tu código de fondo, Logo, LogInChart y Footer exactamente como lo tienes */}
       <div className="absolute inset-0 bg-[linear-gradient(to_right,#e2c6bc66_1px,transparent_1px),linear-gradient(to_bottom,#e2c6bc66_1px,transparent_1px)] bg-size[4rem_4rem] mask-[radial-gradient(ellipse_65%_55%_at_50%_50%,#000_70%,transparent_100%)]" />
       <div className="pointer-events-none absolute -top-24 left-1/3 h-96 w-96 rounded-full bg-[#e2c6bc]/55 blur-3xl" />

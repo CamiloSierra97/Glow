@@ -13,7 +13,7 @@ export default function ExpenseFormModal({
     if (!isOpen) return null;
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" data-component="expense-form-modal">
             <div className="w-full max-w-md rounded-2xl border border-[#e2c6bc] bg-white p-6 shadow-xl space-y-4">
                 <div className="flex items-center justify-between">
                     <h3 className="text-base font-bold text-[#222222]">
@@ -28,13 +28,14 @@ export default function ExpenseFormModal({
                     </button>
                 </div>
 
-                <form onSubmit={onSubmit} className="space-y-3.5">
+                <form onSubmit={onSubmit} className="space-y-3.5" data-role="expense-form">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
                             <label className="block text-xs font-semibold text-[#733a22] mb-1">
                                 Categoría
                             </label>
                             <select
+                                data-field="category"
                                 value={form.category}
                                 onChange={(e) => onChangeForm({ ...form, category: e.target.value })}
                                 className="w-full border border-[#e2c6bc] rounded-xl px-3 py-2 text-sm text-[#222222] bg-white"
@@ -53,6 +54,7 @@ export default function ExpenseFormModal({
                             </label>
                             <input
                                 type="date"
+                                data-field="expense-date"
                                 required
                                 value={form.expense_date}
                                 onChange={(e) =>
@@ -69,6 +71,7 @@ export default function ExpenseFormModal({
                         </label>
                         <input
                             type="text"
+                            data-field="reason"
                             required
                             value={form.reason}
                             onChange={(e) => onChangeForm({ ...form, reason: e.target.value })}
@@ -83,6 +86,7 @@ export default function ExpenseFormModal({
                         </label>
                         <input
                             type="text"
+                            data-field="description"
                             required
                             value={form.description}
                             onChange={(e) =>
@@ -99,6 +103,7 @@ export default function ExpenseFormModal({
                         </label>
                         <input
                             type="number"
+                            data-field="amount"
                             min="1"
                             required
                             value={form.amount}

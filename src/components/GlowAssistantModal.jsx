@@ -70,6 +70,7 @@ export default function GlowAssistantModal() {
             {/* Botón flotante contraído: solo estrellitas, despliegue fluido al hover */}
             <button
                 type="button"
+                data-role="assistant-launcher"
                 onClick={() => setIsOpen(true)}
                 aria-label="Abrir Asistente Glow"
                 title="Asistente Glow"
@@ -86,7 +87,7 @@ export default function GlowAssistantModal() {
 
             {/* Modal con entrada suave */}
             {isOpen && (
-                <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/35 backdrop-blur-xs p-4 transition-opacity duration-200">
+                <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/35 backdrop-blur-xs p-4 transition-opacity duration-200" data-component="assistant-modal">
                     <div className="glow-modal-enter w-full max-w-lg rounded-2xl border border-[#e2c6bc] bg-white shadow-xl flex flex-col max-h-[85vh] overflow-hidden">
                         {/* Header */}
                         <div className="px-5 py-3.5 border-b border-[#e2c6bc] flex items-center justify-between bg-[#f8f6f5]">
@@ -146,7 +147,7 @@ export default function GlowAssistantModal() {
                         </div>
 
                         {/* Historial de mensajes */}
-                        <div className="flex-1 overflow-y-auto p-4 space-y-3 text-xs bg-[#fdfcfb]">
+                        <div className="flex-1 overflow-y-auto p-4 space-y-3 text-xs bg-[#fdfcfb]" data-role="assistant-conversation">
                             {messages.map((m, idx) => (
                                 <div
                                     key={idx}
@@ -174,6 +175,7 @@ export default function GlowAssistantModal() {
 
                         {/* Input libre */}
                         <form
+                            data-role="assistant-prompt"
                             onSubmit={(e) => {
                                 e.preventDefault();
                                 handleSend();
@@ -181,6 +183,7 @@ export default function GlowAssistantModal() {
                             className="p-3 border-t border-[#e2c6bc] bg-white flex items-center gap-2"
                         >
                             <input
+                                data-field="assistant-prompt"
                                 type="text"
                                 value={input}
                                 onChange={(e) => setInput(e.target.value)}

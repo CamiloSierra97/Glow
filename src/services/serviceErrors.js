@@ -10,6 +10,8 @@ export async function requestSupabase(request, fallbackMessage) {
         const messages = [
             err?.response?.data?.message,
             err?.response?.data?.msg,
+            err?.response?.data?.details,
+            err?.response?.data?.hint,
             err?.message,
         ];
         const networkError =

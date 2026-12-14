@@ -88,7 +88,7 @@ export default function CustomersTable({
 
     if (loading) {
         return (
-            <div className="overflow-hidden rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-5 shadow-xs">
+            <div className="overflow-hidden rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-5 shadow-xs" data-component="customers-table" data-state="loading">
                 <div className="space-y-3">
                     {Array.from({ length: 6 }).map((_, idx) => (
                         <div
@@ -103,7 +103,7 @@ export default function CustomersTable({
 
     if (totalFiltered === 0) {
         return (
-            <div className="flex flex-col items-center justify-center rounded-2xl border border-[#e2c6bc] bg-[#ffffff] px-6 py-14 text-center shadow-xs">
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-[#e2c6bc] bg-[#ffffff] px-6 py-14 text-center shadow-xs" data-component="customers-table" data-state="empty">
                 <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#e2c6bc]/45 text-lg font-bold text-[#733a22]">
                     ?
                 </div>
@@ -128,10 +128,10 @@ export default function CustomersTable({
     const endItem = Math.min(currentPage * pageSize, totalFiltered)
 
     return (
-        <div className="overflow-hidden rounded-2xl border border-[#e2c6bc] bg-[#ffffff] shadow-xs">
+        <div className="overflow-hidden rounded-2xl border border-[#e2c6bc] bg-[#ffffff] shadow-xs" data-component="customers-table" data-state="ready">
             {/* Vista Escritorio (Tabla) */}
             <div className="hidden overflow-x-auto lg:block">
-                <table className="w-full border-collapse text-left text-sm">
+                <table className="w-full border-collapse text-left text-sm" data-table="customers-desktop">
                     <thead>
                         <tr className="border-b border-[#e2c6bc] bg-[#f2f2f2]/75 text-xs font-semibold tracking-wide text-[#733a22] uppercase">
                             <th className="px-4 py-3.5">Cliente</th>
@@ -157,6 +157,7 @@ export default function CustomersTable({
                                     key={customer.id}
                                     onClick={() => onSelectCustomer(customer)}
                                     className="cursor-pointer transition-colors hover:bg-[#e2c6bc]/18"
+                                    data-record="customer"
                                 >
                                     {/* Cliente + Documento */}
                                     <td className="px-4 py-3.5 align-top">
@@ -278,7 +279,7 @@ export default function CustomersTable({
             </div>
 
             {/* Vista Móvil / Tablet (Cards) */}
-            <div className="divide-y divide-[#e2c6bc]/60 lg:hidden">
+            <div className="divide-y divide-[#e2c6bc]/60 lg:hidden" data-list="customers-mobile">
                 {customers.map((customer) => {
                     const incomplete = hasIncompleteCustomerData(customer)
                     const notesPreview = formatNotesPreview(customer.notes)
@@ -294,6 +295,7 @@ export default function CustomersTable({
                             key={customer.id}
                             onClick={() => onSelectCustomer(customer)}
                             className="cursor-pointer space-y-2.5 p-4 transition-colors hover:bg-[#e2c6bc]/15"
+                            data-record="customer"
                         >
                             <div className="flex items-start justify-between gap-2">
                                 <div>
@@ -357,7 +359,7 @@ export default function CustomersTable({
             </div>
 
             {/* Pie de tabla / Paginación */}
-            <div className="flex flex-col items-center justify-between gap-3 border-t border-[#e2c6bc] bg-[#f2f2f2]/55 px-4 py-3 text-xs text-[#733a22] sm:flex-row">
+            <div className="flex flex-col items-center justify-between gap-3 border-t border-[#e2c6bc] bg-[#f2f2f2]/55 px-4 py-3 text-xs text-[#733a22] sm:flex-row" data-role="pagination">
                 <p>
                     Mostrando <span className="font-semibold text-[#222222]">{startItem}</span>–
                     <span className="font-semibold text-[#222222]">{endItem}</span> de{" "}

@@ -12,11 +12,12 @@ export default function CustomersToolbar({
     onResetFilters,
 }) {
     return (
-        <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-4 shadow-xs">
+        <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-4 shadow-xs" data-component="customers-toolbar">
             <div className="grid grid-cols-1 gap-3 md:grid-cols-12 md:items-center">
                 {/* Buscador principal */}
                 <div className="relative md:col-span-4">
                     <input
+                        data-field="customer-search"
                         type="text"
                         value={search}
                         onChange={(e) => onSearchChange(e.target.value)}
@@ -38,6 +39,7 @@ export default function CustomersToolbar({
                 {/* Filtro por ciudad */}
                 <div className="md:col-span-2">
                     <select
+                        data-filter="customer-city"
                         value={selectedCity}
                         onChange={(e) => onCityChange(e.target.value)}
                         aria-label="Filtrar por ciudad"
@@ -55,6 +57,7 @@ export default function CustomersToolbar({
                 {/* Segmento CRM */}
                 <div className="md:col-span-2">
                     <select
+                        data-filter="customer-segment"
                         value={segmentFilter}
                         onChange={(e) => onSegmentChange?.(e.target.value)}
                         aria-label="Filtrar por relación o compras"
@@ -69,6 +72,7 @@ export default function CustomersToolbar({
                 {/* Filtro rápido de datos incompletos */}
                 <div className="md:col-span-2">
                     <button
+                        data-filter="incomplete-customers"
                         type="button"
                         onClick={onToggleIncomplete}
                         className={`flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold transition sm:text-sm ${onlyIncomplete
@@ -87,6 +91,7 @@ export default function CustomersToolbar({
                 {/* Reset de filtros */}
                 <div className="flex justify-end md:col-span-2">
                     <button
+                        data-role="reset-customer-filters"
                         type="button"
                         onClick={onResetFilters}
                         disabled={!hasActiveFilters}
