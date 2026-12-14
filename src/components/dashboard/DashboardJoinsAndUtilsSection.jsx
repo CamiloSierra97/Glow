@@ -5,6 +5,9 @@ import { formatCOP } from "./dashboardHelpers";
 export default function DashboardJoinsAndUtilsSection({
     joinedRows,
     todayISO,
+    onOpenProduct,
+    onOpenCustomer,
+    onOpenOrder,
 }) {
     const [calcCost, setCalcCost] = useState("");
     const [calcPrice, setCalcPrice] = useState("");
@@ -81,6 +84,7 @@ export default function DashboardJoinsAndUtilsSection({
                         <thead>
                             <tr className="border-b border-[#e2c6bc] text-[#733a22] uppercase">
                                 <th className="py-2 pr-2">Fecha</th>
+                                <th className="py-2 px-2">Pedido</th>
                                 <th className="py-2 px-2">Cliente</th>
                                 <th className="py-2 px-2">Marca</th>
                                 <th className="py-2 px-2">Producto</th>
@@ -91,7 +95,7 @@ export default function DashboardJoinsAndUtilsSection({
                         <tbody className="divide-y divide-[#e2c6bc]/40">
                             {joinedRows.length === 0 ? (
                                 <tr>
-                                    <td colSpan="6" className="py-6 text-center text-[#733a22]/75">
+                                    <td colSpan="7" className="py-6 text-center text-[#733a22]/75">
                                         Sin filas cruzadas en este filtro.
                                     </td>
                                 </tr>
@@ -99,15 +103,53 @@ export default function DashboardJoinsAndUtilsSection({
                                 joinedRows.map((row) => (
                                     <tr key={row.id}>
                                         <td className="py-2 pr-2 text-[#733a22]">{row.date}</td>
+                                        <td className="py-2 px-2 font-medium">
+                                            {row.orderId ? (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => onOpenOrder?.(row.orderId)}
+                                                    aria-label={`Ver detalle del pedido ${row.orderNumber}`}
+                                                    className="text-[#733a22] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a86d43] cursor-pointer"
+                                                >
+                                                    #{row.orderNumber}
+                                                </button>
+                                            ) : (
+                                                `#${row.orderNumber}`
+                                            )}
+                                        </td>
                                         <td className="py-2 px-2 font-medium text-[#222222]">
-                                            {row.customerName}
+                                            {row.customerId ? (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => onOpenCustomer?.(row.customerId)}
+                                                    aria-label={`Ver detalle de ${row.customerName}`}
+                                                    className="text-left hover:text-[#733a22] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a86d43] cursor-pointer"
+                                                >
+                                                    {row.customerName}
+                                                </button>
+                                            ) : (
+                                                row.customerName
+                                            )}
                                         </td>
                                         <td className="py-2 px-2">
                                             <span className="rounded-full bg-[#e2c6bc]/40 px-2 py-0.5 text-[10px] font-semibold text-[#733a22]">
                                                 {row.brandName}
                                             </span>
                                         </td>
-                                        <td className="py-2 px-2 text-[#222222]">{row.productName}</td>
+                                        <td className="py-2 px-2 text-[#222222]">
+                                            {row.productId ? (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => onOpenProduct?.(row.productId)}
+                                                    aria-label={`Ver detalle de ${row.productName}`}
+                                                    className="text-left hover:text-[#733a22] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a86d43] cursor-pointer"
+                                                >
+                                                    {row.productName}
+                                                </button>
+                                            ) : (
+                                                row.productName
+                                            )}
+                                        </td>
                                         <td className="py-2 px-2 text-right">{row.qty}</td>
                                         <td className="py-2 pl-2 text-right font-bold text-[#222222]">
                                             {formatCOP(row.netValue)}

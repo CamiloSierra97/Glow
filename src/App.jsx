@@ -23,6 +23,9 @@ function App() {
     isAuthenticated() ? getCurrentProfile() : null
   )
   const [orderDraftCustomer, setOrderDraftCustomer] = useState(null)
+  const [productToOpenId, setProductToOpenId] = useState(null)
+  const [productSearchToOpen, setProductSearchToOpen] = useState("")
+  const [customerToOpenId, setCustomerToOpenId] = useState(null)
   const [sessionExpiredModal, setSessionExpiredModal] = useState({
     open: false,
     reason: "",
@@ -103,6 +106,24 @@ function App() {
               return (
                 <DashboardPage
                   onNavigateTab={(tab) => setActiveTab(tab)}
+                  onOpenProduct={(productTarget) => {
+                    if (typeof productTarget === "string") {
+                      setProductToOpenId(productTarget);
+                      setProductSearchToOpen("");
+                    } else {
+                      setProductToOpenId(null);
+                      setProductSearchToOpen(productTarget.search);
+                    }
+                    setActiveTab("inventory");
+                  }}
+                  onOpenCustomer={(customerId) => {
+                    setCustomerToOpenId(customerId);
+                    setActiveTab("customers");
+                  }}
+                  onOpenOrder={(orderId) => {
+                    window.location.hash = `orders/${encodeURIComponent(orderId)}`;
+                    setActiveTab("orders");
+                  }}
                   onSelectConsistencyAlert={(issueKey) => {
                     setInventoryIssueFilter(issueKey);
                     setActiveTab("inventory");
@@ -117,6 +138,9 @@ function App() {
                   key={inventoryIssueFilter}
                   initialIssueFilter={inventoryIssueFilter}
                   onClearIssueFilter={() => setInventoryIssueFilter("ALL")}
+                  initialProductId={productToOpenId}
+                  initialProductSearch={productSearchToOpen}
+                  onInitialProductHandled={() => setProductToOpenId(null)}
                 />
               );
             }
@@ -133,6 +157,8 @@ function App() {
             if (activeTab === "customers") {
               return (
                 <CustomersPage
+                  initialCustomerId={customerToOpenId}
+                  onInitialCustomerHandled={() => setCustomerToOpenId(null)}
                   onCreateOrderForCustomer={(customer) => {
                     setOrderDraftCustomer(customer);
                     setActiveTab("orders");

@@ -2,7 +2,12 @@ import { useMemo, useState } from "react";
 import { Award, Users } from "lucide-react";
 import { formatCOP, formatNumber } from "./dashboardHelpers";
 
-export default function DashboardRankingsSection({ topItems, topCustomers }) {
+export default function DashboardRankingsSection({
+    topItems,
+    topCustomers,
+    onOpenProduct,
+    onOpenCustomer,
+}) {
     const [customerSort, setCustomerSort] = useState("totalSpent");
     const sortedCustomers = useMemo(
         () =>
@@ -54,7 +59,22 @@ export default function DashboardRankingsSection({ topItems, topCustomers }) {
                                             {idx + 1}
                                         </td>
                                         <td className="py-2 px-2">
-                                            <p className="font-semibold text-[#222222]">{it.name}</p>
+                                            {it.productIds?.length ? (
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        onOpenProduct?.(
+                                                            it.productId || { search: it.name }
+                                                        )
+                                                    }
+                                                    aria-label={`Ver detalle de ${it.name}`}
+                                                    className="text-left font-semibold text-[#222222] hover:text-[#733a22] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a86d43] cursor-pointer"
+                                                >
+                                                    {it.name}
+                                                </button>
+                                            ) : (
+                                                <p className="font-semibold text-[#222222]">{it.name}</p>
+                                            )}
                                             <p className="text-[11px] text-[#733a22]/75">{it.brand}</p>
                                         </td>
                                         <td className="py-2 px-2 text-right font-medium">
@@ -79,7 +99,7 @@ export default function DashboardRankingsSection({ topItems, topCustomers }) {
                     <Users className="w-4 h-4 text-[#a86d43]" />
                     Principales Clientes (1 o más pedidos)
                 </h3>
-                <div className="max-h-96 min-h-0 overflow-x-auto overflow-y-auto">
+                <div className="max-h-127.25 min-h-0 overflow-x-auto overflow-y-auto">
                     <table
                         className="w-full text-left border-collapse text-xs"
                         data-table="customer-ranking"
@@ -106,7 +126,18 @@ export default function DashboardRankingsSection({ topItems, topCustomers }) {
                                             {idx + 1}
                                         </td>
                                         <td className="py-2 px-2">
-                                            <p className="font-semibold text-[#222222]">{c.name}</p>
+                                            {c.id ? (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => onOpenCustomer?.(c.id)}
+                                                    aria-label={`Ver detalle de ${c.name}`}
+                                                    className="text-left font-semibold text-[#222222] hover:text-[#733a22] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a86d43] cursor-pointer"
+                                                >
+                                                    {c.name}
+                                                </button>
+                                            ) : (
+                                                <p className="font-semibold text-[#222222]">{c.name}</p>
+                                            )}
                                             <p className="text-[11px] text-[#733a22]/75">{c.city}</p>
                                         </td>
                                         <td className="py-2 px-2 text-right font-medium">
@@ -126,7 +157,7 @@ export default function DashboardRankingsSection({ topItems, topCustomers }) {
                         Ordenar clientes por
                     </span>
                     <div
-                        className="inline-flex rounded-lg border border-[#e2c6bc] bg-[#f8f6f5] p-0.5"
+                        className="inline-flex rounded-lg border border-[#e2c6bc] bg-[#f8f6f5] p-0.5 hover:cursor-pointer"
                         role="group"
                         aria-label="Ordenar principales clientes"
                         data-control="customer-sort"
@@ -138,7 +169,7 @@ export default function DashboardRankingsSection({ topItems, topCustomers }) {
                             data-sort="total-spent"
                             className={`rounded-md px-2.5 py-1.5 text-[11px] font-semibold transition ${customerSort === "totalSpent"
                                 ? "bg-[#733a22] text-white shadow-xs"
-                                : "text-[#733a22] hover:bg-white cursor-pointer"
+                                : "text-[#733a22] hover:bg-[#e2c6bc] cursor-pointer"
                                 }`}
                         >
                             Total gastado
@@ -150,7 +181,7 @@ export default function DashboardRankingsSection({ topItems, topCustomers }) {
                             data-sort="orders-count"
                             className={`rounded-md px-2.5 py-1.5 text-[11px] font-semibold transition ${customerSort === "ordersCount"
                                 ? "bg-[#733a22] text-white shadow-xs"
-                                : "text-[#733a22] hover:bg-white"
+                                : "text-[#733a22] hover:bg-[#e2c6bc] cursor-pointer"
                                 }`}
                         >
                             Cantidad de pedidos

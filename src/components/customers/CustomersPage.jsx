@@ -19,7 +19,11 @@ function normalizeTextOrEmpty(value) {
     return cleaned === "" ? EMPTY_LABEL : cleaned
 }
 
-export default function CustomersPage({ onCreateOrderForCustomer }) {
+export default function CustomersPage({
+    onCreateOrderForCustomer,
+    initialCustomerId = null,
+    onInitialCustomerHandled,
+}) {
     const [customers, setCustomers] = useState([])
     const [orders, setOrders] = useState([])
     const [loading, setLoading] = useState(true)
@@ -251,6 +255,7 @@ export default function CustomersPage({ onCreateOrderForCustomer }) {
 
     const handleCloseDetail = () => {
         setIsDetailOpen(false)
+        onInitialCustomerHandled?.()
     }
 
     const fetchCustomerOrders = useCallback(async (customerId) => {
@@ -359,6 +364,18 @@ export default function CustomersPage({ onCreateOrderForCustomer }) {
         setCurrentPage(1)
     }
 
+    const requestedCustomer = initialCustomerId
+        ? customers.find((item) => item.id === initialCustomerId) ?? null
+        : null
+    const detailCustomer = selectedCustomer || requestedCustomer
+    const detailOpen =
+        isDetailOpen || Boolean(initialCustomerId && requestedCustomer)
+    const pageError =
+        error ||
+        (initialCustomerId && !loading && !requestedCustomer
+            ? "No se encontró el cliente seleccionado en el directorio."
+            : "")
+
     return (
         <section className="space-y-5 text-[#222222]" data-component="customers-page">
             {/* Barra de contexto y acción */}
@@ -373,13 +390,13 @@ export default function CustomersPage({ onCreateOrderForCustomer }) {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                    {typeof onCreateOrderForCustomer === "function" && selectedCustomer?.id && (
+                    {typeof onCreateOrderForCustomer === "function" && detailCustomer?.id && (
                         <button
                             type="button"
-                            onClick={() => onCreateOrderForCustomer(selectedCustomer)}
+                            onClick={() => onCreateOrderForCustomer(detailCustomer)}
                             className="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#a86d43] bg-white px-3.5 py-2.5 text-xs font-semibold text-[#733a22] transition hover:bg-[#e2c6bc]/25"
                         >
-                            + Pedido para {selectedCustomer.full_name}
+                            + Pedido para {detailCustomer.full_name}
                         </button>
                     )}
 
@@ -410,9 +427,9 @@ export default function CustomersPage({ onCreateOrderForCustomer }) {
             />
 
             {/* Error */}
-            {error && (
+            {pageError && (
                 <div className="flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" data-role="page-error">
-                    <span>{error}</span>
+                    <span>{pageError}</span>
                     <button
                         type="button"
                         onClick={fetchCustomersAndOrders}
@@ -441,9 +458,9 @@ export default function CustomersPage({ onCreateOrderForCustomer }) {
 
             {/* Panel lateral de detalle */}
             <CustomerDetailDrawer
-                key={isDetailOpen ? selectedCustomer?.id || "open" : "closed"}
-                isOpen={isDetailOpen}
-                customer={selectedCustomer}
+                key={detailOpen ? detailCustomer?.id || "open" : "closed"}
+                isOpen={detailOpen}
+                customer={detailCustomer}
                 fetchCustomerOrders={fetchCustomerOrders}
                 onSaveNotes={handleSaveCustomerNotes}
                 onClose={handleCloseDetail}

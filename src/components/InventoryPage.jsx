@@ -43,11 +43,12 @@ const EMPTY_PRODUCT_FORM = {
 };
 
 export default function InventoryPage({ onAddProduct, onCreateProduct, initialIssueFilter = "ALL",
-  onClearIssueFilter }) {
+  onClearIssueFilter, initialProductId = null, initialProductSearch = "",
+  onInitialProductHandled }) {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [actionError, setActionError] = useState("");
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialProductSearch);
   const [selectedBrand, setSelectedBrand] = useState("TODAS");
   const [onlyOutOfStock, setOnlyOutOfStock] = useState(false);
 
@@ -61,6 +62,7 @@ export default function InventoryPage({ onAddProduct, onCreateProduct, initialIs
   const [savingProduct, setSavingProduct] = useState(false);
   const [productForm, setProductForm] = useState(EMPTY_PRODUCT_FORM);
   const [issueFilter, setIssueFilter] = useState(initialIssueFilter || "ALL");
+  const [productToView, setProductToView] = useState(null);
 
   const loadInventory = async () => {
     setLoading(true);
@@ -230,6 +232,20 @@ export default function InventoryPage({ onAddProduct, onCreateProduct, initialIs
 
   const kpiCostMarkupPct =
     kpis.investment > 0 ? (kpis.profit / kpis.investment) * 100 : 0;
+  const requestedProduct = initialProductId
+    ? products.find((item) => item.id === initialProductId) ?? null
+    : null;
+  const displayedProduct = productToView || requestedProduct;
+  const visibleActionError =
+    actionError ||
+    (initialProductId && !loading && !requestedProduct
+      ? "No se encontró el producto seleccionado en el inventario."
+      : "");
+
+  const closeProductDetail = () => {
+    setProductToView(null);
+    if (initialProductId) onInitialProductHandled?.();
+  };
 
   const preview = useMemo(() => {
     const qty = Number(productForm.stock_qty || 0);
@@ -366,12 +382,17 @@ export default function InventoryPage({ onAddProduct, onCreateProduct, initialIs
         </button>
       </div>
 
-      {actionError && (
+      {visibleActionError && (
         <div className="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800">
-          <span>{actionError}</span>
+          <span>{visibleActionError}</span>
           <button
             type="button"
-            onClick={() => setActionError("")}
+            onClick={() => {
+              setActionError("");
+              if (initialProductId && !requestedProduct) {
+                onInitialProductHandled?.();
+              }
+            }}
             className="font-semibold underline cursor-pointer"
           >
             Cerrar
@@ -575,7 +596,14 @@ export default function InventoryPage({ onAddProduct, onCreateProduct, initialIs
                         </span>
                       </td>
                       <td className="py-3 px-4 font-medium text-[#222222] wrap-break-word">
-                        {p.name ?? "—"}
+                        <button
+                          type="button"
+                          onClick={() => setProductToView(p)}
+                          aria-label={`Ver detalle de ${p.name ?? "producto"}`}
+                          className="text-left hover:text-[#733a22] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a86d43] cursor-pointer"
+                        >
+                          {p.name ?? "—"}
+                        </button>
                       </td>
                       <td className="py-3 px-4 text-[#733a22]/80 wrap-break-word text-xs">
                         <div>{p.variant_name ?? "—"}</div>
@@ -678,6 +706,86 @@ export default function InventoryPage({ onAddProduct, onCreateProduct, initialIs
           </table>
         </div>
       </div>
+
+      {displayedProduct && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          data-component="product-detail-modal"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeProductDetail();
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="product-detail-title"
+            className="w-full max-w-lg rounded-2xl border border-[#e2c6bc] bg-white p-6 shadow-xl space-y-5"
+          >
+            <header className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#a86d43]">
+                  Detalle del producto
+                </p>
+                <h2 id="product-detail-title" className="text-lg font-bold text-[#222222]">
+                  {displayedProduct.name ?? "Producto"}
+                </h2>
+                <p className="text-xs text-[#733a22]/75">
+                  {getBrandLabel(displayedProduct)}
+                  {displayedProduct.variant_name ? ` · ${displayedProduct.variant_name}` : ""}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeProductDetail}
+                className="text-xs font-medium text-[#733a22] hover:underline cursor-pointer"
+              >
+                Cerrar
+              </button>
+            </header>
+
+            <dl className="grid grid-cols-2 gap-3 text-sm">
+              <div className="rounded-xl border border-[#e2c6bc]/70 bg-[#f8f6f5] p-3">
+                <dt className="text-xs text-[#733a22]/75">SKU</dt>
+                <dd className="mt-1 font-semibold text-[#222222]">{displayedProduct.sku || "—"}</dd>
+              </div>
+              <div className="rounded-xl border border-[#e2c6bc]/70 bg-[#f8f6f5] p-3">
+                <dt className="text-xs text-[#733a22]/75">Stock disponible</dt>
+                <dd className="mt-1 font-semibold text-[#222222]">{Number(displayedProduct.stock_qty ?? 0)}</dd>
+              </div>
+              <div className="rounded-xl border border-[#e2c6bc]/70 bg-[#f8f6f5] p-3">
+                <dt className="text-xs text-[#733a22]/75">Costo unitario</dt>
+                <dd className="mt-1 font-semibold text-[#222222]">{formatCOP(Number(displayedProduct.unit_cost ?? 0))}</dd>
+              </div>
+              <div className="rounded-xl border border-[#e2c6bc]/70 bg-[#f8f6f5] p-3">
+                <dt className="text-xs text-[#733a22]/75">Precio de venta</dt>
+                <dd className="mt-1 font-semibold text-[#222222]">{formatCOP(Number(displayedProduct.unit_price ?? 0))}</dd>
+              </div>
+            </dl>
+
+            <footer className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={closeProductDetail}
+                className="rounded-xl border border-[#e2c6bc] px-4 py-2 text-xs font-semibold text-[#733a22] hover:bg-[#e2c6bc]/20 cursor-pointer"
+              >
+                Cerrar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const product = displayedProduct;
+                  setProductToView(null);
+                  if (initialProductId) onInitialProductHandled?.();
+                  handleOpenEditProduct(product);
+                }}
+                className="rounded-xl bg-[#733a22] px-4 py-2 text-xs font-semibold text-white hover:bg-[#5c2d19] cursor-pointer"
+              >
+                Editar producto
+              </button>
+            </footer>
+          </section>
+        </div>
+      )}
 
       {/* Modal para agregar o editar producto */}
       {isProductModalOpen && (

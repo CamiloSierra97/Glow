@@ -74,7 +74,13 @@ async function fetchDashboardDatasets() {
     };
 }
 
-export default function DashboardPage({ onNavigateTab, onSelectConsistencyAlert }) {
+export default function DashboardPage({
+    onNavigateTab,
+    onSelectConsistencyAlert,
+    onOpenProduct,
+    onOpenCustomer,
+    onOpenOrder,
+}) {
     const todayISO = new Date().toISOString().slice(0, 10);
 
     const [loading, setLoading] = useState(true);
@@ -359,7 +365,7 @@ export default function DashboardPage({ onNavigateTab, onSelectConsistencyAlert 
             const custKey = custId || custName;
 
             const prevCust = customerSpend.get(custKey) || {
-                id: custKey,
+                id: custId || null,
                 name: custName,
                 city: custObj?.city || custObj?.phone || "—",
                 ordersCount: 0,
@@ -415,9 +421,12 @@ export default function DashboardPage({ onNavigateTab, onSelectConsistencyAlert 
                     brand: brandName,
                     units: 0,
                     netSales: 0,
+                    productIds: new Set(),
                 };
                 prevItem.units += qty;
                 prevItem.netSales += lineNetShare;
+                const productId = li.product_id || prod?.id;
+                if (productId) prevItem.productIds.add(productId);
                 itemStats.set(itemName, prevItem);
 
                 const prevBrand = brandStats.get(brandName) || {
@@ -431,6 +440,9 @@ export default function DashboardPage({ onNavigateTab, onSelectConsistencyAlert 
 
                 joinedRows.push({
                     id: li.id || `${order.id}-${li.product_id}`,
+                    orderId: order.id,
+                    customerId: custId || null,
+                    productId: li.product_id || prod?.id || null,
                     date: dateStr || "—",
                     orderNumber: order.wc_order_number || String(order.id || "").slice(0, 8),
                     customerName: custName,
@@ -485,6 +497,11 @@ export default function DashboardPage({ onNavigateTab, onSelectConsistencyAlert 
             grossSales > 0 ? (totalDiscounts / grossSales) * 100 : 0;
 
         const topItems = Array.from(itemStats.values())
+            .map(({ productIds, ...item }) => ({
+                ...item,
+                productIds: Array.from(productIds),
+                productId: productIds.size === 1 ? productIds.values().next().value : null,
+            }))
             .sort((a, b) => b.netSales - a.netSales || b.units - a.units)
             .slice(0, 10);
 
@@ -694,6 +711,8 @@ export default function DashboardPage({ onNavigateTab, onSelectConsistencyAlert 
                     <DashboardRankingsSection
                         topItems={metrics.topItems}
                         topCustomers={metrics.topCustomers}
+                        onOpenProduct={onOpenProduct}
+                        onOpenCustomer={onOpenCustomer}
                     />
                 );
             case "joins":
@@ -701,6 +720,9 @@ export default function DashboardPage({ onNavigateTab, onSelectConsistencyAlert 
                     <DashboardJoinsAndUtilsSection
                         joinedRows={metrics.joinedRows}
                         todayISO={todayISO}
+                        onOpenProduct={onOpenProduct}
+                        onOpenCustomer={onOpenCustomer}
+                        onOpenOrder={onOpenOrder}
                     />
                 );
             default:
