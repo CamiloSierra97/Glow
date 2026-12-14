@@ -1,12 +1,6 @@
-import { Analytics } from '@vercel/analytics/react'; // o '@vercel/analytics/next'
-import { useEffect, useState, useCallback } from "react"
-import LogInChart from "./features/auth/components/LogInChart"
+import { Analytics } from "@vercel/analytics/react";
+import { lazy, Suspense, useEffect, useState, useCallback } from "react";
 import DashboardLayout from "./components/DashboardLayout"
-import MainPage from "./features/inventory/pages/InventoryPage"
-import CustomersPage from "./features/customers/CustomersPage"
-import OrdersPage from "./features/orders/pages/OrdersPage"
-import ExpensesPage from "./features/expenses/ExpensesPage";
-import DashboardPage from "./features/dashboard/pages/DashboardPage"
 import SessionExpiredModal from "./features/auth/components/SessionExpiredModal"
 import {
   getCurrentProfile,
@@ -16,6 +10,13 @@ import {
   notifySessionExpired,
   SESSION_EXPIRED_EVENT,
 } from "./services/authService"
+
+const LogInChart = lazy(() => import("./features/auth/components/LogInChart"));
+const MainPage = lazy(() => import("./features/inventory/pages/InventoryPage"));
+const CustomersPage = lazy(() => import("./features/customers/CustomersPage"));
+const OrdersPage = lazy(() => import("./features/orders/pages/OrdersPage"));
+const ExpensesPage = lazy(() => import("./features/expenses/ExpensesPage"));
+const DashboardPage = lazy(() => import("./features/dashboard/pages/DashboardPage"));
 
 function App() {
   const [inventoryIssueFilter, setInventoryIssueFilter] = useState("ALL");
@@ -208,7 +209,18 @@ function App() {
           </div>
         </div>
 
-        <LogInChart onLoginSuccess={(userData) => setUser(userData)} />
+        <Suspense
+          fallback={
+            <div
+              className="grid min-h-64 w-full place-items-center text-sm text-[#733a22]"
+              role="status"
+            >
+              Cargando acceso...
+            </div>
+          }
+        >
+          <LogInChart onLoginSuccess={(userData) => setUser(userData)} />
+        </Suspense>
 
         <p className="text-center text-xs text-[#733a22]/80">
           Portal de gestión interna • Glow Cosméticos
@@ -218,7 +230,7 @@ function App() {
       <footer data-role="application-footer" className="relative z-10 mt-8 w-full max-w-md border-t border-[#e2c6bc] pt-4 text-center">
         <div className="flex flex-col items-center justify-between gap-2 text-xs text-[#733a22] sm:flex-row">
           <p className="font-medium text-[#222222]">
-            © 2026 Glow Cosméticos
+            © {new Date().getFullYear()} Glow Cosméticos
           </p>
 
           <div className="flex items-center gap-4">
@@ -229,13 +241,6 @@ function App() {
               className="underline-offset-4 transition-colors hover:text-[#a86d43] hover:underline"
             >
               Tienda oficial
-            </a>
-            <span className="text-[#e2c6bc]">•</span>
-            <a
-              href="#"
-              className="underline-offset-4 transition-colors hover:text-[#a86d43] hover:underline"
-            >
-              Soporte IT
             </a>
           </div>
         </div>

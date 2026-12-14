@@ -11,16 +11,27 @@ const __dirname = path.dirname(__filename);
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
 
-  const supabaseUrl = (
-    env.SUPABASE_URL ||
-    process.env.SUPABASE_URL ||
-    "https://cxznyiscxyvovvhgdtak.supabase.co"
-  ).replace(/\/+$/, "");
-
+  const configuredSupabaseUrl =
+    env.SUPABASE_URL || process.env.SUPABASE_URL || "";
   const supabaseAnonKey =
-    env.SUPABASE_ANON_KEY ||
-    process.env.SUPABASE_ANON_KEY ||
-    "sb_publishable_y4z3sHMpemAklV4V-91rTg_98MgWTsv";
+    env.SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || "";
+
+  if (!configuredSupabaseUrl || !supabaseAnonKey) {
+    throw new Error(
+      "Configura SUPABASE_URL y SUPABASE_ANON_KEY en .env.local o en el entorno antes de iniciar Vite."
+    );
+  }
+
+  let supabaseUrl;
+  try {
+    const parsedUrl = new URL(configuredSupabaseUrl);
+    if (!["http:", "https:"].includes(parsedUrl.protocol)) {
+      throw new Error();
+    }
+    supabaseUrl = configuredSupabaseUrl.replace(/\/+$/, "");
+  } catch {
+    throw new Error("SUPABASE_URL debe ser una URL HTTP o HTTPS válida.");
+  }
 
   const googleMapsApiKey =
     env.GOOGLE_MAPS_API_KEY || process.env.GOOGLE_MAPS_API_KEY || "";

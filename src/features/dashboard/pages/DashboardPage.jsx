@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+    lazy,
+    Suspense,
+    useCallback,
+    useEffect,
+    useMemo,
+    useState,
+} from "react";
 import { GripVertical } from "lucide-react";
 import { supabaseRest } from "../../../lib/supabaseApi";
 import { getOrders } from "../../../services/ordersService";
@@ -25,9 +32,12 @@ import {
     DashboardMainKpis,
 } from "../components/DashboardKpisSection";
 import DashboardAlertsSection from "../components/DashboardAlertsSection";
-import DashboardChartsSection from "../components/DashboardChartsSection";
 import DashboardRankingsSection from "../components/DashboardRankingsSection";
 import DashboardJoinsAndUtilsSection from "../components/DashboardJoinsAndUtilsSection";
+
+const DashboardChartsSection = lazy(
+    () => import("../components/DashboardChartsSection")
+);
 
 async function fetchDashboardDatasets() {
     const [
@@ -799,7 +809,18 @@ export default function DashboardPage({
                                 </div>
                             )}
 
-                            {renderSectionContent(sectionId)}
+                            <Suspense
+                                fallback={
+                                    <div
+                                        className="grid min-h-64 place-items-center rounded-2xl border border-[#e2c6bc] bg-white text-sm text-[#733a22]"
+                                        role="status"
+                                    >
+                                        Cargando gráficos...
+                                    </div>
+                                }
+                            >
+                                {renderSectionContent(sectionId)}
+                            </Suspense>
                         </div>
                     );
                 })}

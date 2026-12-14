@@ -6,7 +6,7 @@ Glow is an internal operations dashboard for Glow Cosmetics. It provides authent
 
 - **Dashboard:** sales and profit indicators, operational alerts, charts, rankings, customer summaries, and joined order data. Dashboard sections can be reordered and shown or hidden.
 - **Inventory:** browse products by brand, search and filter stock, review pricing and margin summaries, and create, update, or soft-delete products.
-- **Orders:** create orders and line items, track order and payout statuses, reconcile incoming payouts, and review order details.
+- **Orders:** create orders and line items, edit payment methods with financial recalculation, track order and payout statuses separately, reconcile incoming payouts, and review order details.
 - **Customers:** search and filter the customer directory, inspect customer order history, edit notes, and start an order for a customer.
 - **Expenses and cash inflows:** record and filter operating expenses and cash receipts.
 - **Glow Assistant:** ask operational questions through the `glow-assistant` Supabase Edge Function.
@@ -24,7 +24,7 @@ The UI is in Spanish. This README is in English for the development team.
 
 ## Requirements
 
-- Node.js supported by the installed Vite version
+- Node.js `^20.19.0` or `>=22.12.0` (Vite 8 requirement)
 - pnpm (the repository includes `pnpm-lock.yaml`)
 - A Supabase project configured for the Glow application
 
@@ -36,7 +36,12 @@ Run these commands from the `Glow` project root:
 corepack pnpm install
 ```
 
-Create a local `.env.local` file in the project root:
+Copy `.env.example` to `.env.local` in the project root and set the required
+Supabase values:
+
+```sh
+cp .env.example .env.local
+```
 
 ```dotenv
 SUPABASE_URL=https://<your-project-ref>.supabase.co
@@ -44,7 +49,10 @@ SUPABASE_ANON_KEY=<your-supabase-publishable-or-anon-key>
 GOOGLE_MAPS_API_KEY=<your-restricted-browser-key>
 ```
 
-`vite.config.js` loads these values and makes them available to the client at build time. Restart the Vite server after changing them. Do not commit `.env.local`; local environment files are ignored by Git.
+`SUPABASE_URL` and `SUPABASE_ANON_KEY` are required; Vite stops with a clear
+configuration error if either is missing or the URL is invalid. Google Maps is
+optional. Restart the Vite server after changing environment values. Environment
+files are ignored by Git; commit only the placeholder `.env.example`.
 
 Google Maps is optional; without `GOOGLE_MAPS_API_KEY`, city and address remain
 editable text fields. The Maps key is delivered to the browser, so restrict it by
@@ -74,6 +82,7 @@ Vite prints the local URL in the terminal. To make the server reachable from ano
 
 ```text
 Glow/
+├── .env.example               # Placeholder environment configuration
 ├── index.html                 # HTML document and React mount point
 ├── public/                    # Static public assets
 ├── src/
@@ -84,7 +93,8 @@ Glow/
 │   ├── components/
 │   │   ├── ui/                # Shared UI primitives
 │   │   ├── DashboardLayout.jsx
-│   │   └── ...
+│   │   ├── GoogleMapPreview.jsx
+│   │   └── GooglePlacesAddressInput.jsx
 │   ├── features/
 │   │   ├── auth/components/   # Login chart and session-expiry dialog
 │   │   ├── customers/         # Customer directory, forms, and detail drawer
@@ -92,7 +102,7 @@ Glow/
 │   │   ├── expenses/          # Expense and cash-inflow views and forms
 │   │   ├── inventory/         # Inventory page and product dialogs
 │   │   └── orders/
-│   │       ├── components/    # Order creation page, map, details, and settlement
+│   │       ├── components/    # Order creation, details, and settlement
 │   │       ├── hooks/         # Orders page controller and order creation workflow
 │   │       ├── pages/         # Orders page composition and presentation
 │   │       └── orderUtils.js  # Order labels, statuses, and formatting
@@ -100,7 +110,7 @@ Glow/
 │   │   ├── supabaseApi.js     # Shared authenticated Supabase REST client
 │   │   └── paymentRules.js    # Order fees and payout-date rules
 │   └── services/              # Auth, data access, validation, and error mapping
-├── package.json               # Dependencies and project commands
+├── package.json               # Dependencies, Node requirement, and commands
 ├── pnpm-lock.yaml             # Locked dependency versions
 └── vite.config.js             # Vite plugins, aliases, and Supabase build config
 ```
@@ -130,14 +140,18 @@ The profile loaded after authentication must be active. Role-based UI visibility
 
 `SUPABASE_ANON_KEY` is a browser-visible publishable/anon key, not a secret. Never put a Supabase `service_role` key or other privileged credential in this frontend, in a `VITE_*` variable, or in a committed file. Protect data with correctly scoped RLS policies and keep privileged operations on trusted server-side code.
 
-The Vite configuration contains fallback project configuration for environments where variables are not provided. Set the environment values explicitly for local development, preview, and deployment so each environment targets the intended Supabase project.
+Configure `SUPABASE_URL` and `SUPABASE_ANON_KEY` explicitly for local
+development, preview, and deployment. The build intentionally has no fallback
+project: missing configuration must not silently send requests to another
+Supabase instance.
 
 ## Data and business rules
 
 - Service functions validate and normalize values before sending them to Supabase. Integer columns such as `stock_qty`, `quantity`, and `wc_order_number` must be integers; monetary columns must be finite numbers.
 - Dates are sent as `YYYY-MM-DD` or `null` when the column is nullable. Nullable UUID fields are normalized to a UUID or `null`.
-- Orders use payment-method rules to calculate gateway fees, net amounts, and expected payout dates. `Cancelado` and `Devolución` orders are excluded from revenue and have no applicable payout.
-- Moving an active order to `Cancelado` or `Devolución` returns its ordered quantities to product stock. A transition from an order already in either state must not restock it again. If a received order is returned and money is refunded, the refund should be recorded as an expense.
+- Order `status` (for example, `Pagado` or `Entregado`) is separate from `payout_status`, which tracks when Glow receives money from the payment channel. Payment-method rules calculate gateway fees, net amounts, and expected payout dates. `Cancelado` and `Devolución` orders are excluded from revenue and have no applicable payout.
+- Changing an order's payment method recalculates its financial fields without changing its order status. A received payout requires confirmation; orders linked to a cash inflow must be reconciled before the method can be changed.
+- Moving an active order to `Cancelado` or `Devolución` returns its ordered quantities to product stock. Reactivating either status validates and deducts stock again; unchanged or already-active orders must not move stock. If a received order is returned and money is refunded, the refund should be recorded as an expense.
 - Several lists use soft deletion (`deleted = true`) so records remain in the database but are omitted from active views.
 - HTTP, PostgREST, RLS, authentication, and network errors are translated into user-facing Spanish messages by the service layer.
 

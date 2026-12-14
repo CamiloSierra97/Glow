@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import GlowAssistantModal from "./GlowAssistantModal";
 import {
   LayoutDashboard,
@@ -121,7 +121,18 @@ export default function DashboardLayout({ user, onLogout, children }) {
         {/* Contenido dinámico */}
         <main className="p-6 max-w-7xl w-full mx-auto space-y-6" data-role="page-content">
           {children ? (
-            children(activeTab, navigateToTab)
+            <Suspense
+              fallback={
+                <div
+                  className="grid min-h-64 place-items-center text-sm text-[#733a22]"
+                  role="status"
+                >
+                  Cargando módulo...
+                </div>
+              }
+            >
+              {children(activeTab, navigateToTab)}
+            </Suspense>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <StatCard
