@@ -6,15 +6,10 @@ import {
   TOKEN_KEY,
 } from "../services/authService";
 
-const SUPABASE_URL =
-  import.meta.env.SUPABASE_URL ||
-  import.meta.env.VITE_SUPABASE_URL ||
-  "";
+const SUPABASE_URL = import.meta.env.SUPABASE_URL || import.meta.env.VITE_SUPABASE_URL || "";
 
 const SUPABASE_ANON_KEY =
-  import.meta.env.SUPABASE_ANON_KEY ||
-  import.meta.env.VITE_SUPABASE_ANON_KEY ||
-  "";
+  import.meta.env.SUPABASE_ANON_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY || "";
 
 export const ACCESS_TOKEN_KEY = TOKEN_KEY;
 export const REFRESH_TOKEN_KEY = "sb_refresh_token";
@@ -55,10 +50,10 @@ supabaseRest.interceptors.response.use(
       }
 
       notifySessionExpired(
-        "Tu sesión venció y no se pudo renovar automáticamente. Inicia sesión de nuevo."
+        "Tu sesión venció y no se pudo renovar automáticamente. Inicia sesión de nuevo.",
       );
     }
 
     return Promise.reject(error);
-  }
+  },
 );

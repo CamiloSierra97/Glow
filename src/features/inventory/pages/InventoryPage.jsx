@@ -20,6 +20,15 @@ import {
 import ConfirmDeleteModal from "../../../components/ConfirmDeleteModal";
 import InventoryProductDetailModal from "../components/InventoryProductDetailModal";
 import InventoryProductFormModal from "../components/InventoryProductFormModal";
+import GlowLoader from "../../../components/ui/GlowLoader";
+import {
+  buildInventoryBrandTabs,
+  calculateInventoryKpis,
+  calculateInventoryProductMetrics,
+  calculateInventoryProductPreview,
+  filterInventoryProducts,
+  getBrandLabel,
+} from "../inventoryHelpers";
 
 const formatCOP = (value) =>
   new Intl.NumberFormat("es-CO", {
@@ -28,11 +37,7 @@ const formatCOP = (value) =>
     maximumFractionDigits: 0,
   }).format(Number.isFinite(Number(value)) ? Number(value) : 0);
 
-const formatPct = (value) =>
-  `${(Number.isFinite(Number(value)) ? Number(value) : 0).toFixed(1)}%`;
-
-const getBrandLabel = (product) =>
-  product?.brands?.name ?? product?.brand_name ?? product?.brand ?? "Sin marca";
+const formatPct = (value) => `${(Number.isFinite(Number(value)) ? Number(value) : 0).toFixed(1)}%`;
 
 const EMPTY_PRODUCT_FORM = {
   brand_name: "",
@@ -44,9 +49,15 @@ const EMPTY_PRODUCT_FORM = {
   unit_price: "",
 };
 
-export default function InventoryPage({ onAddProduct, onCreateProduct, initialIssueFilter = "ALL",
-  onClearIssueFilter, initialProductId = null, initialProductSearch = "",
-  onInitialProductHandled }) {
+export default function InventoryPage({
+  onAddProduct,
+  onCreateProduct,
+  initialIssueFilter = "ALL",
+  onClearIssueFilter,
+  initialProductId = null,
+  initialProductSearch = "",
+  onInitialProductHandled,
+}) {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [actionError, setActionError] = useState("");
@@ -75,9 +86,7 @@ export default function InventoryPage({ onAddProduct, onCreateProduct, initialIs
     } catch (error) {
       console.error("Error cargando inventario:", error);
       setActionError(
-        error?.response?.data?.message ||
-        error?.message ||
-        "No se pudo cargar el inventario."
+        error?.response?.data?.message || error?.message || "No se pudo cargar el inventario.",
       );
     } finally {
       setLoading(false);
@@ -97,9 +106,7 @@ export default function InventoryPage({ onAddProduct, onCreateProduct, initialIs
         if (cancelled) return;
         console.error("Error cargando inventario:", err);
         setActionError(
-          err?.response?.data?.message ||
-          err?.message ||
-          "No se pudo cargar el inventario."
+          err?.response?.data?.message || err?.message || "No se pudo cargar el inventario.",
         );
       })
       .finally(() => {
@@ -120,7 +127,7 @@ export default function InventoryPage({ onAddProduct, onCreateProduct, initialIs
 
     setActionError("");
     setProducts((prev) =>
-      prev.map((p) => (p.id === product.id ? { ...p, stock_qty: nextQty } : p))
+      prev.map((p) => (p.id === product.id ? { ...p, stock_qty: nextQty } : p)),
     );
 
     try {
@@ -128,9 +135,7 @@ export default function InventoryPage({ onAddProduct, onCreateProduct, initialIs
     } catch (error) {
       console.error("Error actualizando stock:", error);
       setActionError(
-        error?.response?.data?.message ||
-        error?.message ||
-        "No se pudo actualizar el stock."
+        error?.response?.data?.message || error?.message || "No se pudo actualizar el stock.",
       );
       await loadInventory();
     }
@@ -147,95 +152,29 @@ export default function InventoryPage({ onAddProduct, onCreateProduct, initialIs
     } catch (error) {
       console.error("Error eliminando producto:", error);
       setActionError(
-        error?.response?.data?.message ||
-        error?.message ||
-        "No se pudo eliminar el producto."
+        error?.response?.data?.message || error?.message || "No se pudo eliminar el producto.",
       );
     } finally {
       setDeletingProduct(false);
     }
   };
 
-  const brandTabs = useMemo(() => {
-    const counts = new Map();
-    for (const p of products) {
-      const label = getBrandLabel(p);
-      counts.set(label, (counts.get(label) ?? 0) + 1);
-    }
+  const brandTabs = useMemo(() => buildInventoryBrandTabs(products), [products]);
 
-    const sorted = Array.from(counts.entries())
-      .sort(([a], [b]) => a.localeCompare(b, "es"))
-      .map(([name, count]) => ({ name, count }));
+  const filteredProducts = useMemo(
+    () =>
+      filterInventoryProducts(products, {
+        search,
+        selectedBrand,
+        onlyOutOfStock,
+        issueFilter,
+      }),
+    [products, selectedBrand, search, onlyOutOfStock, issueFilter],
+  );
 
-    return [{ name: "TODAS", count: products.length }, ...sorted];
-  }, [products]);
-
-  const filteredProducts = useMemo(() => {
-    const q = search.trim().toLowerCase();
-
-    const nameCounts = new Map();
-    for (const item of products) {
-      const k = String(item.name ?? "").trim().toLowerCase();
-      if (!k) continue;
-      nameCounts.set(k, (nameCounts.get(k) ?? 0) + 1);
-    }
-
-    return products.filter((p) => {
-      const brandLabel = getBrandLabel(p);
-      const name = (p.name ?? "").toLowerCase();
-      const variant = (p.variant_name ?? "").toLowerCase();
-      const sku = (p.sku ?? "").toLowerCase();
-      const cost = Number(p.unit_cost ?? 0);
-      const price = Number(p.unit_price ?? 0);
-
-      const matchesBrand =
-        selectedBrand === "TODAS" || brandLabel === selectedBrand;
-      const matchesSearch =
-        !q ||
-        name.includes(q) ||
-        variant.includes(q) ||
-        sku.includes(q) ||
-        brandLabel.toLowerCase().includes(q);
-      const matchesStock = !onlyOutOfStock || Number(p.stock_qty ?? 0) === 0;
-
-      let matchesIssue = true;
-      if (issueFilter === "missing_price") matchesIssue = price <= 0;
-      else if (issueFilter === "missing_cost") matchesIssue = cost <= 0;
-      else if (issueFilter === "duplicate_name") {
-        const k = String(p.name ?? "").trim().toLowerCase();
-        matchesIssue = Boolean(k) && (nameCounts.get(k) ?? 0) > 1;
-      } else if (issueFilter === "bad_margin") {
-        matchesIssue = price > 0 && cost >= price;
-      }
-
-      return matchesBrand && matchesSearch && matchesStock && matchesIssue;
-    });
-  }, [products, selectedBrand, search, onlyOutOfStock, issueFilter]);
-
-  const kpis = useMemo(() => {
-    return filteredProducts.reduce(
-      (acc, p) => {
-        const qty = Number(p.stock_qty ?? 0);
-        const cost = Number(p.unit_cost ?? 0);
-        const price = Number(p.unit_price ?? 0);
-        const inv = qty * cost;
-        const sale = qty * price;
-
-        acc.units += qty;
-        acc.investment += inv;
-        acc.potentialSale += sale;
-        acc.profit += sale - inv;
-        if (qty === 0) acc.outOfStock += 1;
-        return acc;
-      },
-      { units: 0, investment: 0, potentialSale: 0, profit: 0, outOfStock: 0 }
-    );
-  }, [filteredProducts]);
-
-  const kpiCostMarkupPct =
-    kpis.investment > 0 ? (kpis.profit / kpis.investment) * 100 : 0;
+  const kpis = useMemo(() => calculateInventoryKpis(filteredProducts), [filteredProducts]);
   const requestedProduct = initialProductId
-    ? products.find((item) => item.id === initialProductId) ?? null
+    ? (products.find((item) => item.id === initialProductId) ?? null)
     : null;
   const displayedProduct = productToView || requestedProduct;
   const visibleActionError =
@@ -249,17 +188,15 @@ export default function InventoryPage({ onAddProduct, onCreateProduct, initialIs
     if (initialProductId) onInitialProductHandled?.();
   };
 
-  const preview = useMemo(() => {
-    const qty = Number(productForm.stock_qty || 0);
-    const cost = Number(productForm.unit_cost || 0);
-    const price = Number(productForm.unit_price || 0);
-    const unitProfit = price - cost;
-    const totalInv = qty * cost;
-    const totalProfit = unitProfit * qty;
-    const unitMarkupPct = cost > 0 ? (unitProfit / cost) * 100 : 0;
-
-    return { unitProfit, totalInv, totalProfit, unitMarkupPct };
-  }, [productForm.stock_qty, productForm.unit_cost, productForm.unit_price]);
+  const preview = useMemo(
+    () =>
+      calculateInventoryProductPreview({
+        stock_qty: productForm.stock_qty,
+        unit_cost: productForm.unit_cost,
+        unit_price: productForm.unit_price,
+      }),
+    [productForm.stock_qty, productForm.unit_cost, productForm.unit_price],
+  );
 
   const handleOpenAddProduct = () => {
     if (typeof onAddProduct === "function") {
@@ -299,9 +236,7 @@ export default function InventoryPage({ onAddProduct, onCreateProduct, initialIs
     }
 
     const payload = {
-      brand_name: (productForm.brand_name || "Sin marca")
-        .trim()
-        .replace(/\s+/g, " "),
+      brand_name: (productForm.brand_name || "Sin marca").trim().replace(/\s+/g, " "),
       name: cleanName,
       variant_name: productForm.variant_name.trim() || null,
       sku: productForm.sku.trim() || null,
@@ -317,9 +252,7 @@ export default function InventoryPage({ onAddProduct, onCreateProduct, initialIs
       if (editingProduct?.id) {
         const updated = await updateProduct(editingProduct.id, payload);
         setProducts((prev) =>
-          prev.map((p) =>
-            p.id === editingProduct.id ? { ...p, ...updated } : p
-          )
+          prev.map((p) => (p.id === editingProduct.id ? { ...p, ...updated } : p)),
         );
       } else if (typeof onCreateProduct === "function") {
         await onCreateProduct(payload);
@@ -335,9 +268,7 @@ export default function InventoryPage({ onAddProduct, onCreateProduct, initialIs
     } catch (error) {
       console.error("Error guardando producto:", error);
       setActionError(
-        error?.response?.data?.message ||
-        error?.message ||
-        "No se pudo guardar el producto."
+        error?.response?.data?.message || error?.message || "No se pudo guardar el producto.",
       );
     } finally {
       setSavingProduct(false);
@@ -437,26 +368,18 @@ export default function InventoryPage({ onAddProduct, onCreateProduct, initialIs
               <DollarSign className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-2xl font-bold text-[#222222] mt-3">
-            {formatCOP(kpis.investment)}
-          </p>
-          <p className="text-xs text-[#733a22]/80 mt-1">
-            {kpis.units} unidades físicas
-          </p>
+          <p className="text-2xl font-bold text-[#222222] mt-3">{formatCOP(kpis.investment)}</p>
+          <p className="text-xs text-[#733a22]/80 mt-1">{kpis.units} unidades físicas</p>
         </div>
 
         <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-5 shadow-xs">
           <div className="flex items-center justify-between text-[#733a22]">
-            <span className="text-xs font-semibold uppercase tracking-wide">
-              Venta Potencial
-            </span>
+            <span className="text-xs font-semibold uppercase tracking-wide">Venta Potencial</span>
             <div className="p-2 rounded-lg bg-[#e2c6bc]/35 text-[#a86d43]">
               <TrendingUp className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-2xl font-bold text-[#222222] mt-3">
-            {formatCOP(kpis.potentialSale)}
-          </p>
+          <p className="text-2xl font-bold text-[#222222] mt-3">{formatCOP(kpis.potentialSale)}</p>
           <p className="text-xs text-[#733a22]/80 mt-1">
             {filteredProducts.length} de {products.length} referencias
           </p>
@@ -471,29 +394,21 @@ export default function InventoryPage({ onAddProduct, onCreateProduct, initialIs
               <Layers className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-2xl font-bold text-[#733a22] mt-3">
-            {formatCOP(kpis.profit)}
-          </p>
+          <p className="text-2xl font-bold text-[#733a22] mt-3">{formatCOP(kpis.profit)}</p>
           <p className="text-xs text-[#733a22]/80 mt-1">
-            +{formatPct(kpiCostMarkupPct)} sobre costo
+            +{formatPct(kpis.costMarkupPct)} sobre costo
           </p>
         </div>
 
         <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-5 shadow-xs">
           <div className="flex items-center justify-between text-[#733a22]">
-            <span className="text-xs font-semibold uppercase tracking-wide">
-              Agotados
-            </span>
+            <span className="text-xs font-semibold uppercase tracking-wide">Agotados</span>
             <div className="p-2 rounded-lg bg-rose-100 text-rose-700">
               <AlertTriangle className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-2xl font-bold text-rose-700 mt-3">
-            {kpis.outOfStock}
-          </p>
-          <p className="text-xs text-[#733a22]/80 mt-1">
-            Referencias con 0 unidades
-          </p>
+          <p className="text-2xl font-bold text-rose-700 mt-3">{kpis.outOfStock}</p>
+          <p className="text-xs text-[#733a22]/80 mt-1">Referencias con 0 unidades</p>
         </div>
       </div>
 
@@ -507,17 +422,17 @@ export default function InventoryPage({ onAddProduct, onCreateProduct, initialIs
                 key={tab.name}
                 type="button"
                 onClick={() => setSelectedBrand(tab.name)}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${isActive
-                  ? "bg-[#733a22] text-white shadow-2xs"
-                  : "bg-[#e2c6bc]/25 text-[#733a22] hover:bg-[#d1a798]/80"
-                  }`}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+                  isActive
+                    ? "bg-[#733a22] text-white shadow-2xs"
+                    : "bg-[#e2c6bc]/25 text-[#733a22] hover:bg-[#d1a798]/80"
+                }`}
               >
                 {tab.name === "TODAS" ? "Todas las marcas" : tab.name}{" "}
                 <span
-                  className={`ml-1 px-1.5 py-0.2 rounded-full text-[11px] ${isActive
-                    ? "bg-white/20 text-white"
-                    : "bg-white/80 text-[#733a22]"
-                    }`}
+                  className={`ml-1 px-1.5 py-0.2 rounded-full text-[11px] ${
+                    isActive ? "bg-white/20 text-white" : "bg-white/80 text-[#733a22]"
+                  }`}
                 >
                   {tab.count}
                 </span>
@@ -528,7 +443,10 @@ export default function InventoryPage({ onAddProduct, onCreateProduct, initialIs
       </div>
 
       {/* Filtros */}
-      <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-4 shadow-xs flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between" data-role="inventory-filters">
+      <div
+        className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-4 shadow-xs flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between"
+        data-role="inventory-filters"
+      >
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-[#733a22]/70 absolute left-3.5 top-2.5" />
           <input
@@ -571,7 +489,10 @@ export default function InventoryPage({ onAddProduct, onCreateProduct, initialIs
       {/* Tabla */}
       <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] shadow-xs">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse table-fixed min-w-255" data-table="inventory">
+          <table
+            className="w-full text-left border-collapse table-fixed min-w-255"
+            data-table="inventory"
+          >
             <thead>
               <tr className="border-b border-[#e2c6bc] text-xs uppercase text-[#733a22] bg-[#e2c6bc]/25">
                 <th className="py-3.5 px-4">Marca</th>
@@ -591,8 +512,8 @@ export default function InventoryPage({ onAddProduct, onCreateProduct, initialIs
             <tbody className="divide-y divide-[#e2c6bc]/40 text-sm">
               {loading ? (
                 <tr>
-                  <td colSpan="12" className="py-10 text-center text-[#733a22]/80">
-                    Cargando inventario...
+                  <td colSpan="12">
+                    <GlowLoader label="Cargando inventario..." size="sm" />
                   </td>
                 </tr>
               ) : filteredProducts.length === 0 ? (
@@ -603,16 +524,16 @@ export default function InventoryPage({ onAddProduct, onCreateProduct, initialIs
                 </tr>
               ) : (
                 filteredProducts.map((p) => {
-                  const qty = Number(p.stock_qty ?? 0);
-                  const cost = Number(p.unit_cost ?? 0);
-                  const price = Number(p.unit_price ?? 0);
-                  const unitProfit = price - cost;
-                  const totalInv = qty * cost;
-                  const totalStockProfit = unitProfit * qty;
-
-                  const unitMarkupPct = cost > 0 ? (unitProfit / cost) * 100 : 0;
-                  const totalMarkupPct =
-                    totalInv > 0 ? (totalStockProfit / totalInv) * 100 : 0;
+                  const {
+                    quantity: qty,
+                    cost,
+                    price,
+                    unitProfit,
+                    totalInvestment: totalInv,
+                    totalStockProfit,
+                    unitMarkupPct,
+                    totalMarkupPct,
+                  } = calculateInventoryProductMetrics(p);
 
                   return (
                     <tr key={p.id} className="hover:bg-[#d1c9c9]/60 transition">
@@ -633,11 +554,7 @@ export default function InventoryPage({ onAddProduct, onCreateProduct, initialIs
                       </td>
                       <td className="py-3 px-4 text-[#733a22]/80 wrap-break-word text-xs">
                         <div>{p.variant_name ?? "—"}</div>
-                        {p.sku && (
-                          <div className="text-[11px] text-[#733a22]/60">
-                            SKU: {p.sku}
-                          </div>
-                        )}
+                        {p.sku && <div className="text-[11px] text-[#733a22]/60">SKU: {p.sku}</div>}
                       </td>
                       <td className="py-3 px-4">
                         <div className="flex items-center justify-center gap-2">
@@ -650,12 +567,13 @@ export default function InventoryPage({ onAddProduct, onCreateProduct, initialIs
                             <Minus className="w-3.5 h-3.5" />
                           </button>
                           <span
-                            className={`min-w-[2.2rem] text-center font-semibold px-2 py-0.5 rounded-md text-xs ${qty === 0
-                              ? "bg-rose-100 text-rose-700"
-                              : qty <= 2
-                                ? "bg-amber-100 text-amber-800"
-                                : "bg-emerald-100 text-emerald-800"
-                              }`}
+                            className={`min-w-[2.2rem] text-center font-semibold px-2 py-0.5 rounded-md text-xs ${
+                              qty === 0
+                                ? "bg-rose-100 text-rose-700"
+                                : qty <= 2
+                                  ? "bg-amber-100 text-amber-800"
+                                  : "bg-emerald-100 text-emerald-800"
+                            }`}
                           >
                             {qty}
                           </span>
@@ -668,37 +586,32 @@ export default function InventoryPage({ onAddProduct, onCreateProduct, initialIs
                           </button>
                         </div>
                       </td>
-                      <td className="py-3 px-4 text-right text-[#222222]/80">
-                        {formatCOP(cost)}
-                      </td>
+                      <td className="py-3 px-4 text-right text-[#222222]/80">{formatCOP(cost)}</td>
                       <td className="py-3 px-4 text-right font-semibold text-[#222222]">
                         {formatCOP(price)}
                       </td>
                       <td
-                        className={`py-3 px-4 text-right font-medium ${unitProfit < 0 ? "text-rose-700" : "text-[#733a22]"
-                          }`}
+                        className={`py-3 px-4 text-right font-medium ${
+                          unitProfit < 0 ? "text-rose-700" : "text-[#733a22]"
+                        }`}
                       >
                         {formatCOP(unitProfit)}
                       </td>
                       <td className="py-3 px-4 text-right font-medium text-[#222222]">
                         {formatPct(unitMarkupPct)}
                       </td>
-                      <td className="py-3 px-4 text-right text-[#222222]">
-                        {formatCOP(totalInv)}
-                      </td>
+                      <td className="py-3 px-4 text-right text-[#222222]">{formatCOP(totalInv)}</td>
                       <td
-                        className={`py-3 px-4 text-right font-semibold ${totalStockProfit < 0
-                          ? "text-rose-700"
-                          : "text-emerald-700"
-                          }`}
+                        className={`py-3 px-4 text-right font-semibold ${
+                          totalStockProfit < 0 ? "text-rose-700" : "text-emerald-700"
+                        }`}
                       >
                         {formatCOP(totalStockProfit)}
                       </td>
                       <td
-                        className={`py-3 px-4 text-right font-semibold ${totalMarkupPct < 0
-                          ? "text-rose-700"
-                          : "text-emerald-700"
-                          }`}
+                        className={`py-3 px-4 text-right font-semibold ${
+                          totalMarkupPct < 0 ? "text-rose-700" : "text-emerald-700"
+                        }`}
                       >
                         {formatPct(totalMarkupPct)}
                       </td>
@@ -745,10 +658,9 @@ export default function InventoryPage({ onAddProduct, onCreateProduct, initialIs
         description="El producto se marcará como eliminado y dejará de mostrarse en el inventario activo."
         itemLabel={
           productToDelete
-            ? `${productToDelete.name ?? "Producto"}${productToDelete.variant_name
-              ? ` (${productToDelete.variant_name})`
-              : ""
-            }`
+            ? `${productToDelete.name ?? "Producto"}${
+                productToDelete.variant_name ? ` (${productToDelete.variant_name})` : ""
+              }`
             : ""
         }
         loading={deletingProduct}

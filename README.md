@@ -69,14 +69,16 @@ Vite prints the local URL in the terminal. To make the server reachable from ano
 
 ## Available commands
 
-| Command | Purpose |
-| --- | --- |
-| `pnpm dev` | Start the Vite development server with hot module replacement. |
-| `pnpm build` | Create the production bundle in `dist/`. |
-| `pnpm preview` | Serve the production bundle locally for a smoke test. |
-| `pnpm lint` | Run ESLint across the project. |
-| `pnpm test` | Run the Node.js test files. |
-| `node --test` | Discover and run all Node.js tests directly. |
+| Command             | Purpose                                                        |
+| ------------------- | -------------------------------------------------------------- |
+| `pnpm dev`          | Start the Vite development server with hot module replacement. |
+| `pnpm build`        | Create the production bundle in `dist/`.                       |
+| `pnpm format`       | Format supported project files with Prettier.                  |
+| `pnpm format:check` | Check formatting without changing files.                       |
+| `pnpm preview`      | Serve the production bundle locally for a smoke test.          |
+| `pnpm lint`         | Run ESLint across the project.                                 |
+| `pnpm test`         | Run the Node.js test files.                                    |
+| `node --test`       | Discover and run all Node.js tests directly.                   |
 
 ## Project layout
 
@@ -132,7 +134,13 @@ The Glow Supabase data model includes these tables:
 
 `profiles`, `customers`, `brands`, `products`, `orders`, `order_items`, `expenses`, `inventory_movements`, `suppliers`, `sales`, and `cash_inflows`.
 
-The client also calls the `create_order_atomic` RPC to create an order and its items together, and the `glow-assistant` Edge Function for assistant requests. The database schema, RPC, Edge Function, and RLS policies must be deployed in Supabase; this repository contains the client application, not database migrations.
+The orders service exposes `create_order_atomic` for creating orders and their
+items. The status flow calls `update_order_status_atomic` to change order status
+and adjust inventory in one transaction. Apply the migration in
+`supabase/migrations/` to the Supabase project before deploying this client. The
+remaining database schema, `create_order_atomic` RPC, `glow-assistant` Edge
+Function, and RLS policies are managed separately and must also be deployed in
+Supabase.
 
 The profile loaded after authentication must be active. Role-based UI visibility is for navigation only: authorization must be enforced by RLS in Supabase, including the project's `private.is_active_admin()` policy helper. Do not rely on hidden buttons or frontend checks as security controls.
 
@@ -155,7 +163,11 @@ Supabase instance.
 - Several lists use soft deletion (`deleted = true`) so records remain in the database but are omitted from active views.
 - HTTP, PostgREST, RLS, authentication, and network errors are translated into user-facing Spanish messages by the service layer.
 
-The main shared logic is in `src/services/dataValidation.js`, `src/services/serviceErrors.js`, and `src/lib/paymentRules.js`.
+Payment-provider commissions and payout terms are declared in
+`src/lib/businessRules.js`. Each rule names its provider and declares
+`order_date` as its effective-date source; calculations in
+`src/lib/paymentRules.js` apply the configured fee and timing. Shared logic is
+also in `src/services/dataValidation.js` and `src/services/serviceErrors.js`.
 
 ## Authentication and sessions
 

@@ -1,7 +1,8 @@
 import { Analytics } from "@vercel/analytics/react";
 import { lazy, Suspense, useEffect, useState, useCallback } from "react";
-import DashboardLayout from "./components/DashboardLayout"
-import SessionExpiredModal from "./features/auth/components/SessionExpiredModal"
+import DashboardLayout from "./components/DashboardLayout";
+import GlowLoader from "./components/ui/GlowLoader";
+import SessionExpiredModal from "./features/auth/components/SessionExpiredModal";
 import {
   getCurrentProfile,
   getValidAccessToken,
@@ -9,7 +10,7 @@ import {
   logout,
   notifySessionExpired,
   SESSION_EXPIRED_EVENT,
-} from "./services/authService"
+} from "./services/authService";
 
 const LogInChart = lazy(() => import("./features/auth/components/LogInChart"));
 const MainPage = lazy(() => import("./features/inventory/pages/InventoryPage"));
@@ -20,68 +21,65 @@ const DashboardPage = lazy(() => import("./features/dashboard/pages/DashboardPag
 
 function App() {
   const [inventoryIssueFilter, setInventoryIssueFilter] = useState("ALL");
-  const [user, setUser] = useState(() =>
-    isAuthenticated() ? getCurrentProfile() : null
-  )
-  const [orderDraftCustomer, setOrderDraftCustomer] = useState(null)
-  const [productToOpenId, setProductToOpenId] = useState(null)
-  const [productSearchToOpen, setProductSearchToOpen] = useState("")
-  const [customerToOpenId, setCustomerToOpenId] = useState(null)
+  const [user, setUser] = useState(() => (isAuthenticated() ? getCurrentProfile() : null));
+  const [orderDraftCustomer, setOrderDraftCustomer] = useState(null);
+  const [productToOpenId, setProductToOpenId] = useState(null);
+  const [productSearchToOpen, setProductSearchToOpen] = useState("");
+  const [customerToOpenId, setCustomerToOpenId] = useState(null);
   const [sessionExpiredModal, setSessionExpiredModal] = useState({
     open: false,
     reason: "",
     email: "",
-  })
+  });
 
   useEffect(() => {
     const handleExpired = (event) => {
-      const currentEmail = user?.email || getCurrentProfile()?.email || ""
+      const currentEmail = user?.email || getCurrentProfile()?.email || "";
       setSessionExpiredModal({
         open: true,
         reason:
-          event?.detail?.reason ||
-          "Tu sesión ha expirado. Vuelve a iniciar sesión para continuar.",
+          event?.detail?.reason || "Tu sesión ha expirado. Vuelve a iniciar sesión para continuar.",
         email: currentEmail,
-      })
-    }
+      });
+    };
 
-    window.addEventListener(SESSION_EXPIRED_EVENT, handleExpired)
-    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handleExpired)
-  }, [user?.email])
+    window.addEventListener(SESSION_EXPIRED_EVENT, handleExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handleExpired);
+  }, [user?.email]);
 
   useEffect(() => {
-    if (!user) return
+    if (!user) return;
 
     const checkSessionHealth = async () => {
-      const token = await getValidAccessToken()
+      const token = await getValidAccessToken();
       if (!token) {
         notifySessionExpired(
-          "Tu sesión expiró mientras trabajabas. Inicia sesión de nuevo para seguir."
-        )
+          "Tu sesión expiró mientras trabajabas. Inicia sesión de nuevo para seguir.",
+        );
       }
-    }
+    };
 
-    checkSessionHealth()
+    checkSessionHealth();
     const onVisibility = () => {
       if (document.visibilityState === "visible") {
-        checkSessionHealth()
+        checkSessionHealth();
       }
-    }
+    };
 
-    const interval = setInterval(checkSessionHealth, 5 * 60 * 1000)
-    document.addEventListener("visibilitychange", onVisibility)
+    const interval = setInterval(checkSessionHealth, 5 * 60 * 1000);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
-      clearInterval(interval)
-      document.removeEventListener("visibilitychange", onVisibility)
-    }
-  }, [user])
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [user]);
 
   const handleLogout = () => {
-    logout()
-    setOrderDraftCustomer(null)
-    setSessionExpiredModal({ open: false, reason: "", email: "" })
-    setUser(null)
-  }
+    logout();
+    setOrderDraftCustomer(null);
+    setSessionExpiredModal({ open: false, reason: "", email: "" });
+    setUser(null);
+  };
 
   const handleCloseSessionModal = useCallback(() => {
     setSessionExpiredModal((prev) => ({
@@ -185,11 +183,14 @@ function App() {
         />
         <Analytics />
       </>
-    )
+    );
   }
 
   return (
-    <div data-component="application-login" className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#f2f2f2] px-4 text-[#222222]">
+    <div
+      data-component="application-login"
+      className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#f2f2f2] px-4 text-[#222222]"
+    >
       <div className="absolute inset-0 bg-[linear-gradient(to_right,#e2c6bc66_1px,transparent_1px),linear-gradient(to_bottom,#e2c6bc66_1px,transparent_1px)] bg-size-[4rem_4rem] mask-[radial-gradient(ellipse_65%_55%_at_50%_50%,#000_70%,transparent_100%)]" />
       <div className="pointer-events-none absolute -top-24 left-1/3 h-96 w-96 rounded-full bg-[#e2c6bc]/55 blur-3xl" />
       <div className="pointer-events-none absolute -bottom-24 right-1/3 h-96 w-96 rounded-full bg-[#a86d43]/20 blur-3xl" />
@@ -211,12 +212,7 @@ function App() {
 
         <Suspense
           fallback={
-            <div
-              className="grid min-h-64 w-full place-items-center text-sm text-[#733a22]"
-              role="status"
-            >
-              Cargando acceso...
-            </div>
+            <GlowLoader label="Preparando acceso..." size="lg" className="min-h-64 w-full" />
           }
         >
           <LogInChart onLoginSuccess={(userData) => setUser(userData)} />
@@ -227,11 +223,12 @@ function App() {
         </p>
       </div>
 
-      <footer data-role="application-footer" className="relative z-10 mt-8 w-full max-w-md border-t border-[#e2c6bc] pt-4 text-center">
+      <footer
+        data-role="application-footer"
+        className="relative z-10 mt-8 w-full max-w-md border-t border-[#e2c6bc] pt-4 text-center"
+      >
         <div className="flex flex-col items-center justify-between gap-2 text-xs text-[#733a22] sm:flex-row">
-          <p className="font-medium text-[#222222]">
-            © {new Date().getFullYear()} Glow Cosméticos
-          </p>
+          <p className="font-medium text-[#222222]">© {new Date().getFullYear()} Glow Cosméticos</p>
 
           <div className="flex items-center gap-4">
             <a
@@ -251,7 +248,7 @@ function App() {
       </footer>
       <Analytics />
     </div>
-  )
+  );
 }
 
-export default App
+export default App;

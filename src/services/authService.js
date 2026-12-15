@@ -1,14 +1,9 @@
 import axios from "axios";
 
-const SUPABASE_URL =
-  import.meta.env.SUPABASE_URL ||
-  import.meta.env.VITE_SUPABASE_URL ||
-  "";
+const SUPABASE_URL = import.meta.env.SUPABASE_URL || import.meta.env.VITE_SUPABASE_URL || "";
 
 const SUPABASE_ANON_KEY =
-  import.meta.env.SUPABASE_ANON_KEY ||
-  import.meta.env.VITE_SUPABASE_ANON_KEY ||
-  "";
+  import.meta.env.SUPABASE_ANON_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY || "";
 
 export const TOKEN_KEY = "sb_access_token";
 export const REFRESH_TOKEN_KEY = "sb_refresh_token";
@@ -19,7 +14,7 @@ let refreshPromise = null;
 
 export function formatAuthError(
   err,
-  fallbackMessage = "No se pudo iniciar sesión. Inténtalo de nuevo."
+  fallbackMessage = "No se pudo iniciar sesión. Inténtalo de nuevo.",
 ) {
   const status = Number(err?.response?.status);
   const data = err?.response?.data;
@@ -36,29 +31,23 @@ export function formatAuthError(
   const searchableText = errorDetails.join(" ").toLowerCase();
   const formattedError = errorDetails.find((message) =>
     /^no se pudo completar la autenticación \(error http \d+\)\. inténtalo de nuevo\.$/i.test(
-      message
-    )
+      message,
+    ),
   );
   if (formattedError) return formattedError;
   if (errorDetails.includes(fallbackMessage)) return fallbackMessage;
 
-  if (
-    status === 403 ||
-    /access denied|forbidden|acceso denegado/.test(searchableText)
-  ) {
+  if (status === 403 || /access denied|forbidden|acceso denegado/.test(searchableText)) {
     return "Acceso denegado (403). Verifica que tu perfil esté activo y tenga permisos de administrador.";
   }
-  if (
-    status === 429 ||
-    /rate.?limit|too many requests|demasiados intentos/.test(searchableText)
-  ) {
+  if (status === 429 || /rate.?limit|too many requests|demasiados intentos/.test(searchableText)) {
     return "Demasiados intentos. Espera un momento e inténtalo de nuevo.";
   }
   if (
     status === 400 ||
     status === 401 ||
     /invalid_credentials|invalid login credentials|correo o contraseña incorrectos/.test(
-      searchableText
+      searchableText,
     )
   ) {
     return "Correo o contraseña incorrectos.";
@@ -66,15 +55,11 @@ export function formatAuthError(
 
   const networkError =
     !err?.response &&
-    ([
-      "ERR_NETWORK",
-      "ECONNABORTED",
-      "ECONNREFUSED",
-      "ECONNRESET",
-      "ENOTFOUND",
-    ].includes(err?.code) ||
+    (["ERR_NETWORK", "ECONNABORTED", "ECONNREFUSED", "ECONNRESET", "ENOTFOUND"].includes(
+      err?.code,
+    ) ||
       /network error|failed to fetch|fetch failed|network request failed|sin conexión|no se pudo conectar con el servidor/.test(
-        searchableText
+        searchableText,
       ) ||
       (typeof navigator !== "undefined" && navigator.onLine === false));
   if (networkError) {
@@ -85,14 +70,14 @@ export function formatAuthError(
     !err?.response &&
     errorDetails.some((message) =>
       /tu perfil está inactivo|no tiene un perfil creado|no se recibió una sesión válida/i.test(
-        message
-      )
+        message,
+      ),
     )
   ) {
     return errorDetails.find((message) =>
       /tu perfil está inactivo|no tiene un perfil creado|no se recibió una sesión válida/i.test(
-        message
-      )
+        message,
+      ),
     );
   }
 
@@ -166,7 +151,9 @@ export function clearSessionStorage() {
   localStorage.removeItem(USER_KEY);
 }
 
-export function notifySessionExpired(reason = "Tu sesión ha expirado. Vuelve a iniciar sesión para continuar.") {
+export function notifySessionExpired(
+  reason = "Tu sesión ha expirado. Vuelve a iniciar sesión para continuar.",
+) {
   clearSessionStorage();
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT, { detail: { reason } }));
@@ -193,7 +180,7 @@ export async function refreshAccessToken() {
         {
           params: { grant_type: "refresh_token" },
           headers: getAuthHeaders(false),
-        }
+        },
       );
 
       const data = response.data;
@@ -248,9 +235,7 @@ export async function fetchUserProfile(userId, fallbackEmail = "", customToken =
   const profile = response.data?.[0];
 
   if (!profile) {
-    throw new Error(
-      "Tu usuario está autenticado, pero no tiene un perfil creado en profiles."
-    );
+    throw new Error("Tu usuario está autenticado, pero no tiene un perfil creado en profiles.");
   }
 
   if (!profile.active) {
@@ -276,7 +261,7 @@ export async function loginWithEmail(email, password) {
       {
         params: { grant_type: "password" },
         headers: getAuthHeaders(false),
-      }
+      },
     );
 
     const data = response.data;

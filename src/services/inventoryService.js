@@ -1,24 +1,20 @@
 import { supabaseRest } from "../lib/supabaseApi";
-import {
-  toCleanText,
-  toFiniteInteger,
-  toFiniteNumber,
-  toRequiredUuid,
-} from "./dataValidation";
+import { toCleanText, toFiniteInteger, toFiniteNumber, toRequiredUuid } from "./dataValidation";
 import { requestSupabase } from "./serviceErrors";
 
-export async function getProducts() {
+export async function getProducts({ activeOnly = false } = {}) {
   const { data } = await requestSupabase(
     () =>
       supabaseRest.get("/products", {
         params: {
           select:
             "id,name,variant_name,sku,stock_qty,unit_cost,unit_price,active,deleted,brand_id,brands(id,name)",
+          active: activeOnly ? "eq.true" : undefined,
           deleted: "eq.false",
           order: "name.asc",
         },
       }),
-    "No se pudieron cargar los productos."
+    "No se pudieron cargar los productos.",
   );
 
   return Array.isArray(data)
@@ -55,17 +51,15 @@ export async function updateProductStock(id, stock_qty) {
           headers: {
             Prefer: "return=representation",
           },
-        }
+        },
       ),
-    "No se pudo actualizar el inventario."
+    "No se pudo actualizar el inventario.",
   );
 
-  const updatedProduct = Array.isArray(response.data)
-    ? response.data[0]
-    : response.data;
+  const updatedProduct = Array.isArray(response.data) ? response.data[0] : response.data;
   if (!updatedProduct?.id) {
     throw new Error(
-      "Supabase no confirmó la actualización del inventario. Verifica los permisos y que el producto exista."
+      "Supabase no confirmó la actualización del inventario. Verifica los permisos y que el producto exista.",
     );
   }
   return updatedProduct;
@@ -83,7 +77,7 @@ async function getOrCreateBrandId(brandName) {
           limit: 1,
         },
       }),
-    "No se pudo consultar la marca del producto."
+    "No se pudo consultar la marca del producto.",
   );
 
   if (Array.isArray(existing) && existing.length > 0) {
@@ -100,9 +94,9 @@ async function getOrCreateBrandId(brandName) {
           headers: {
             Prefer: "return=representation",
           },
-        }
+        },
       ),
-    "No se pudo crear la marca del producto."
+    "No se pudo crear la marca del producto.",
   );
 
   const brandObj = Array.isArray(createdBrand) ? createdBrand[0] : createdBrand;
@@ -167,7 +161,7 @@ export async function createProduct(payload) {
           Prefer: "return=representation",
         },
       }),
-    "No se pudo crear el producto."
+    "No se pudo crear el producto.",
   );
 
   const created = Array.isArray(data) ? data[0] : data;
@@ -191,7 +185,7 @@ export async function updateProduct(id, payload) {
           Prefer: "return=representation",
         },
       }),
-    "No se pudo actualizar el producto."
+    "No se pudo actualizar el producto.",
   );
 
   const updated = Array.isArray(data) ? data[0] : data;
@@ -215,9 +209,9 @@ export async function deleteProduct(id) {
           headers: {
             Prefer: "return=representation",
           },
-        }
+        },
       ),
-    "No se pudo eliminar el producto."
+    "No se pudo eliminar el producto.",
   );
 
   return Array.isArray(data) ? data[0] : data;

@@ -1,5 +1,6 @@
 import { Suspense, useState } from "react";
 import GlowAssistantModal from "./GlowAssistantModal";
+import GlowLoader from "./ui/GlowLoader";
 import {
   LayoutDashboard,
   Package,
@@ -23,26 +24,23 @@ const NAV_ITEMS = [
 
 export default function DashboardLayout({ user, onLogout, children }) {
   const [activeTab, setActiveTab] = useState(() =>
-    window.location.hash.startsWith("#orders/") ? "orders" : "dashboard"
+    window.location.hash.startsWith("#orders/") ? "orders" : "dashboard",
   );
 
   const navigateToTab = (tab) => {
     if (tab !== "orders" && window.location.hash.startsWith("#orders/")) {
-      window.history.replaceState(
-        null,
-        "",
-        `${window.location.pathname}${window.location.search}`
-      );
+      window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
     }
     setActiveTab(tab);
   };
 
-  const visibleNav = NAV_ITEMS.filter(
-    (item) => !item.adminOnly || user?.role === "admin"
-  );
+  const visibleNav = NAV_ITEMS.filter((item) => !item.adminOnly || user?.role === "admin");
 
   return (
-    <div data-component="dashboard-layout" className="min-h-screen bg-[#f2f2f2] text-[#222222] flex">
+    <div
+      data-component="dashboard-layout"
+      className="min-h-screen bg-[#f2f2f2] text-[#222222] flex"
+    >
       {/* Sidebar fijo */}
       <aside className="w-64 bg-[#ffffff] border-r border-[#e2c6bc] flex flex-col justify-between sticky top-0 h-screen">
         <div>
@@ -69,10 +67,11 @@ export default function DashboardLayout({ user, onLogout, children }) {
                   key={item.id}
                   data-nav-item={item.id}
                   onClick={() => navigateToTab(item.id)}
-                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer ${isActive
-                    ? "bg-[#a86d43] text-white shadow-xs"
-                    : "text-[#733a22] hover:bg-[#e2c6bc]/30"
-                    }`}
+                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer ${
+                    isActive
+                      ? "bg-[#a86d43] text-white shadow-xs"
+                      : "text-[#733a22] hover:bg-[#e2c6bc]/30"
+                  }`}
                 >
                   <Icon className="w-4 h-4" />
                   {item.label}
@@ -93,9 +92,7 @@ export default function DashboardLayout({ user, onLogout, children }) {
                 {user?.role || "staff"}
               </span>
             </div>
-            <p className="text-[11px] text-[#733a22]/80 truncate mt-0.5">
-              {user?.email}
-            </p>
+            <p className="text-[11px] text-[#733a22]/80 truncate mt-0.5">{user?.email}</p>
           </div>
 
           <button
@@ -123,12 +120,11 @@ export default function DashboardLayout({ user, onLogout, children }) {
           {children ? (
             <Suspense
               fallback={
-                <div
-                  className="grid min-h-64 place-items-center text-sm text-[#733a22]"
-                  role="status"
-                >
-                  Cargando módulo...
-                </div>
+                <GlowLoader
+                  label="Cargando módulo..."
+                  size="lg"
+                  className="min-h-64 rounded-2xl border border-[#e2c6bc] bg-white"
+                />
               }
             >
               {children(activeTab, navigateToTab)}
@@ -172,11 +168,12 @@ export default function DashboardLayout({ user, onLogout, children }) {
 
 function StatCard({ title, value, subtitle, icon: Icon }) {
   return (
-    <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-5 shadow-xs" data-component="dashboard-stat-card">
+    <div
+      className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-5 shadow-xs"
+      data-component="dashboard-stat-card"
+    >
       <div className="flex items-center justify-between text-[#733a22]">
-        <span className="text-xs font-semibold uppercase tracking-wide">
-          {title}
-        </span>
+        <span className="text-xs font-semibold uppercase tracking-wide">{title}</span>
         <div className="p-2 rounded-lg bg-[#e2c6bc]/35 text-[#a86d43]">
           <Icon className="w-4 h-4" />
         </div>

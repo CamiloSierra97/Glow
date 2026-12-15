@@ -1,11 +1,6 @@
 import { supabaseRest } from "../lib/supabaseApi";
 import { getCurrentProfile } from "./authService";
-import {
-  requireIsoDate,
-  toCleanText,
-  toNullableUuid,
-  toPositiveNumber,
-} from "./dataValidation";
+import { requireIsoDate, toCleanText, toNullableUuid, toPositiveNumber } from "./dataValidation";
 import { requestSupabase } from "./serviceErrors";
 
 export async function getExpenses() {
@@ -18,7 +13,7 @@ export async function getExpenses() {
           order: "expense_date.desc,created_at.desc",
         },
       }),
-    "No se pudieron cargar los gastos."
+    "No se pudieron cargar los gastos.",
   );
 
   return Array.isArray(data) ? data : [];
@@ -43,7 +38,7 @@ export async function createExpense(payload) {
           Prefer: "return=representation",
         },
       }),
-    "No se pudo registrar el gasto."
+    "No se pudo registrar el gasto.",
   );
 
   return Array.isArray(data) ? data[0] : data;
@@ -68,7 +63,7 @@ export async function updateExpense(id, payload) {
           Prefer: "return=representation",
         },
       }),
-    "No se pudo actualizar el gasto."
+    "No se pudo actualizar el gasto.",
   );
 
   return Array.isArray(data) ? data[0] : data;
@@ -87,9 +82,9 @@ export async function deleteExpense(id) {
           headers: {
             Prefer: "return=representation",
           },
-        }
+        },
       ),
-    "No se pudo eliminar el gasto."
+    "No se pudo eliminar el gasto.",
   );
 
   return Array.isArray(data) ? data[0] : data;

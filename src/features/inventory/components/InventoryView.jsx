@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Trash2 } from "lucide-react";
 import ConfirmDeleteModal from "../../../components/ConfirmDeleteModal";
+import { GlowSpinner } from "../../../components/ui/GlowLoader";
 
 const calcProductMetrics = (product) => {
   const stock = Number(product?.stock_qty ?? 0);
@@ -16,8 +17,7 @@ const calcProductMetrics = (product) => {
   const unitIncreasePct = cost > 0 ? (unitProfit / cost) * 100 : 0;
 
   // Para el total de unidades en stock: cuánto más es la venta total frente a la inversión total
-  const totalIncreasePct =
-    totalInvestment > 0 ? (totalProfit / totalInvestment) * 100 : 0;
+  const totalIncreasePct = totalInvestment > 0 ? (totalProfit / totalInvestment) * 100 : 0;
 
   return {
     stock,
@@ -30,7 +30,7 @@ const calcProductMetrics = (product) => {
     unitIncreasePct,
     totalIncreasePct,
   };
-}
+};
 
 export default function InventoryView({
   products = [],
@@ -69,9 +69,7 @@ export default function InventoryView({
       }
       map.get(key).count += 1;
     }
-    return Array.from(map.values()).sort((a, b) =>
-      a.label.localeCompare(b.label, "es")
-    );
+    return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label, "es"));
   }, [products]);
 
   const filteredProducts = useMemo(() => {
@@ -108,7 +106,7 @@ export default function InventoryView({
         acc.units += m.stock;
         return acc;
       },
-      { investment: 0, potentialSale: 0, profit: 0, units: 0 }
+      { investment: 0, potentialSale: 0, profit: 0, units: 0 },
     );
   }, [filteredProducts]);
 
@@ -191,9 +189,7 @@ export default function InventoryView({
       {/* Encabezado de sección con botón Agregar producto */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold text-stone-900">
-            Inventario por marca
-          </h2>
+          <h2 className="text-lg font-semibold text-stone-900">Inventario por marca</h2>
           <p className="text-xs text-stone-500">
             Consulta existencias, ganancia unitaria, ganancia total en stock y % sobre costo.
           </p>
@@ -213,10 +209,11 @@ export default function InventoryView({
         <button
           type="button"
           onClick={() => setSelectedBrand("ALL")}
-          className={`px-3.5 py-1.5 rounded-lg text-sm font-medium transition cursor-pointer ${selectedBrand === "ALL"
+          className={`px-3.5 py-1.5 rounded-lg text-sm font-medium transition cursor-pointer ${
+            selectedBrand === "ALL"
               ? "bg-amber-900 text-white"
               : "bg-stone-100 text-stone-700 hover:bg-stone-200"
-            }`}
+          }`}
         >
           Todas las marcas ({products.length})
         </button>
@@ -228,10 +225,11 @@ export default function InventoryView({
               key={b.key}
               type="button"
               onClick={() => setSelectedBrand(b.key)}
-              className={`px-3.5 py-1.5 rounded-lg text-sm font-medium transition cursor-pointer ${active
+              className={`px-3.5 py-1.5 rounded-lg text-sm font-medium transition cursor-pointer ${
+                active
                   ? "bg-amber-900 text-white"
                   : "bg-stone-100 text-stone-700 hover:bg-stone-200"
-                }`}
+              }`}
             >
               {b.label} ({b.count})
             </button>
@@ -240,7 +238,10 @@ export default function InventoryView({
       </div>
 
       {/* Buscador y filtro de agotados */}
-      <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between bg-white p-3 rounded-xl border border-stone-200" data-role="inventory-filters">
+      <div
+        className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between bg-white p-3 rounded-xl border border-stone-200"
+        data-role="inventory-filters"
+      >
         <input
           type="text"
           data-field="product-search"
@@ -309,9 +310,7 @@ export default function InventoryView({
               <th className="py-3 px-3 text-right">Total Inv.</th>
               <th className="py-3 px-3 text-right">Ganancia Total Stock</th>
               <th className="py-3 px-3 text-right">% Gan. Total</th>
-              {onDeleteProduct && (
-                <th className="py-3 px-3 text-center">Acción</th>
-              )}
+              {onDeleteProduct && <th className="py-3 px-3 text-center">Acción</th>}
             </tr>
           </thead>
 
@@ -342,12 +341,8 @@ export default function InventoryView({
                         {p.brands?.name || "Sin marca"}
                       </span>
                     </td>
-                    <td className="py-2.5 px-3 font-medium text-stone-900">
-                      {p.name}
-                    </td>
-                    <td className="py-2.5 px-3 text-stone-500">
-                      {p.variant_name || "—"}
-                    </td>
+                    <td className="py-2.5 px-3 font-medium text-stone-900">{p.name}</td>
+                    <td className="py-2.5 px-3 text-stone-500">{p.variant_name || "—"}</td>
                     <td className="py-2.5 px-3">
                       <div className="inline-flex items-center gap-1.5">
                         <button
@@ -373,9 +368,7 @@ export default function InventoryView({
                         </button>
                       </div>
                     </td>
-                    <td className="py-2.5 px-3 text-right">
-                      ${m.cost.toLocaleString("es-CO")}
-                    </td>
+                    <td className="py-2.5 px-3 text-right">${m.cost.toLocaleString("es-CO")}</td>
                     <td className="py-2.5 px-3 text-right font-medium">
                       ${m.price.toLocaleString("es-CO")}
                     </td>
@@ -417,12 +410,13 @@ export default function InventoryView({
 
       {/* Modal integrado para agregar producto (si no se maneja desde el padre) */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" data-component="product-form-modal">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          data-component="product-form-modal"
+        >
           <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl border border-stone-200 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold text-stone-900">
-                Agregar producto
-              </h3>
+              <h3 className="text-base font-semibold text-stone-900">Agregar producto</h3>
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
@@ -434,16 +428,12 @@ export default function InventoryView({
 
             <form onSubmit={handleSubmitNewProduct} className="space-y-3" data-role="product-form">
               <div>
-                <label className="block text-xs font-medium text-stone-600 mb-1">
-                  Marca
-                </label>
+                <label className="block text-xs font-medium text-stone-600 mb-1">Marca</label>
                 <input
                   type="text"
                   required
                   value={form.brand_name}
-                  onChange={(e) =>
-                    setForm({ ...form, brand_name: e.target.value })
-                  }
+                  onChange={(e) => setForm({ ...form, brand_name: e.target.value })}
                   placeholder="Ej. Girly, The Ordinary..."
                   className="w-full px-3 py-2 text-sm rounded-lg border border-stone-200"
                 />
@@ -451,9 +441,7 @@ export default function InventoryView({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-stone-600 mb-1">
-                    Producto
-                  </label>
+                  <label className="block text-xs font-medium text-stone-600 mb-1">Producto</label>
                   <input
                     type="text"
                     required
@@ -464,15 +452,11 @@ export default function InventoryView({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-stone-600 mb-1">
-                    Variante
-                  </label>
+                  <label className="block text-xs font-medium text-stone-600 mb-1">Variante</label>
                   <input
                     type="text"
                     value={form.variant_name}
-                    onChange={(e) =>
-                      setForm({ ...form, variant_name: e.target.value })
-                    }
+                    onChange={(e) => setForm({ ...form, variant_name: e.target.value })}
                     placeholder="Ej. 100 ml, Tónico..."
                     className="w-full px-3 py-2 text-sm rounded-lg border border-stone-200"
                   />
@@ -489,9 +473,7 @@ export default function InventoryView({
                     min="0"
                     required
                     value={form.stock_qty}
-                    onChange={(e) =>
-                      setForm({ ...form, stock_qty: e.target.value })
-                    }
+                    onChange={(e) => setForm({ ...form, stock_qty: e.target.value })}
                     className="w-full px-3 py-2 text-sm rounded-lg border border-stone-200"
                   />
                 </div>
@@ -504,24 +486,18 @@ export default function InventoryView({
                     min="0"
                     required
                     value={form.unit_cost}
-                    onChange={(e) =>
-                      setForm({ ...form, unit_cost: e.target.value })
-                    }
+                    onChange={(e) => setForm({ ...form, unit_cost: e.target.value })}
                     className="w-full px-3 py-2 text-sm rounded-lg border border-stone-200"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-stone-600 mb-1">
-                    P. Venta
-                  </label>
+                  <label className="block text-xs font-medium text-stone-600 mb-1">P. Venta</label>
                   <input
                     type="number"
                     min="0"
                     required
                     value={form.unit_price}
-                    onChange={(e) =>
-                      setForm({ ...form, unit_price: e.target.value })
-                    }
+                    onChange={(e) => setForm({ ...form, unit_price: e.target.value })}
                     className="w-full px-3 py-2 text-sm rounded-lg border border-stone-200"
                   />
                 </div>
@@ -562,7 +538,14 @@ export default function InventoryView({
                   disabled={saving}
                   className="px-4 py-2 text-sm rounded-lg bg-amber-900 text-white font-medium hover:bg-amber-950 disabled:opacity-50 cursor-pointer"
                 >
-                  {saving ? "Guardando..." : "Guardar producto"}
+                  {saving ? (
+                    <span className="inline-flex items-center gap-2">
+                      <GlowSpinner size="xs" />
+                      Guardando...
+                    </span>
+                  ) : (
+                    "Guardar producto"
+                  )}
                 </button>
               </div>
             </form>
@@ -577,10 +560,9 @@ export default function InventoryView({
         description="El producto se marcará como eliminado y dejará de mostrarse en el inventario activo."
         itemLabel={
           productToDelete
-            ? `${productToDelete.name}${productToDelete.variant_name
-              ? ` (${productToDelete.variant_name})`
-              : ""
-            }`
+            ? `${productToDelete.name}${
+                productToDelete.variant_name ? ` (${productToDelete.variant_name})` : ""
+              }`
             : ""
         }
         loading={deleting}

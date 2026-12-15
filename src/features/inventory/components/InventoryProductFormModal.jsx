@@ -1,3 +1,5 @@
+import { GlowSpinner } from "../../../components/ui/GlowLoader";
+
 export default function InventoryProductFormModal({ form }) {
   const {
     isProductModalOpen,
@@ -14,9 +16,12 @@ export default function InventoryProductFormModal({ form }) {
   } = form;
 
   return (
-      <>
+    <>
       {isProductModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" data-component="product-form-modal">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          data-component="product-form-modal"
+        >
           <div className="w-full max-w-md rounded-2xl border border-[#e2c6bc] bg-white p-6 shadow-xl space-y-4">
             <div className="flex items-center justify-between">
               <div>
@@ -42,9 +47,7 @@ export default function InventoryProductFormModal({ form }) {
             <form onSubmit={handleSaveProduct} className="space-y-3.5" data-role="product-form">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-[#733a22] mb-1">
-                    Marca
-                  </label>
+                  <label className="block text-xs font-semibold text-[#733a22] mb-1">Marca</label>
                   <input
                     type="text"
                     required
@@ -66,9 +69,7 @@ export default function InventoryProductFormModal({ form }) {
                   <input
                     type="text"
                     value={productForm.sku}
-                    onChange={(e) =>
-                      setProductForm({ ...productForm, sku: e.target.value })
-                    }
+                    onChange={(e) => setProductForm({ ...productForm, sku: e.target.value })}
                     placeholder="Ej. GLW-001"
                     className="w-full border border-[#e2c6bc] rounded-xl px-3.5 py-2 text-sm text-[#222222]"
                   />
@@ -84,9 +85,7 @@ export default function InventoryProductFormModal({ form }) {
                     type="text"
                     required
                     value={productForm.name}
-                    onChange={(e) =>
-                      setProductForm({ ...productForm, name: e.target.value })
-                    }
+                    onChange={(e) => setProductForm({ ...productForm, name: e.target.value })}
                     placeholder="Ej. Ácido Glicólico"
                     className="w-full border border-[#e2c6bc] rounded-xl px-3.5 py-2 text-sm text-[#222222]"
                   />
@@ -112,9 +111,7 @@ export default function InventoryProductFormModal({ form }) {
 
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-[#733a22] mb-1">
-                    Stock
-                  </label>
+                  <label className="block text-xs font-semibold text-[#733a22] mb-1">Stock</label>
                   <input
                     type="number"
                     min="0"
@@ -170,30 +167,18 @@ export default function InventoryProductFormModal({ form }) {
               <div className="rounded-xl border border-[#e2c6bc] bg-[#e2c6bc]/20 p-3 grid grid-cols-3 gap-2 text-xs">
                 <div>
                   <span className="text-[#733a22]/80 block">Ganancia Unit.</span>
-                  <strong
-                    className={
-                      preview.unitProfit < 0
-                        ? "text-rose-700"
-                        : "text-[#222222]"
-                    }
-                  >
+                  <strong className={preview.unitProfit < 0 ? "text-rose-700" : "text-[#222222]"}>
                     {formatCOP(preview.unitProfit)}
                   </strong>
                 </div>
                 <div>
                   <span className="text-[#733a22]/80 block">% sobre costo</span>
-                  <strong className="text-[#733a22]">
-                    {formatPct(preview.unitMarkupPct)}
-                  </strong>
+                  <strong className="text-[#733a22]">{formatPct(preview.unitMarkupPct)}</strong>
                 </div>
                 <div>
                   <span className="text-[#733a22]/80 block">Gan. Total Stock</span>
                   <strong
-                    className={
-                      preview.totalProfit < 0
-                        ? "text-rose-700"
-                        : "text-emerald-700"
-                    }
+                    className={preview.totalProfit < 0 ? "text-rose-700" : "text-emerald-700"}
                   >
                     {formatCOP(preview.totalProfit)}
                   </strong>
@@ -216,17 +201,22 @@ export default function InventoryProductFormModal({ form }) {
                   disabled={savingProduct}
                   className="px-4 py-2 rounded-xl bg-[#733a22] hover:bg-[#5c2d19] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                 >
-                  {savingProduct
-                    ? "Guardando..."
-                    : editingProduct
-                      ? "Guardar cambios"
-                      : "Guardar producto"}
+                  {savingProduct ? (
+                    <span className="inline-flex items-center gap-2">
+                      <GlowSpinner size="xs" />
+                      Guardando...
+                    </span>
+                  ) : editingProduct ? (
+                    "Guardar cambios"
+                  ) : (
+                    "Guardar producto"
+                  )}
                 </button>
               </div>
             </form>
           </div>
         </div>
       )}
-      </>
+    </>
   );
 }

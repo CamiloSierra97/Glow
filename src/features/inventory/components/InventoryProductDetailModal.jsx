@@ -11,7 +11,7 @@ export default function InventoryProductDetailModal({ detail }) {
   } = detail;
 
   return (
-      <>
+    <>
       {displayedProduct && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
@@ -55,15 +55,21 @@ export default function InventoryProductDetailModal({ detail }) {
               </div>
               <div className="rounded-xl border border-[#e2c6bc]/70 bg-[#f8f6f5] p-3">
                 <dt className="text-xs text-[#733a22]/75">Stock disponible</dt>
-                <dd className="mt-1 font-semibold text-[#222222]">{Number(displayedProduct.stock_qty ?? 0)}</dd>
+                <dd className="mt-1 font-semibold text-[#222222]">
+                  {Number(displayedProduct.stock_qty ?? 0)}
+                </dd>
               </div>
               <div className="rounded-xl border border-[#e2c6bc]/70 bg-[#f8f6f5] p-3">
                 <dt className="text-xs text-[#733a22]/75">Costo unitario</dt>
-                <dd className="mt-1 font-semibold text-[#222222]">{formatCOP(Number(displayedProduct.unit_cost ?? 0))}</dd>
+                <dd className="mt-1 font-semibold text-[#222222]">
+                  {formatCOP(Number(displayedProduct.unit_cost ?? 0))}
+                </dd>
               </div>
               <div className="rounded-xl border border-[#e2c6bc]/70 bg-[#f8f6f5] p-3">
                 <dt className="text-xs text-[#733a22]/75">Precio de venta</dt>
-                <dd className="mt-1 font-semibold text-[#222222]">{formatCOP(Number(displayedProduct.unit_price ?? 0))}</dd>
+                <dd className="mt-1 font-semibold text-[#222222]">
+                  {formatCOP(Number(displayedProduct.unit_price ?? 0))}
+                </dd>
               </div>
             </dl>
 
@@ -91,6 +97,6 @@ export default function InventoryProductDetailModal({ detail }) {
           </section>
         </div>
       )}
-      </>
+    </>
   );
 }
