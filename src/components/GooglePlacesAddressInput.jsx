@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { extractAddressFields, isGoogleMapsConfigured, loadGoogleMaps } from "../lib/googleMaps";
+import { GlowSpinner } from "./ui/GlowLoader";
 
 const LOAD_ERROR = "No se pudo cargar Google Maps. Puedes escribir la dirección manualmente.";
 const PLACES_API_ERROR =
@@ -182,6 +183,12 @@ export default function GooglePlacesAddressInput({
         className={widgetReady ? "block" : "hidden"}
         aria-label={label}
       />
+      {isGoogleMapsConfigured() && !widgetReady && !loadError && (
+        <p className="mt-1 inline-flex items-center gap-2 text-xs text-[#733a22]/80" role="status">
+          <GlowSpinner size="xs" />
+          Cargando sugerencias de dirección...
+        </p>
+      )}
       {loadError && (
         <p className="mt-1 text-xs text-[#733a22]" role="status">
           {loadError}

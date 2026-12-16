@@ -40,6 +40,7 @@ export default function useOrderCreation({
   const [showNewCustomerFields, setShowNewCustomerFields] = useState(false);
   const [newCustomerDoc, setNewCustomerDoc] = useState("");
   const [newCustomerPhone, setNewCustomerPhone] = useState("");
+  const [newCustomerEmail, setNewCustomerEmail] = useState("");
   const [customerCity, setCustomerCity] = useState(() => toInputText(preselectedCustomer?.city));
   const [customerAddress, setCustomerAddress] = useState(() =>
     toInputText(preselectedCustomer?.address),
@@ -64,10 +65,11 @@ export default function useOrderCreation({
     setShowNewCustomerFields(false);
     setNewCustomerDoc("");
     setNewCustomerPhone("");
+    setNewCustomerEmail("");
     setCustomerCity("");
     setCustomerAddress("");
     setCustomerLocation(null);
-    setSelectedProductId(products[0]?.id || "");
+    setSelectedProductId("");
     setItemQty(1);
     setOrderItemsDraft([]);
     setOrderDate(new Date().toISOString().slice(0, 10));
@@ -182,7 +184,7 @@ export default function useOrderCreation({
         () =>
           supabaseRest.get("/customers", {
             params: {
-              select: "id,full_name,document_id,phone,city,address",
+              select: "id,full_name,document_id,phone,email,city,address",
               document_id: `eq.${docClean}`,
               deleted: "eq.false",
               limit: 1,
@@ -203,7 +205,7 @@ export default function useOrderCreation({
             full_name: cleanName,
             document_id: docClean,
             phone: toStoredText(newCustomerPhone),
-            email: EMPTY_LABEL,
+            email: toStoredText(newCustomerEmail),
             city: toStoredText(customerCity),
             address: toStoredText(customerAddress),
             notes: EMPTY_LABEL,
@@ -220,16 +222,30 @@ export default function useOrderCreation({
     return createdCustomer;
   };
 
-  const updateCustomerLocation = async (customerRecord) => {
+  const updateCustomerDetails = async (customerRecord) => {
     const updates = {};
     const city = String(customerCity ?? "").trim();
     const address = String(customerAddress ?? "").trim();
+    const phone = String(newCustomerPhone ?? "").trim();
+    const email = String(newCustomerEmail ?? "").trim();
 
     if (city && city !== String(customerRecord.city ?? "").trim()) {
       updates.city = city;
     }
     if (address && address !== String(customerRecord.address ?? "").trim()) {
       updates.address = address;
+    }
+    if (phone && phone !== String(customerRecord.phone ?? "").trim()) {
+      updates.phone = phone;
+    }
+    if (
+      email &&
+      email.toLowerCase() !==
+        String(customerRecord.email ?? "")
+          .trim()
+          .toLowerCase()
+    ) {
+      updates.email = email;
     }
     if (Object.keys(updates).length === 0) return;
 
@@ -277,7 +293,7 @@ export default function useOrderCreation({
 
     try {
       const customerRecord = await resolveOrCreateCustomer();
-      await updateCustomerLocation(customerRecord);
+      await updateCustomerDetails(customerRecord);
 
       const summaryNotes =
         notes.trim() || orderItemsDraft.map((i) => `${i.quantity}× ${i.label}`).join(", ");
@@ -350,6 +366,8 @@ export default function useOrderCreation({
     setNewCustomerDoc,
     newCustomerPhone,
     setNewCustomerPhone,
+    newCustomerEmail,
+    setNewCustomerEmail,
     customerCity,
     setCustomerCity,
     customerAddress,
@@ -396,6 +414,8 @@ export default function useOrderCreation({
     setNewCustomerDoc,
     newCustomerPhone,
     setNewCustomerPhone,
+    newCustomerEmail,
+    setNewCustomerEmail,
     customerCity,
     setCustomerCity,
     customerAddress,

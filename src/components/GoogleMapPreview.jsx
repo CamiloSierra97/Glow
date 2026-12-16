@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { isGoogleMapsConfigured, loadGoogleMaps } from "../lib/googleMaps";
+import { GlowSpinner } from "./ui/GlowLoader";
 
 const DEFAULT_CENTER = { lat: 4.5709, lng: -74.2973 };
 const MAP_ERROR = "No se pudo cargar el mapa. Puedes continuar con la dirección escrita.";
@@ -117,7 +118,12 @@ export default function GoogleMapPreview({ location }) {
             className="absolute inset-0 grid place-items-center bg-[#f2f2f2]/90 px-6 text-center text-sm text-[#733a22]"
             role="status"
           >
-            {mapError}
+            {mapError || (
+              <span className="inline-flex items-center gap-2">
+                <GlowSpinner />
+                Cargando mapa...
+              </span>
+            )}
           </p>
         )}
       </div>

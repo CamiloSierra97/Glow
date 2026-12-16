@@ -1,8 +1,11 @@
+import { useMemo, useState } from "react";
+import { Search } from "lucide-react";
 import {
   CHANNELS,
   ORDER_STATUSES,
   PAYMENT_METHODS,
   EMPTY_LABEL,
+  filterOrderProducts,
   formatCOP,
   formatProductLabel,
 } from "../orderUtils";
@@ -16,6 +19,9 @@ function toEditableCustomerValue(value) {
 }
 
 export default function OrderCreatePage({ form }) {
+  const [productSearch, setProductSearch] = useState("");
+  const [productOptionsOpen, setProductOptionsOpen] = useState(false);
+  const [activeProductIndex, setActiveProductIndex] = useState(-1);
   const {
     isCreateOpen,
     setIsCreateOpen,
@@ -32,6 +38,8 @@ export default function OrderCreatePage({ form }) {
     setNewCustomerDoc,
     newCustomerPhone,
     setNewCustomerPhone,
+    newCustomerEmail,
+    setNewCustomerEmail,
     customerCity,
     setCustomerCity,
     customerAddress,
@@ -65,7 +73,42 @@ export default function OrderCreatePage({ form }) {
     setNotes,
   } = form;
 
+  const selectedProduct = products.find((product) => product.id === selectedProductId);
+  const matchingProducts = useMemo(
+    () => filterOrderProducts(products, productSearch).slice(0, 12),
+    [products, productSearch],
+  );
+
   if (!isCreateOpen) return null;
+
+  const chooseProduct = (product) => {
+    setSelectedProductId(product.id);
+    setProductSearch("");
+    setProductOptionsOpen(false);
+    setActiveProductIndex(-1);
+  };
+
+  const handleProductSearchKeyDown = (event) => {
+    if (event.key === "Escape") {
+      setProductOptionsOpen(false);
+      return;
+    }
+
+    if (event.key === "ArrowDown" && matchingProducts.length > 0) {
+      event.preventDefault();
+      setProductOptionsOpen(true);
+      setActiveProductIndex((index) => Math.min(index + 1, matchingProducts.length - 1));
+    } else if (event.key === "ArrowUp" && matchingProducts.length > 0) {
+      event.preventDefault();
+      setProductOptionsOpen(true);
+      setActiveProductIndex((index) =>
+        index < 0 ? matchingProducts.length - 1 : Math.max(index - 1, 0),
+      );
+    } else if (event.key === "Enter" && productOptionsOpen && matchingProducts.length > 0) {
+      event.preventDefault();
+      chooseProduct(matchingProducts[activeProductIndex] || matchingProducts[0]);
+    }
+  };
 
   return (
     <section
@@ -111,6 +154,9 @@ export default function OrderCreatePage({ form }) {
                 value={customerInput}
                 onChange={(e) => {
                   setCustomerInput(e.target.value);
+                  setNewCustomerDoc("");
+                  setNewCustomerPhone("");
+                  setNewCustomerEmail("");
                   if (selectedCustomer) {
                     setCustomerCity("");
                     setCustomerAddress("");
@@ -173,6 +219,9 @@ export default function OrderCreatePage({ form }) {
                     onClick={() => {
                       setSelectedCustomer(null);
                       setCustomerInput("");
+                      setNewCustomerDoc("");
+                      setNewCustomerPhone("");
+                      setNewCustomerEmail("");
                       setCustomerCity("");
                       setCustomerAddress("");
                       setCustomerLocation(null);
@@ -197,6 +246,9 @@ export default function OrderCreatePage({ form }) {
                             setCustomerAddress(toEditableCustomerValue(c.address));
                             setCustomerLocation(null);
                             setShowNewCustomerFields(false);
+                            setNewCustomerDoc("");
+                            setNewCustomerPhone("");
+                            setNewCustomerEmail("");
                           }}
                           className="flex w-full cursor-pointer items-center justify-between px-3 py-2 text-left text-xs hover:bg-[#e2c6bc]/25"
                         >
@@ -221,13 +273,13 @@ export default function OrderCreatePage({ form }) {
                           className="cursor-pointer font-semibold text-[#a86d43] underline"
                         >
                           {showNewCustomerFields
-                            ? "Ocultar cédula y teléfono"
-                            : "+ Cédula y teléfono opcionales"}
+                            ? "Ocultar datos opcionales"
+                            : "+ Cédula, teléfono y correo opcionales"}
                         </button>
                       </div>
 
                       {showNewCustomerFields && (
-                        <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                        <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                           <input
                             type="text"
                             value={newCustomerDoc}
@@ -240,6 +292,14 @@ export default function OrderCreatePage({ form }) {
                             value={newCustomerPhone}
                             onChange={(e) => setNewCustomerPhone(e.target.value)}
                             placeholder="Celular / WhatsApp"
+                            className="rounded-lg border border-[#e2c6bc] bg-white px-2.5 py-1.5 text-xs"
+                          />
+                          <input
+                            type="email"
+                            value={newCustomerEmail}
+                            onChange={(e) => setNewCustomerEmail(e.target.value)}
+                            placeholder="Correo (opcional)"
+                            aria-label="Correo electrónico del cliente"
                             className="rounded-lg border border-[#e2c6bc] bg-white px-2.5 py-1.5 text-xs"
                           />
                         </div>
@@ -256,33 +316,114 @@ export default function OrderCreatePage({ form }) {
                 Productos del pedido (order_items) <span className="text-[#a86d43]">*</span>
               </label>
 
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
-                <select
-                  value={selectedProductId}
-                  onChange={(e) => setSelectedProductId(e.target.value)}
-                  className="min-w-0 flex-1 rounded-xl border border-[#e2c6bc] bg-white px-3 py-2 text-xs outline-none"
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+                <div
+                  className="relative min-w-0 flex-1"
+                  onBlur={(event) => {
+                    if (!event.currentTarget.contains(event.relatedTarget)) {
+                      setProductOptionsOpen(false);
+                    }
+                  }}
                 >
-                  {products.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {formatProductLabel(p)} ({formatCOP(p.unit_price)})
-                    </option>
-                  ))}
-                </select>
+                  <Search
+                    aria-hidden="true"
+                    className="absolute left-3 top-2.5 z-10 h-4 w-4 text-[#733a22]/70"
+                  />
+                  <input
+                    type="search"
+                    role="combobox"
+                    aria-label="Buscar producto"
+                    aria-autocomplete="list"
+                    aria-expanded={productOptionsOpen}
+                    aria-controls="order-product-options"
+                    aria-activedescendant={
+                      productOptionsOpen &&
+                      activeProductIndex >= 0 &&
+                      matchingProducts[activeProductIndex]
+                        ? `order-product-option-${matchingProducts[activeProductIndex].id}`
+                        : undefined
+                    }
+                    value={productSearch}
+                    onFocus={() => setProductOptionsOpen(true)}
+                    onChange={(event) => {
+                      setProductSearch(event.target.value);
+                      setSelectedProductId("");
+                      setActiveProductIndex(-1);
+                      setProductOptionsOpen(true);
+                    }}
+                    onKeyDown={handleProductSearchKeyDown}
+                    placeholder="Buscar por nombre, variante, marca o SKU..."
+                    className="w-full rounded-xl border border-[#e2c6bc] bg-white py-2 pl-9 pr-3 text-xs outline-none transition focus:border-[#a86d43] focus:ring-2 focus:ring-[#e2c6bc]/50"
+                  />
+                  {productOptionsOpen && (
+                    <div
+                      id="order-product-options"
+                      role="listbox"
+                      className="absolute left-0 right-0 top-full z-30 mt-1 max-h-64 overflow-y-auto rounded-xl border border-[#e2c6bc] bg-white p-1 shadow-lg"
+                    >
+                      {matchingProducts.length > 0 ? (
+                        matchingProducts.map((product, index) => (
+                          <button
+                            id={`order-product-option-${product.id}`}
+                            key={product.id}
+                            type="button"
+                            role="option"
+                            aria-selected={product.id === selectedProductId}
+                            onMouseDown={(event) => event.preventDefault()}
+                            onMouseEnter={() => setActiveProductIndex(index)}
+                            onClick={() => chooseProduct(product)}
+                            className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-xs transition ${
+                              activeProductIndex === index
+                                ? "bg-[#e2c6bc]/35 text-[#222222]"
+                                : "text-[#222222] hover:bg-[#e2c6bc]/25"
+                            }`}
+                          >
+                            <span className="min-w-0">
+                              <span className="block truncate font-semibold">
+                                {formatProductLabel(product)}
+                              </span>
+                              <span className="mt-0.5 block truncate text-[11px] text-[#733a22]/75">
+                                {product.sku ? `SKU: ${product.sku} · ` : ""}
+                                Stock: {Number(product.stock_qty ?? 0)}
+                              </span>
+                            </span>
+                            <span className="shrink-0 font-semibold text-[#733a22]">
+                              {formatCOP(product.unit_price)}
+                            </span>
+                          </button>
+                        ))
+                      ) : (
+                        <p className="px-3 py-4 text-center text-xs text-[#733a22]/80">
+                          No hay productos que coincidan con la búsqueda.
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
                 <input
                   type="number"
                   min="1"
                   value={itemQty}
                   onChange={(e) => setItemQty(e.target.value)}
-                  className="w-20 shrink-0 rounded-xl border border-[#e2c6bc] bg-white px-2.5 py-2 text-xs outline-none"
+                  aria-label="Cantidad"
+                  className="w-full shrink-0 rounded-xl border border-[#e2c6bc] bg-white px-2.5 py-2 text-xs outline-none sm:w-20"
                 />
                 <button
                   type="button"
                   onClick={handleAddItem}
-                  className="inline-flex min-w-28 shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-xl bg-[#a86d43] px-4 py-2 text-xs font-semibold text-white hover:bg-[#733a22]"
+                  disabled={!selectedProductId}
+                  className="inline-flex min-w-28 shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-xl bg-[#a86d43] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#733a22] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   + Agregar
                 </button>
               </div>
+              {selectedProduct && (
+                <p className="mt-2 text-xs text-[#733a22]" aria-live="polite">
+                  Seleccionado:{" "}
+                  <span className="font-semibold">{formatProductLabel(selectedProduct)}</span> ·{" "}
+                  {formatCOP(selectedProduct.unit_price)}
+                </p>
+              )}
 
               {orderItemsDraft.length === 0 ? (
                 <p className="mt-2.5 text-xs text-[#733a22]/80">

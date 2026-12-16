@@ -73,9 +73,6 @@ export default function useOrdersPageController(preselectedCustomer) {
       const loadedProducts = Array.isArray(productsData) ? productsData : [];
       setProducts(loadedProducts);
       setHasLoaded(true);
-      if (loadedProducts.length > 0) {
-        setSelectedProductId((prev) => prev || loadedProducts[0].id);
-      }
     } catch (err) {
       setError(
         err?.response?.data?.message || err?.message || "No se pudieron cargar los pedidos.",
@@ -96,9 +93,6 @@ export default function useOrdersPageController(preselectedCustomer) {
         const loadedProducts = Array.isArray(productsData) ? productsData : [];
         setProducts(loadedProducts);
         setHasLoaded(true);
-        if (loadedProducts.length > 0) {
-          setSelectedProductId((prev) => prev || loadedProducts[0].id);
-        }
       })
       .catch((err) => {
         if (cancelled) return;
