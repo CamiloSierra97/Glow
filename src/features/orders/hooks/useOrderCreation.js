@@ -4,7 +4,7 @@ import { calculateOrderFinancials } from "../../../lib/paymentRules";
 import { createOrder, createOrderItems, deleteOrder } from "../../../services/ordersService";
 import { updateProductStock } from "../../../services/inventoryService";
 import { requestSupabase } from "../../../services/serviceErrors";
-import { EMPTY_LABEL, formatProductLabel } from "../orderUtils";
+import { EMPTY_LABEL, formatProductLabel, isValidCustomerName } from "../orderUtils";
 
 function normalizeDoc(value) {
   const cleaned = String(value || "").trim();
@@ -34,10 +34,11 @@ export default function useOrderCreation({
 }) {
   // Modal nuevo pedido (inicializado desde preselectedCustomer vía key en App.jsx)
   const [isCreateOpen, setIsCreateOpen] = useState(() => Boolean(preselectedCustomer?.id));
+  const [customerMode, setCustomerMode] = useState("search");
   const [customerInput, setCustomerInput] = useState(() => preselectedCustomer?.full_name || "");
   const [selectedCustomer, setSelectedCustomer] = useState(() => preselectedCustomer || null);
 
-  const [showNewCustomerFields, setShowNewCustomerFields] = useState(false);
+  const [newCustomerName, setNewCustomerName] = useState("");
   const [newCustomerDoc, setNewCustomerDoc] = useState("");
   const [newCustomerPhone, setNewCustomerPhone] = useState("");
   const [newCustomerEmail, setNewCustomerEmail] = useState("");
@@ -60,9 +61,10 @@ export default function useOrderCreation({
 
   const resetOrderForm = () => {
     setFormError("");
+    setCustomerMode("search");
     setCustomerInput("");
     setSelectedCustomer(null);
-    setShowNewCustomerFields(false);
+    setNewCustomerName("");
     setNewCustomerDoc("");
     setNewCustomerPhone("");
     setNewCustomerEmail("");
@@ -147,35 +149,20 @@ export default function useOrderCreation({
     if (!q) return customers.slice(0, 8);
     return customers
       .filter((c) =>
-        [c.full_name, c.document_id, c.phone, c.city]
-          .filter(Boolean)
-          .join(" ")
-          .toLowerCase()
-          .includes(q),
+        [c.full_name, c.document_id, c.phone].filter(Boolean).join(" ").toLowerCase().includes(q),
       )
       .slice(0, 8);
   }, [customers, customerInput]);
 
-  const exactNameMatch = useMemo(() => {
-    const q = customerInput.trim().toLowerCase();
-    if (!q) return null;
-    return (
-      customers.find(
-        (c) =>
-          String(c.full_name || "")
-            .trim()
-            .toLowerCase() === q,
-      ) || null
-    );
-  }, [customers, customerInput]);
-
   const resolveOrCreateCustomer = async () => {
-    if (selectedCustomer?.id) return selectedCustomer;
-    if (exactNameMatch?.id) return exactNameMatch;
+    if (customerMode === "search") {
+      if (selectedCustomer?.id) return selectedCustomer;
+      throw new Error("Selecciona un cliente de la lista o cambia a «+ Nuevo cliente».");
+    }
 
-    const cleanName = customerInput.trim();
-    if (!cleanName) {
-      throw new Error("Escribe o selecciona el nombre del cliente.");
+    const cleanName = newCustomerName.trim();
+    if (!isValidCustomerName(cleanName)) {
+      throw new Error("Escribe el nombre completo del cliente (mínimo 3 caracteres).");
     }
 
     const docClean = normalizeDoc(newCustomerDoc);
@@ -262,6 +249,15 @@ export default function useOrderCreation({
     e.preventDefault();
     setFormError("");
 
+    if (customerMode === "search" && !selectedCustomer?.id) {
+      setFormError("Selecciona un cliente existente o elige «+ Nuevo cliente».");
+      return;
+    }
+    if (customerMode === "new" && !isValidCustomerName(newCustomerName)) {
+      setFormError("Escribe el nombre completo del cliente (mínimo 3 caracteres).");
+      return;
+    }
+
     if (orderItemsDraft.length === 0) {
       setFormError("Agrega al menos un producto al pedido antes de guardar.");
       return;
@@ -347,21 +343,20 @@ export default function useOrderCreation({
     }
   };
 
-  const hasTypedNewCustomer =
-    !selectedCustomer?.id && !exactNameMatch?.id && customerInput.trim().length > 0;
-
   const orderCreateForm = {
     isCreateOpen,
     setIsCreateOpen,
     handleSubmitOrder,
     formError,
+    customerMode,
+    setCustomerMode,
     customerInput,
     setCustomerInput,
     selectedCustomer,
     setSelectedCustomer,
+    newCustomerName,
+    setNewCustomerName,
     matchingCustomers,
-    setShowNewCustomerFields,
-    showNewCustomerFields,
     newCustomerDoc,
     setNewCustomerDoc,
     newCustomerPhone,
@@ -396,7 +391,6 @@ export default function useOrderCreation({
     draftFinancials,
     effectiveTotal,
     saving,
-    hasTypedNewCustomer,
     notes,
     setNotes,
   };
@@ -404,12 +398,14 @@ export default function useOrderCreation({
   return {
     isCreateOpen,
     setIsCreateOpen,
+    customerMode,
+    setCustomerMode,
     customerInput,
     setCustomerInput,
     selectedCustomer,
     setSelectedCustomer,
-    showNewCustomerFields,
-    setShowNewCustomerFields,
+    newCustomerName,
+    setNewCustomerName,
     newCustomerDoc,
     setNewCustomerDoc,
     newCustomerPhone,
@@ -450,9 +446,7 @@ export default function useOrderCreation({
     handleAddItem,
     handleRemoveItem,
     matchingCustomers,
-    exactNameMatch,
     handleSubmitOrder,
-    hasTypedNewCustomer,
     orderCreateForm,
   };
 }

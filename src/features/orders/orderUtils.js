@@ -29,6 +29,10 @@ export function formatProductLabel(product) {
   return `${base}${variant}`;
 }
 
+export function isValidCustomerName(value) {
+  return String(value ?? "").trim().length >= 3;
+}
+
 export function filterOrderProducts(products = [], search = "") {
   const normalize = (value) =>
     String(value ?? "")

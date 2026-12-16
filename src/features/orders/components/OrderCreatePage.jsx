@@ -12,6 +12,7 @@ import {
 import GooglePlacesAddressInput from "../../../components/GooglePlacesAddressInput";
 import GoogleMapPreview from "../../../components/GoogleMapPreview";
 import { GlowSpinner } from "../../../components/ui/GlowLoader";
+import { isGoogleMapsConfigured } from "../../../lib/googleMaps";
 
 function toEditableCustomerValue(value) {
   const text = String(value ?? "").trim();
@@ -27,19 +28,22 @@ export default function OrderCreatePage({ form }) {
     maxHeight: 384,
   });
   const [isLocationMapOpen, setIsLocationMapOpen] = useState(false);
+  const [customerSearchOpen, setCustomerSearchOpen] = useState(false);
   const productSearchInputRef = useRef(null);
   const {
     isCreateOpen,
     setIsCreateOpen,
     handleSubmitOrder,
     formError,
+    customerMode,
+    setCustomerMode,
     customerInput,
     setCustomerInput,
     selectedCustomer,
     setSelectedCustomer,
+    newCustomerName,
+    setNewCustomerName,
     matchingCustomers,
-    setShowNewCustomerFields,
-    showNewCustomerFields,
     newCustomerDoc,
     setNewCustomerDoc,
     newCustomerPhone,
@@ -74,12 +78,12 @@ export default function OrderCreatePage({ form }) {
     draftFinancials,
     effectiveTotal,
     saving,
-    hasTypedNewCustomer,
     notes,
     setNotes,
   } = form;
 
   const selectedProduct = products.find((product) => product.id === selectedProductId);
+  const mapsConfigured = isGoogleMapsConfigured();
   const matchingProducts = useMemo(
     () => filterOrderProducts(products, productSearch).slice(0, 12),
     [products, productSearch],
@@ -150,6 +154,58 @@ export default function OrderCreatePage({ form }) {
     }
   };
 
+  const clearCustomerLocation = () => {
+    setCustomerCity("");
+    setCustomerAddress("");
+    setCustomerLocation(null);
+  };
+
+  const clearNewCustomerDetails = () => {
+    setNewCustomerName("");
+    setNewCustomerDoc("");
+    setNewCustomerPhone("");
+    setNewCustomerEmail("");
+  };
+
+  const startNewCustomer = (name = "") => {
+    setCustomerMode("new");
+    setSelectedCustomer(null);
+    setCustomerInput("");
+    setCustomerSearchOpen(false);
+    clearNewCustomerDetails();
+    setNewCustomerName(name);
+    clearCustomerLocation();
+  };
+
+  const startCustomerSearch = () => {
+    setCustomerMode("search");
+    setSelectedCustomer(null);
+    setCustomerInput("");
+    setCustomerSearchOpen(false);
+    clearNewCustomerDetails();
+    clearCustomerLocation();
+  };
+
+  const chooseCustomer = (customer) => {
+    setCustomerMode("search");
+    setSelectedCustomer(customer);
+    setCustomerInput(customer.full_name);
+    setCustomerCity(toEditableCustomerValue(customer.city));
+    setCustomerAddress(toEditableCustomerValue(customer.address));
+    setCustomerLocation(null);
+    setCustomerSearchOpen(false);
+    clearNewCustomerDetails();
+  };
+
+  const getCustomerSecondaryInfo = (customer) => {
+    const phone = toEditableCustomerValue(customer.phone);
+    const document = toEditableCustomerValue(customer.document_id);
+    const city = toEditableCustomerValue(customer.city);
+    const details = [phone && `Cel. ${phone}`, document && `CC ${document}`, city].filter(Boolean);
+
+    return details.length > 0 ? details.join(" · ") : `Registro ${String(customer.id).slice(0, 8)}`;
+  };
+
   return (
     <section
       className="mx-auto max-w-[1400px] space-y-5 text-[#222222]"
@@ -184,178 +240,261 @@ export default function OrderCreatePage({ form }) {
         <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.05fr)_minmax(380px,0.95fr)]">
           <div className="space-y-5">
             {/* 1. Cliente */}
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-[#222222]">
-                Cliente (buscar o crear si no existe) <span className="text-[#a86d43]">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                value={customerInput}
-                onChange={(e) => {
-                  setCustomerInput(e.target.value);
-                  setNewCustomerDoc("");
-                  setNewCustomerPhone("");
-                  setNewCustomerEmail("");
-                  if (selectedCustomer) {
-                    setCustomerCity("");
-                    setCustomerAddress("");
-                    setCustomerLocation(null);
-                  }
-                  setSelectedCustomer(null);
-                }}
-                placeholder="Ej. Milena Vélez, cédula o nombre nuevo..."
-                className="w-full rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/60 px-3.5 py-2 text-sm outline-none focus:border-[#a86d43] focus:bg-[#ffffff]"
-              />
-
-              <div className="mt-2 rounded-xl border border-[#e2c6bc]/80 bg-white/80 p-3">
-                <p className="mb-2 text-xs font-semibold text-[#733a22]">Datos de ubicación</p>
-                <div className="grid grid-cols-1 items-start gap-2.5 sm:grid-cols-2">
-                  <div>
-                    <label
-                      htmlFor="order-customer-city"
-                      className="mb-1 block text-xs font-semibold text-[#733a22]"
-                    >
-                      Ciudad
-                    </label>
-                    <input
-                      id="order-customer-city"
-                      type="text"
-                      data-field="customer-city"
-                      value={customerCity}
-                      onChange={(e) => setCustomerCity(e.target.value)}
-                      placeholder="Ciudad o municipio"
-                      className="h-10 w-full rounded-lg border border-[#e2c6bc] bg-white px-2.5 text-xs"
-                    />
-                  </div>
-                  <GooglePlacesAddressInput
-                    id="order-customer-address"
-                    value={customerAddress}
-                    onChange={(value) => {
-                      setCustomerAddress(value);
-                      setCustomerLocation(null);
-                    }}
-                    onPlaceSelected={({ address, city, location }) => {
-                      if (address) setCustomerAddress(address);
-                      if (city) setCustomerCity(city);
-                      setCustomerLocation(location);
-                    }}
-                    placeholder="Calle, carrera, barrio o referencia"
-                    inputClassName="h-10 w-full rounded-lg border border-[#e2c6bc] bg-white px-2.5 text-xs"
-                  />
-                </div>
-                <p className="mt-1.5 text-[11px] text-[#733a22]/70">
-                  Puedes escribir la ciudad y la dirección manualmente. Se guardarán en la ficha del
-                  cliente al registrar el pedido.
-                </p>
+            <section className="rounded-xl border border-[#e2c6bc] bg-white p-3.5">
+              <p className="mb-1 block text-xs font-semibold text-[#222222]">
+                Cliente <span className="text-[#a86d43]">*</span>
+              </p>
+              <div
+                className="mb-3 inline-flex rounded-xl bg-[#f2f2f2] p-1"
+                role="tablist"
+                aria-label="Seleccionar tipo de cliente"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={customerMode === "search"}
+                  onClick={() => {
+                    if (customerMode !== "search") startCustomerSearch();
+                  }}
+                  className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                    customerMode === "search"
+                      ? "bg-white text-[#733a22] shadow-sm"
+                      : "text-[#733a22]/75 hover:text-[#733a22]"
+                  }`}
+                >
+                  Buscar cliente
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={customerMode === "new"}
+                  onClick={() => {
+                    if (customerMode !== "new") {
+                      startNewCustomer(selectedCustomer ? "" : customerInput.trim());
+                    }
+                  }}
+                  className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                    customerMode === "new"
+                      ? "bg-white text-[#733a22] shadow-sm"
+                      : "text-[#733a22]/75 hover:text-[#733a22]"
+                  }`}
+                >
+                  + Nuevo cliente
+                </button>
               </div>
 
-              {selectedCustomer ? (
-                <div className="mt-2 flex items-center justify-between rounded-xl border border-[#a86d43]/50 bg-[#e2c6bc]/25 px-3 py-2 text-xs">
-                  <div>
-                    <p className="font-bold text-[#222222]">
-                      Cliente vinculado: {selectedCustomer.full_name}
-                    </p>
-                    <p className="text-[#733a22]">
-                      CC: {selectedCustomer.document_id || "Sin cédula"} •{" "}
-                      {selectedCustomer.phone || "Sin teléfono"}
-                    </p>
+              {customerMode === "search" ? (
+                selectedCustomer ? (
+                  <div className="flex items-center justify-between gap-3 rounded-xl border border-[#a86d43]/40 bg-[#e2c6bc]/20 px-3 py-2.5">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-[#222222]">
+                        {selectedCustomer.full_name}
+                      </p>
+                      <p className="mt-0.5 truncate text-xs text-[#733a22]/80">
+                        {getCustomerSecondaryInfo(selectedCustomer)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedCustomer(null);
+                        setCustomerInput(selectedCustomer.full_name);
+                        setCustomerSearchOpen(true);
+                        clearNewCustomerDetails();
+                        clearCustomerLocation();
+                      }}
+                      className="shrink-0 cursor-pointer rounded-lg px-2 py-1 text-xs font-semibold text-[#733a22] underline"
+                    >
+                      Cambiar
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedCustomer(null);
-                      setCustomerInput("");
-                      setNewCustomerDoc("");
-                      setNewCustomerPhone("");
-                      setNewCustomerEmail("");
-                      setCustomerCity("");
-                      setCustomerAddress("");
+                ) : (
+                  <div
+                    className="relative"
+                    onBlur={(event) => {
+                      if (!event.currentTarget.contains(event.relatedTarget)) {
+                        setCustomerSearchOpen(false);
+                      }
+                    }}
+                  >
+                    <label className="sr-only" htmlFor="order-customer-search">
+                      Buscar cliente
+                    </label>
+                    <input
+                      id="order-customer-search"
+                      type="search"
+                      role="combobox"
+                      aria-autocomplete="list"
+                      aria-expanded={customerSearchOpen}
+                      aria-controls={customerSearchOpen ? "order-customer-results" : undefined}
+                      value={customerInput}
+                      onFocus={() => setCustomerSearchOpen(true)}
+                      onChange={(event) => {
+                        setCustomerInput(event.target.value);
+                        setCustomerSearchOpen(true);
+                      }}
+                      placeholder="Nombre, celular/WhatsApp o cédula"
+                      className="h-10 w-full rounded-xl border border-[#e2c6bc] bg-white px-3.5 text-sm text-[#222222] outline-none transition focus:border-[#a86d43] focus:ring-2 focus:ring-[#e2c6bc]/40"
+                    />
+                    {customerSearchOpen && (
+                      <div
+                        id="order-customer-results"
+                        role="listbox"
+                        className="absolute left-0 right-0 top-full z-30 mt-1 max-h-64 overflow-y-auto rounded-xl border border-[#e2c6bc] bg-white p-1 shadow-lg"
+                      >
+                        {matchingCustomers.length > 0 ? (
+                          matchingCustomers.map((customer) => (
+                            <button
+                              key={customer.id}
+                              type="button"
+                              role="option"
+                              aria-selected={false}
+                              onMouseDown={(event) => event.preventDefault()}
+                              onClick={() => chooseCustomer(customer)}
+                              className="flex w-full cursor-pointer flex-col gap-0.5 rounded-lg px-3 py-2 text-left transition hover:bg-[#e2c6bc]/25"
+                            >
+                              <span className="text-xs font-semibold text-[#222222]">
+                                {customer.full_name}
+                              </span>
+                              <span className="text-[11px] text-[#733a22]/75">
+                                {getCustomerSecondaryInfo(customer)}
+                              </span>
+                            </button>
+                          ))
+                        ) : customerInput.trim() ? (
+                          <p className="px-3 py-2 text-xs text-[#733a22]/75">
+                            No hay clientes que coincidan.
+                          </p>
+                        ) : null}
+                        {customerInput.trim() && (
+                          <button
+                            type="button"
+                            role="option"
+                            aria-selected={false}
+                            onMouseDown={(event) => event.preventDefault()}
+                            onClick={() => startNewCustomer(customerInput.trim())}
+                            className="mt-1 w-full cursor-pointer border-t border-[#e2c6bc]/70 px-3 py-2.5 text-left text-xs font-semibold text-[#733a22] hover:bg-[#e2c6bc]/20"
+                          >
+                            + Crear nuevo cliente con &ldquo;{customerInput.trim()}&rdquo;
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )
+              ) : (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor="order-new-customer-name"
+                        className="mb-1 block text-xs font-semibold text-[#733a22]"
+                      >
+                        Nombre completo <span className="text-[#a86d43]">*</span>
+                      </label>
+                      <input
+                        id="order-new-customer-name"
+                        type="text"
+                        autoComplete="name"
+                        value={newCustomerName}
+                        onChange={(event) => setNewCustomerName(event.target.value)}
+                        placeholder="Nombre y apellido"
+                        className="h-10 w-full rounded-xl border border-[#e2c6bc] bg-white px-3 text-sm text-[#222222] outline-none transition focus:border-[#a86d43] focus:ring-2 focus:ring-[#e2c6bc]/40"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="order-new-customer-phone"
+                        className="mb-1 block text-xs font-semibold text-[#733a22]"
+                      >
+                        Celular / WhatsApp
+                      </label>
+                      <input
+                        id="order-new-customer-phone"
+                        type="tel"
+                        autoComplete="tel"
+                        value={newCustomerPhone}
+                        onChange={(event) => setNewCustomerPhone(event.target.value)}
+                        placeholder="Número de contacto (opcional)"
+                        className="h-10 w-full rounded-xl border border-[#e2c6bc] bg-white px-3 text-sm text-[#222222] outline-none transition focus:border-[#a86d43] focus:ring-2 focus:ring-[#e2c6bc]/40"
+                      />
+                    </div>
+                  </div>
+                  <details className="rounded-lg border border-[#e2c6bc]/70 px-3 py-2">
+                    <summary className="cursor-pointer text-xs font-semibold text-[#733a22]">
+                      Más datos (opcional)
+                    </summary>
+                    <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <input
+                        type="text"
+                        value={newCustomerDoc}
+                        onChange={(event) => setNewCustomerDoc(event.target.value)}
+                        placeholder="Cédula"
+                        aria-label="Cédula del cliente (opcional)"
+                        className="h-9 w-full rounded-lg border border-[#e2c6bc] bg-white px-2.5 text-xs"
+                      />
+                      <input
+                        type="email"
+                        value={newCustomerEmail}
+                        onChange={(event) => setNewCustomerEmail(event.target.value)}
+                        placeholder="Correo electrónico"
+                        aria-label="Correo electrónico del cliente (opcional)"
+                        className="h-9 w-full rounded-lg border border-[#e2c6bc] bg-white px-2.5 text-xs"
+                      />
+                    </div>
+                  </details>
+                </div>
+              )}
+            </section>
+
+            {/* 2. Ubicación del cliente */}
+            <section className="rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/45 p-3.5">
+              <h2 className="mb-2 text-xs font-semibold text-[#733a22]">Datos de ubicación</h2>
+              <div className="grid grid-cols-1 items-start gap-2.5 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="order-customer-city"
+                    className="mb-1 block text-xs font-semibold text-[#733a22]"
+                  >
+                    Ciudad
+                  </label>
+                  <input
+                    id="order-customer-city"
+                    type="text"
+                    data-field="customer-city"
+                    value={customerCity}
+                    onChange={(event) => {
+                      setCustomerCity(event.target.value);
                       setCustomerLocation(null);
                     }}
-                    className="cursor-pointer font-semibold text-[#733a22] underline"
-                  >
-                    Cambiar
-                  </button>
+                    placeholder="Ciudad o municipio"
+                    className="h-10 w-full rounded-lg border border-[#e2c6bc] bg-white px-2.5 text-xs"
+                  />
                 </div>
-              ) : (
-                <>
-                  {matchingCustomers.length > 0 && (
-                    <div className="mt-1.5 max-h-28 divide-y divide-[#e2c6bc]/40 overflow-y-auto rounded-xl border border-[#e2c6bc]/80">
-                      {matchingCustomers.map((c) => (
-                        <button
-                          key={c.id}
-                          type="button"
-                          onClick={() => {
-                            setSelectedCustomer(c);
-                            setCustomerInput(c.full_name);
-                            setCustomerCity(toEditableCustomerValue(c.city));
-                            setCustomerAddress(toEditableCustomerValue(c.address));
-                            setCustomerLocation(null);
-                            setShowNewCustomerFields(false);
-                            setNewCustomerDoc("");
-                            setNewCustomerPhone("");
-                            setNewCustomerEmail("");
-                          }}
-                          className="flex w-full cursor-pointer items-center justify-between px-3 py-2 text-left text-xs hover:bg-[#e2c6bc]/25"
-                        >
-                          <span className="font-semibold text-[#222222]">{c.full_name}</span>
-                          <span className="text-[#733a22]/80">
-                            {c.document_id || c.phone || c.city || ""}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-
-                  {hasTypedNewCustomer && (
-                    <div className="mt-2 rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/55 p-3 text-xs">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-[#733a22]">
-                          Se creará &ldquo;{customerInput.trim()}&rdquo; al guardar.
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setShowNewCustomerFields((prev) => !prev)}
-                          className="cursor-pointer font-semibold text-[#a86d43] underline"
-                        >
-                          {showNewCustomerFields
-                            ? "Ocultar datos opcionales"
-                            : "+ Cédula, teléfono y correo opcionales"}
-                        </button>
-                      </div>
-
-                      {showNewCustomerFields && (
-                        <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                          <input
-                            type="text"
-                            value={newCustomerDoc}
-                            onChange={(e) => setNewCustomerDoc(e.target.value)}
-                            placeholder="Cédula (opcional)"
-                            className="rounded-lg border border-[#e2c6bc] bg-white px-2.5 py-1.5 text-xs"
-                          />
-                          <input
-                            type="text"
-                            value={newCustomerPhone}
-                            onChange={(e) => setNewCustomerPhone(e.target.value)}
-                            placeholder="Celular / WhatsApp"
-                            className="rounded-lg border border-[#e2c6bc] bg-white px-2.5 py-1.5 text-xs"
-                          />
-                          <input
-                            type="email"
-                            value={newCustomerEmail}
-                            onChange={(e) => setNewCustomerEmail(e.target.value)}
-                            placeholder="Correo (opcional)"
-                            aria-label="Correo electrónico del cliente"
-                            className="rounded-lg border border-[#e2c6bc] bg-white px-2.5 py-1.5 text-xs"
-                          />
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </>
+                <GooglePlacesAddressInput
+                  id="order-customer-address"
+                  value={customerAddress}
+                  onChange={(value) => {
+                    setCustomerAddress(value);
+                    setCustomerLocation(null);
+                  }}
+                  onPlaceSelected={({ address, city, location }) => {
+                    if (address) setCustomerAddress(address);
+                    if (city) setCustomerCity(city);
+                    setCustomerLocation(location);
+                  }}
+                  placeholder="Calle, carrera, barrio o referencia"
+                  inputClassName="h-10 w-full rounded-lg border border-[#e2c6bc] bg-white px-2.5 text-xs"
+                  fallbackMessage="Ubicación manual activa — se guardará al registrar el pedido."
+                  showLoadingStatus={false}
+                />
+              </div>
+              {!mapsConfigured && (
+                <p className="mt-1.5 text-[11px] text-[#733a22]/70">
+                  Ubicación manual activa — se guardará al registrar el pedido.
+                </p>
               )}
-            </div>
+            </section>
 
             {/* 2. Ítems del pedido */}
             <div className="rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/45 p-3.5">

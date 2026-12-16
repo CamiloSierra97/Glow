@@ -17,6 +17,8 @@ export default function GooglePlacesAddressInput({
   placeholder = "Escribe la dirección",
   inputClassName = "",
   dataField = "address",
+  fallbackMessage = "",
+  showLoadingStatus = true,
 }) {
   const widgetContainerRef = useRef(null);
   const widgetElementRef = useRef(null);
@@ -183,15 +185,18 @@ export default function GooglePlacesAddressInput({
         className={widgetReady ? "block" : "hidden"}
         aria-label={label}
       />
-      {isGoogleMapsConfigured() && !widgetReady && !loadError && (
+      {showLoadingStatus && isGoogleMapsConfigured() && !widgetReady && !loadError && (
         <p className="mt-1 inline-flex items-center gap-2 text-xs text-[#733a22]/80" role="status">
           <GlowSpinner size="xs" />
           Cargando sugerencias de dirección...
         </p>
       )}
       {loadError && (
-        <p className="mt-1 text-xs text-[#733a22]" role="status">
-          {loadError}
+        <p
+          className={`mt-1 text-[#733a22] ${fallbackMessage ? "text-[11px]" : "text-xs"}`}
+          role="status"
+        >
+          {fallbackMessage || loadError}
         </p>
       )}
     </div>

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { filterOrderProducts } from "./orderUtils.js";
+import { filterOrderProducts, isValidCustomerName } from "./orderUtils.js";
 
 const products = [
   {
@@ -38,4 +38,10 @@ test("filterOrderProducts busca por variante, SKU y marca", () => {
     filterOrderProducts(products, "glow labs").map((product) => product.id),
     ["one", "two"],
   );
+});
+
+test("isValidCustomerName exige al menos tres caracteres no vacíos", () => {
+  assert.equal(isValidCustomerName("  "), false);
+  assert.equal(isValidCustomerName("Ju"), false);
+  assert.equal(isValidCustomerName(" Ana "), true);
 });
