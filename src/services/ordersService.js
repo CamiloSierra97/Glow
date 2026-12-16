@@ -47,11 +47,10 @@ function prepareOrderPayload(payload) {
     payload.gateway_fee === ""
       ? financials.gateway_fee
       : payload.gateway_fee;
+  const hasNetAmount =
+    payload.net_amount !== undefined && payload.net_amount !== null && payload.net_amount !== "";
   const netAmountValue =
-    isNonRevenue ||
-    payload.net_amount === undefined ||
-    payload.net_amount === null ||
-    payload.net_amount === ""
+    isNonRevenue || !hasNetAmount || (Number(payload.net_amount) === 0 && financials.net_amount > 0)
       ? financials.net_amount
       : payload.net_amount;
 
@@ -210,7 +209,7 @@ export async function updateOrderStatus(id, status, currentOrder = null) {
   const orderId = toRequiredUuid(id, "El pedido");
   let orderForUpdate = currentOrder;
 
-  if (!orderForUpdate && !isNonRevenueOrderStatus(status)) {
+  if (!orderForUpdate) {
     const { data } = await requestSupabase(
       () =>
         supabaseRest.get("/orders", {
@@ -234,11 +233,17 @@ export async function updateOrderStatus(id, status, currentOrder = null) {
     !isNonRevenueOrderStatus(status);
   let patchBody;
   if (isNonRevenueOrderStatus(status)) {
+    const financials = calculateOrderFinancials({
+      totalAmount: orderForUpdate.total_amount,
+      paymentMethod: orderForUpdate.payment_method,
+      orderDate: orderForUpdate.order_date,
+      status,
+    });
     patchBody = {
       status,
-      gateway_fee: 0,
-      net_amount: 0,
-      payout_status: "No aplica",
+      gateway_fee: financials.gateway_fee,
+      net_amount: financials.net_amount,
+      payout_status: financials.payout_status,
       expected_payout_date: null,
       payout_date: null,
     };

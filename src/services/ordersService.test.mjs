@@ -117,6 +117,7 @@ test("createOrder calcula financieros y usa on_conflict cuando hay wc_order_numb
     order_date: "2026-12-09",
     status: "Pagado",
     gateway_fee: 1500,
+    net_amount: 0,
   });
 
   assert.equal(calls[1].config.params, undefined);
@@ -124,7 +125,7 @@ test("createOrder calcula financieros y usa on_conflict cuando hay wc_order_numb
   assert.equal(calls[1].body.net_amount, 80000);
 });
 
-test("createOrder fuerza los campos financieros a No aplica para devoluciones", async () => {
+test("createOrder conserva el neto cancelado y deja las devoluciones sin ingresos", async () => {
   let postedBody = null;
   setMockRest({
     async post(_url, body) {
@@ -134,6 +135,25 @@ test("createOrder fuerza los campos financieros a No aplica para devoluciones", 
   });
 
   const { createOrder } = await loadOrdersService();
+  const cancelled = await createOrder({
+    total_amount: 48000,
+    shipping_cost: 0,
+    discount_amount: 0,
+    payment_method: "Transferencia",
+    order_date: "2026-12-09",
+    status: "Cancelado",
+    gateway_fee: 0,
+    net_amount: 0,
+    payout_status: "Recibido",
+  });
+
+  assert.equal(postedBody.gateway_fee, 0);
+  assert.equal(postedBody.net_amount, 48000);
+  assert.equal(postedBody.payout_status, "No aplica");
+  assert.equal(postedBody.expected_payout_date, null);
+  assert.equal(postedBody.payout_date, null);
+  assert.equal(cancelled.net_amount, 48000);
+
   await createOrder({
     total_amount: 85000,
     payment_method: "PSE",
@@ -276,20 +296,30 @@ test("updateOrderStatus marca payout_status en 'No aplica' al cancelar", async (
 
   const { updateOrderStatus, deleteOrder } = await loadOrdersService();
 
-  const cancelled = await updateOrderStatus(orderId, "Cancelado");
+  const cancelled = await updateOrderStatus(orderId, "Cancelado", {
+    status: "Pagado",
+    total_amount: 48000,
+    payment_method: "Transferencia",
+    order_date: "2026-12-09",
+  });
   assert.equal(rpcCalls[0].url, "/rpc/update_order_status_atomic");
   assert.equal(rpcCalls[0].body.p_order_id, orderId);
   assert.equal(rpcCalls[0].body.p_status, "Cancelado");
   assert.deepEqual(rpcCalls[0].body.p_financials, {
     gateway_fee: 0,
-    net_amount: 0,
+    net_amount: 48000,
     payout_status: "No aplica",
     expected_payout_date: null,
     payout_date: null,
   });
   assert.equal(cancelled.payout_status, "No aplica");
 
-  await updateOrderStatus(orderId, "Devolución");
+  await updateOrderStatus(orderId, "Devolución", {
+    status: "Cancelado",
+    total_amount: 48000,
+    payment_method: "Transferencia",
+    order_date: "2026-12-09",
+  });
   assert.equal(rpcCalls[1].body.p_status, "Devolución");
   assert.deepEqual(rpcCalls[1].body.p_financials, {
     gateway_fee: 0,
@@ -307,6 +337,7 @@ test("updateOrderStatus marca payout_status en 'No aplica' al cancelar", async (
     payout_status: "No aplica",
     payout_date: null,
   });
+
   assert.equal(rpcCalls[2].body.p_status, "Pagado");
   assert.deepEqual(rpcCalls[2].body.p_financials, {
     gateway_fee: 6000,
@@ -320,6 +351,36 @@ test("updateOrderStatus marca payout_status en 'No aplica' al cancelar", async (
   const deleted = await deleteOrder("ord-9");
   assert.deepEqual(patches[0].body, { deleted: true });
   assert.equal(deleted.id, orderId);
+});
+
+test("updateOrderStatus conserva el neto calculado al cancelar", async () => {
+  let capturedRpc = null;
+  setMockRest({
+    async post(_url, body) {
+      capturedRpc = body;
+      return {
+        data: [{ id: body.p_order_id, status: body.p_status, ...body.p_financials }],
+      };
+    },
+  });
+
+  const { updateOrderStatus } = await loadOrdersService();
+  await updateOrderStatus("70000000-0000-4000-8000-000000000022", "Cancelado", {
+    status: "Pagado",
+    total_amount: 48000,
+    shipping_cost: 0,
+    discount_amount: 0,
+    payment_method: "Transferencia",
+    order_date: "2026-12-09",
+  });
+
+  assert.deepEqual(capturedRpc.p_financials, {
+    gateway_fee: 0,
+    net_amount: 48000,
+    payout_status: "No aplica",
+    expected_payout_date: null,
+    payout_date: null,
+  });
 });
 
 test("updateOrderStatus recalcula finanzas al reactivar una devolución como entregado", async () => {

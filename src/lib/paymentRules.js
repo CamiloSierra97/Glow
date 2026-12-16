@@ -87,6 +87,7 @@ export function calculateOrderFinancials({ totalAmount, paymentMethod, orderDate
   const method = String(paymentMethod || "Transferencia");
   const dateStr = String(orderDate || new Date().toISOString().slice(0, 10)).slice(0, 10);
   const orderStatus = String(status || "Pagado");
+  const isCancelled = orderStatus.trim().toLowerCase() === "cancelado";
   const providerRule =
     Object.values(BUSINESS_RULES).find((rule) => rule.paymentMethods.includes(method)) ||
     BUSINESS_RULES.direct;
@@ -95,7 +96,7 @@ export function calculateOrderFinancials({ totalAmount, paymentMethod, orderDate
     return {
       gross_amount: gross,
       gateway_fee: 0,
-      net_amount: 0,
+      net_amount: isCancelled ? gross : 0,
       payout_status: "No aplica",
       expected_payout_date: null,
       payout_date: null,

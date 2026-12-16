@@ -73,7 +73,7 @@ test("Contraentrega suma 5 días calendario y queda por cobrar", () => {
   assert.equal(res.expected_payout_date, "2026-12-14");
 });
 
-test("Pedido cancelado deja neto en 0 y cartera en No aplica", () => {
+test("Pedido cancelado conserva el neto bruto y deja cartera en No aplica", () => {
   const res = calculateOrderFinancials({
     totalAmount: 180000,
     paymentMethod: "Sistecredito",
@@ -84,7 +84,7 @@ test("Pedido cancelado deja neto en 0 y cartera en No aplica", () => {
   assert.deepEqual(res, {
     gross_amount: 180000,
     gateway_fee: 0,
-    net_amount: 0,
+    net_amount: 180000,
     payout_status: "No aplica",
     expected_payout_date: null,
     payout_date: null,
