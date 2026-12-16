@@ -5,7 +5,7 @@ import { GlowSpinner } from "./ui/GlowLoader";
 const DEFAULT_CENTER = { lat: 4.5709, lng: -74.2973 };
 const MAP_ERROR = "No se pudo cargar el mapa. Puedes continuar con la dirección escrita.";
 
-export default function GoogleMapPreview({ location }) {
+export default function GoogleMapPreview({ location, compact = false, showHeader = true }) {
   const mapContainerRef = useRef(null);
   const mapRef = useRef(null);
   const markerRef = useRef(null);
@@ -95,13 +95,15 @@ export default function GoogleMapPreview({ location }) {
 
   return (
     <section className="overflow-hidden rounded-2xl border border-[#e2c6bc] bg-white">
-      <header className="border-b border-[#e2c6bc] px-4 py-3">
-        <h2 className="text-sm font-bold text-[#222222]">Ubicación del cliente</h2>
-        <p className="mt-0.5 text-xs text-[#733a22]/80">
-          Selecciona una sugerencia de dirección para ubicarla en el mapa.
-        </p>
-      </header>
-      <div className="relative h-[360px] bg-[#f2f2f2]">
+      {showHeader && (
+        <header className="border-b border-[#e2c6bc] px-4 py-3">
+          <h2 className="text-sm font-bold text-[#222222]">Ubicación del cliente</h2>
+          <p className="mt-0.5 text-xs text-[#733a22]/80">
+            Selecciona una sugerencia de dirección para ubicarla en el mapa.
+          </p>
+        </header>
+      )}
+      <div className={`relative ${compact ? "h-64" : "h-[360px]"} bg-[#f2f2f2]`}>
         {configured ? (
           <div
             ref={mapContainerRef}

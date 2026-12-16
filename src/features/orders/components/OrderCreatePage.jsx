@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Search } from "lucide-react";
+import { ChevronDown, MapPin, Search } from "lucide-react";
 import {
   CHANNELS,
   ORDER_STATUSES,
@@ -22,6 +22,7 @@ export default function OrderCreatePage({ form }) {
   const [productSearch, setProductSearch] = useState("");
   const [productOptionsOpen, setProductOptionsOpen] = useState(false);
   const [activeProductIndex, setActiveProductIndex] = useState(-1);
+  const [isLocationMapOpen, setIsLocationMapOpen] = useState(false);
   const {
     isCreateOpen,
     setIsCreateOpen,
@@ -169,19 +170,25 @@ export default function OrderCreatePage({ form }) {
               />
 
               <div className="mt-2 rounded-xl border border-[#e2c6bc]/80 bg-white/80 p-3">
-                <p className="mb-2 text-xs font-semibold text-[#733a22]">
-                  Ciudad y dirección del cliente
-                </p>
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                  <input
-                    type="text"
-                    aria-label="Ciudad del cliente"
-                    data-field="customer-city"
-                    value={customerCity}
-                    onChange={(e) => setCustomerCity(e.target.value)}
-                    placeholder="Ciudad"
-                    className="w-full rounded-lg border border-[#e2c6bc] bg-white px-2.5 py-1.5 text-xs"
-                  />
+                <p className="mb-2 text-xs font-semibold text-[#733a22]">Datos de ubicación</p>
+                <div className="grid grid-cols-1 items-start gap-2.5 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="order-customer-city"
+                      className="mb-1 block text-xs font-semibold text-[#733a22]"
+                    >
+                      Ciudad
+                    </label>
+                    <input
+                      id="order-customer-city"
+                      type="text"
+                      data-field="customer-city"
+                      value={customerCity}
+                      onChange={(e) => setCustomerCity(e.target.value)}
+                      placeholder="Ciudad o municipio"
+                      className="h-10 w-full rounded-lg border border-[#e2c6bc] bg-white px-2.5 text-xs"
+                    />
+                  </div>
                   <GooglePlacesAddressInput
                     id="order-customer-address"
                     value={customerAddress}
@@ -194,12 +201,13 @@ export default function OrderCreatePage({ form }) {
                       if (city) setCustomerCity(city);
                       setCustomerLocation(location);
                     }}
-                    placeholder="Dirección"
-                    inputClassName="w-full rounded-lg border border-[#e2c6bc] bg-white px-2.5 py-1.5 text-xs"
+                    placeholder="Calle, carrera, barrio o referencia"
+                    inputClassName="h-10 w-full rounded-lg border border-[#e2c6bc] bg-white px-2.5 text-xs"
                   />
                 </div>
                 <p className="mt-1.5 text-[11px] text-[#733a22]/70">
-                  Se guardan en la ficha del cliente al registrar el pedido.
+                  Puedes escribir la ciudad y la dirección manualmente. Se guardarán en la ficha del
+                  cliente al registrar el pedido.
                 </p>
               </div>
 
@@ -335,7 +343,7 @@ export default function OrderCreatePage({ form }) {
                     aria-label="Buscar producto"
                     aria-autocomplete="list"
                     aria-expanded={productOptionsOpen}
-                    aria-controls="order-product-options"
+                    aria-controls={productOptionsOpen ? "order-product-options" : undefined}
                     aria-activedescendant={
                       productOptionsOpen &&
                       activeProductIndex >= 0 &&
@@ -359,7 +367,7 @@ export default function OrderCreatePage({ form }) {
                     <div
                       id="order-product-options"
                       role="listbox"
-                      className="absolute left-0 right-0 top-full z-30 mt-1 max-h-64 overflow-y-auto rounded-xl border border-[#e2c6bc] bg-white p-1 shadow-lg"
+                      className="absolute left-0 right-0 top-full z-30 mt-1 max-h-96 overflow-y-auto rounded-xl border border-[#e2c6bc] bg-white p-1 shadow-lg"
                     >
                       {matchingProducts.length > 0 ? (
                         matchingProducts.map((product, index) => (
@@ -379,10 +387,15 @@ export default function OrderCreatePage({ form }) {
                             }`}
                           >
                             <span className="min-w-0">
-                              <span className="block truncate font-semibold">
-                                {formatProductLabel(product)}
+                              <span className="block whitespace-normal break-words font-semibold">
+                                {product.name || "Producto"}
                               </span>
-                              <span className="mt-0.5 block truncate text-[11px] text-[#733a22]/75">
+                              <span className="mt-0.5 block whitespace-normal break-words text-[11px] text-[#733a22]/75">
+                                {product.variant_name
+                                  ? `Tono / variante: ${product.variant_name}`
+                                  : "Sin tono o variante"}
+                              </span>
+                              <span className="mt-0.5 block truncate text-[10px] text-[#733a22]/65">
                                 {product.sku ? `SKU: ${product.sku} · ` : ""}
                                 Stock: {Number(product.stock_qty ?? 0)}
                               </span>
@@ -459,8 +472,6 @@ export default function OrderCreatePage({ form }) {
             </div>
           </div>
           <div className="space-y-5">
-            <GoogleMapPreview location={customerLocation} />
-
             {/* 3. Datos del pedido */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div>
@@ -597,6 +608,43 @@ export default function OrderCreatePage({ form }) {
             </div>
           </div>
         </div>
+
+        <section
+          className="overflow-hidden rounded-2xl border border-[#e2c6bc] bg-white shadow-xs"
+          data-component="order-location-map"
+        >
+          <button
+            type="button"
+            aria-expanded={isLocationMapOpen}
+            aria-controls="order-location-map-panel"
+            onClick={() => setIsLocationMapOpen((open) => !open)}
+            className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-[#e2c6bc]/15"
+          >
+            <span className="flex items-center gap-2.5">
+              <MapPin className="h-4 w-4 shrink-0 text-[#a86d43]" />
+              <span>
+                <span className="block text-sm font-semibold text-[#222222]">
+                  Vista previa de ubicación
+                </span>
+                <span className="mt-0.5 block text-xs text-[#733a22]/75">
+                  Opcional; ciudad y dirección también se pueden escribir manualmente.
+                </span>
+              </span>
+            </span>
+            <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[#733a22]">
+              {isLocationMapOpen ? "Ocultar mapa" : "Mostrar mapa"}
+              <ChevronDown
+                aria-hidden="true"
+                className={`h-4 w-4 transition-transform ${isLocationMapOpen ? "rotate-180" : ""}`}
+              />
+            </span>
+          </button>
+          {isLocationMapOpen && (
+            <div id="order-location-map-panel" className="border-t border-[#e2c6bc] p-3">
+              <GoogleMapPreview location={customerLocation} compact showHeader={false} />
+            </div>
+          )}
+        </section>
       </form>
     </section>
   );

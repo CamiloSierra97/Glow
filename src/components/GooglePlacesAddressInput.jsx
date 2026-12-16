@@ -163,7 +163,7 @@ export default function GooglePlacesAddressInput({
     <div>
       <label
         htmlFor={widgetReady ? undefined : `${id}-fallback`}
-        className="block text-sm font-medium text-gray-700"
+        className="mb-1 block text-xs font-semibold text-[#733a22]"
       >
         {label}
       </label>
