@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, MapPin, Search } from "lucide-react";
 import {
   CHANNELS,
@@ -22,7 +22,12 @@ export default function OrderCreatePage({ form }) {
   const [productSearch, setProductSearch] = useState("");
   const [productOptionsOpen, setProductOptionsOpen] = useState(false);
   const [activeProductIndex, setActiveProductIndex] = useState(-1);
+  const [productDropdownPosition, setProductDropdownPosition] = useState({
+    placement: "below",
+    maxHeight: 384,
+  });
   const [isLocationMapOpen, setIsLocationMapOpen] = useState(false);
+  const productSearchInputRef = useRef(null);
   const {
     isCreateOpen,
     setIsCreateOpen,
@@ -79,6 +84,40 @@ export default function OrderCreatePage({ form }) {
     () => filterOrderProducts(products, productSearch).slice(0, 12),
     [products, productSearch],
   );
+
+  useLayoutEffect(() => {
+    if (!productOptionsOpen) return undefined;
+
+    const updateDropdownPosition = () => {
+      const input = productSearchInputRef.current;
+      if (!input) return;
+
+      const bounds = input.getBoundingClientRect();
+      const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
+      const spaceAbove = Math.max(0, bounds.top - 8);
+      const spaceBelow = Math.max(0, viewportHeight - bounds.bottom - 8);
+      const placement = spaceBelow < 240 && spaceAbove > spaceBelow ? "above" : "below";
+      const availableSpace = placement === "above" ? spaceAbove : spaceBelow;
+
+      setProductDropdownPosition({
+        placement,
+        maxHeight: Math.min(384, availableSpace),
+      });
+    };
+
+    updateDropdownPosition();
+    window.addEventListener("resize", updateDropdownPosition);
+    window.addEventListener("scroll", updateDropdownPosition, true);
+    window.visualViewport?.addEventListener("resize", updateDropdownPosition);
+    window.visualViewport?.addEventListener("scroll", updateDropdownPosition);
+
+    return () => {
+      window.removeEventListener("resize", updateDropdownPosition);
+      window.removeEventListener("scroll", updateDropdownPosition, true);
+      window.visualViewport?.removeEventListener("resize", updateDropdownPosition);
+      window.visualViewport?.removeEventListener("scroll", updateDropdownPosition);
+    };
+  }, [productOptionsOpen]);
 
   if (!isCreateOpen) return null;
 
@@ -338,6 +377,7 @@ export default function OrderCreatePage({ form }) {
                     className="absolute left-3 top-2.5 z-10 h-4 w-4 text-[#733a22]/70"
                   />
                   <input
+                    ref={productSearchInputRef}
                     type="search"
                     role="combobox"
                     aria-label="Buscar producto"
@@ -367,7 +407,13 @@ export default function OrderCreatePage({ form }) {
                     <div
                       id="order-product-options"
                       role="listbox"
-                      className="absolute left-0 right-0 top-full z-30 mt-1 max-h-96 overflow-y-auto rounded-xl border border-[#e2c6bc] bg-white p-1 shadow-lg"
+                      className="absolute left-0 right-0 z-30 overflow-y-auto overscroll-contain rounded-xl border border-[#e2c6bc] bg-white p-1 shadow-lg"
+                      style={{
+                        maxHeight: `${productDropdownPosition.maxHeight}px`,
+                        ...(productDropdownPosition.placement === "above"
+                          ? { bottom: "calc(100% + 0.25rem)" }
+                          : { top: "calc(100% + 0.25rem)" }),
+                      }}
                     >
                       {matchingProducts.length > 0 ? (
                         matchingProducts.map((product, index) => (
@@ -472,6 +518,52 @@ export default function OrderCreatePage({ form }) {
             </div>
           </div>
           <div className="space-y-5">
+            <section
+              className="overflow-hidden rounded-2xl border border-[#e2c6bc] bg-white shadow-xs"
+              data-component="order-location-map"
+            >
+              <button
+                type="button"
+                aria-expanded={isLocationMapOpen}
+                aria-controls="order-location-map-panel"
+                onClick={() => setIsLocationMapOpen((open) => !open)}
+                className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-[#e2c6bc]/15"
+              >
+                <span className="flex items-center gap-2.5">
+                  <MapPin className="h-4 w-4 shrink-0 text-[#a86d43]" />
+                  <span>
+                    <span className="block text-sm font-semibold text-[#222222]">
+                      Seleccionar ubicación en el mapa
+                    </span>
+                    <span className="mt-0.5 block text-xs text-[#733a22]/75">
+                      Haz clic o arrastra el pin para completar dirección y ciudad.
+                    </span>
+                  </span>
+                </span>
+                <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[#733a22]">
+                  {isLocationMapOpen ? "Ocultar mapa" : "Mostrar mapa"}
+                  <ChevronDown
+                    aria-hidden="true"
+                    className={`h-4 w-4 transition-transform ${isLocationMapOpen ? "rotate-180" : ""}`}
+                  />
+                </span>
+              </button>
+              {isLocationMapOpen && (
+                <div id="order-location-map-panel" className="border-t border-[#e2c6bc] p-3">
+                  <GoogleMapPreview
+                    location={customerLocation}
+                    onLocationSelect={({ location, address, city }) => {
+                      setCustomerLocation(location);
+                      setCustomerAddress(address);
+                      setCustomerCity(city);
+                    }}
+                    compact
+                    showHeader={false}
+                  />
+                </div>
+              )}
+            </section>
+
             {/* 3. Datos del pedido */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div>
@@ -608,43 +700,6 @@ export default function OrderCreatePage({ form }) {
             </div>
           </div>
         </div>
-
-        <section
-          className="overflow-hidden rounded-2xl border border-[#e2c6bc] bg-white shadow-xs"
-          data-component="order-location-map"
-        >
-          <button
-            type="button"
-            aria-expanded={isLocationMapOpen}
-            aria-controls="order-location-map-panel"
-            onClick={() => setIsLocationMapOpen((open) => !open)}
-            className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-[#e2c6bc]/15"
-          >
-            <span className="flex items-center gap-2.5">
-              <MapPin className="h-4 w-4 shrink-0 text-[#a86d43]" />
-              <span>
-                <span className="block text-sm font-semibold text-[#222222]">
-                  Vista previa de ubicación
-                </span>
-                <span className="mt-0.5 block text-xs text-[#733a22]/75">
-                  Opcional; ciudad y dirección también se pueden escribir manualmente.
-                </span>
-              </span>
-            </span>
-            <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[#733a22]">
-              {isLocationMapOpen ? "Ocultar mapa" : "Mostrar mapa"}
-              <ChevronDown
-                aria-hidden="true"
-                className={`h-4 w-4 transition-transform ${isLocationMapOpen ? "rotate-180" : ""}`}
-              />
-            </span>
-          </button>
-          {isLocationMapOpen && (
-            <div id="order-location-map-panel" className="border-t border-[#e2c6bc] p-3">
-              <GoogleMapPreview location={customerLocation} compact showHeader={false} />
-            </div>
-          )}
-        </section>
       </form>
     </section>
   );

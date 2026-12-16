@@ -57,7 +57,9 @@ files are ignored by Git; commit only the placeholder `.env.example`.
 Google Maps is optional; without `GOOGLE_MAPS_API_KEY`, city and address remain
 editable text fields. The Maps key is delivered to the browser, so restrict it by
 HTTP referrer and enable the Maps JavaScript API and [Places API (New)](https://console.cloud.google.com/apis/library/places.googleapis.com)
-in its Google Cloud project. Glow uses Google's current Place Autocomplete widget.
+and Geocoding API in its Google Cloud project. Geocoding API is used to turn a
+pin selected on the map into an address. Glow uses Google's current Place
+Autocomplete widget.
 
 Start the development server:
 

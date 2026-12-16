@@ -1,7 +1,6 @@
 const GOOGLE_MAPS_LOAD_ERROR =
   "No se pudo cargar Google Maps. Puedes escribir la dirección manualmente.";
-const GOOGLE_MAPS_SCRIPT_SELECTOR =
-  'script[data-glow-google-maps="true"], script[src*="maps.googleapis.com/maps/api/js"]';
+const GOOGLE_MAPS_SCRIPT_SELECTOR = 'script[data-glow-google-maps="true"]';
 
 let googleMapsLoadPromise = null;
 
@@ -82,7 +81,7 @@ export async function loadGoogleMaps() {
 
   googleMapsLoadPromise = new Promise((resolve) => {
     let script;
-    let isNewScript = false;
+    let shouldAppend = false;
     let timeoutId;
     let isSettled = false;
 
@@ -92,22 +91,30 @@ export async function loadGoogleMaps() {
       clearTimeout(timeoutId);
       script?.removeEventListener("load", handleLoad);
       script?.removeEventListener("error", handleError);
-      if (!loaded && isNewScript) script?.remove();
+      if (!loaded) script?.remove();
       if (!loaded) googleMapsLoadPromise = null;
       resolve(loaded ? getLoadResult(true) : getLoadResult(false, GOOGLE_MAPS_LOAD_ERROR));
     };
 
     const handleLoad = () => {
-      finish(Boolean(window.google?.maps?.importLibrary));
+      const loaded = Boolean(window.google?.maps?.importLibrary);
+      if (loaded) script.dataset.glowGoogleMapsState = "loaded";
+      finish(loaded);
     };
     const handleError = () => finish(false);
 
     try {
       script = document.querySelector(GOOGLE_MAPS_SCRIPT_SELECTOR);
+      if (script && script.dataset.glowGoogleMapsState !== "loading") {
+        script.remove();
+        script = null;
+      }
+
       if (!script) {
         script = document.createElement("script");
-        isNewScript = true;
+        shouldAppend = true;
         script.dataset.glowGoogleMaps = "true";
+        script.dataset.glowGoogleMapsState = "loading";
         script.async = true;
         script.defer = true;
         const params = new URLSearchParams({
@@ -122,7 +129,7 @@ export async function loadGoogleMaps() {
       script.addEventListener("error", handleError, { once: true });
       timeoutId = setTimeout(() => finish(false), 15000);
 
-      if (isNewScript) document.head.appendChild(script);
+      if (shouldAppend) document.head.appendChild(script);
     } catch {
       finish(false);
     }

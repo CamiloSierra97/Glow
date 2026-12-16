@@ -79,6 +79,31 @@ test("extractAddressFields acepta el formato Place de Places API nueva", () => {
   );
 });
 
+test("extractAddressFields normaliza una dirección devuelta por geocodificación inversa", () => {
+  assert.deepEqual(
+    extractAddressFields({
+      formatted_address: "  Calle 10 # 20-30, Medellín, Antioquia, Colombia ",
+      address_components: [
+        {
+          long_name: "Medellín",
+          types: ["locality", "political"],
+        },
+      ],
+      geometry: {
+        location: {
+          lat: () => 6.2442,
+          lng: () => -75.5812,
+        },
+      },
+    }),
+    {
+      address: "Calle 10 # 20-30, Medellín, Antioquia, Colombia",
+      city: "Medellín",
+      location: { lat: 6.2442, lng: -75.5812 },
+    },
+  );
+});
+
 test("extractAddressFields normaliza la ubicación del sitio seleccionado", () => {
   assert.deepEqual(
     extractAddressFields({

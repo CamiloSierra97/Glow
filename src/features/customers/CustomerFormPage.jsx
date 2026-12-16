@@ -198,7 +198,14 @@ export default function CustomerFormPage({ customer = null, onSave, onClose }) {
           </div>
 
           <aside className="space-y-5">
-            <GoogleMapPreview location={location} />
+            <GoogleMapPreview
+              location={location}
+              onLocationSelect={({ location: selectedLocation, address, city }) => {
+                setLocation(selectedLocation);
+                updateField("address", address);
+                updateField("city", city);
+              }}
+            />
             <div className="rounded-2xl border border-[#e2c6bc] bg-white p-5 shadow-sm">
               <p className="text-sm font-semibold text-[#222222]">
                 {customer ? "Actualiza la información" : "¿Todo listo?"}
