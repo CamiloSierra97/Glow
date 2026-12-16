@@ -9,6 +9,7 @@ import {
   Layers,
   Trash2,
   Pencil,
+  RotateCcw,
 } from "lucide-react";
 import {
   getProducts,
@@ -39,6 +40,13 @@ const formatCOP = (value) =>
 
 const formatPct = (value) => `${(Number.isFinite(Number(value)) ? Number(value) : 0).toFixed(1)}%`;
 
+const ISSUE_FILTER_LABELS = {
+  missing_price: "Sin precio de venta",
+  missing_cost: "Sin costo unitario",
+  duplicate_name: "Nombre repetido",
+  bad_margin: "Costo igual o mayor al precio",
+};
+
 const EMPTY_PRODUCT_FORM = {
   brand_name: "",
   name: "",
@@ -60,10 +68,14 @@ export default function InventoryPage({
 }) {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
+  const [resultsVisible, setResultsVisible] = useState(false);
   const [actionError, setActionError] = useState("");
   const [search, setSearch] = useState(initialProductSearch);
   const [selectedBrand, setSelectedBrand] = useState("TODAS");
-  const [onlyOutOfStock, setOnlyOutOfStock] = useState(false);
+  const [stockFilter, setStockFilter] = useState("ALL");
+  const [lowStockThreshold, setLowStockThreshold] = useState("5");
+  const [sortBy, setSortBy] = useState("name_asc");
 
   // Eliminación lógica con confirmación
   const [productToDelete, setProductToDelete] = useState(null);
@@ -78,11 +90,13 @@ export default function InventoryPage({
   const [productToView, setProductToView] = useState(null);
 
   const loadInventory = async () => {
+    setResultsVisible(false);
     setLoading(true);
     setActionError("");
     try {
       const data = await getProducts();
       setProducts(Array.isArray(data) ? data : []);
+      setHasLoaded(true);
     } catch (error) {
       console.error("Error cargando inventario:", error);
       setActionError(
@@ -100,6 +114,7 @@ export default function InventoryPage({
       .then((data) => {
         if (cancelled) return;
         setProducts(Array.isArray(data) ? data : []);
+        setHasLoaded(true);
         setActionError("");
       })
       .catch((err) => {
@@ -119,6 +134,13 @@ export default function InventoryPage({
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (loading) return undefined;
+
+    const frame = requestAnimationFrame(() => setResultsVisible(true));
+    return () => cancelAnimationFrame(frame);
+  }, [loading]);
 
   const handleStockChange = async (product, delta) => {
     const currentQty = Number(product.stock_qty ?? 0);
@@ -166,13 +188,21 @@ export default function InventoryPage({
       filterInventoryProducts(products, {
         search,
         selectedBrand,
-        onlyOutOfStock,
+        stockFilter,
+        lowStockThreshold,
         issueFilter,
+        sortBy,
       }),
-    [products, selectedBrand, search, onlyOutOfStock, issueFilter],
+    [products, selectedBrand, search, stockFilter, lowStockThreshold, issueFilter, sortBy],
   );
 
   const kpis = useMemo(() => calculateInventoryKpis(filteredProducts), [filteredProducts]);
+  const activeFilterCount = [
+    search.trim(),
+    selectedBrand !== "TODAS",
+    stockFilter !== "ALL",
+    issueFilter !== "ALL",
+  ].filter(Boolean).length;
   const requestedProduct = initialProductId
     ? (products.find((item) => item.id === initialProductId) ?? null)
     : null;
@@ -314,7 +344,7 @@ export default function InventoryPage({
           )}
           {issueFilter !== "ALL" && (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-semibold text-rose-800">
-              Filtro: {issueFilter}
+              Filtro: {ISSUE_FILTER_LABELS[issueFilter] ?? issueFilter}
               <button
                 type="button"
                 onClick={() => {
@@ -368,8 +398,12 @@ export default function InventoryPage({
               <DollarSign className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-2xl font-bold text-[#222222] mt-3">{formatCOP(kpis.investment)}</p>
-          <p className="text-xs text-[#733a22]/80 mt-1">{kpis.units} unidades físicas</p>
+          <p className="text-2xl font-bold text-[#222222] mt-3">
+            {hasLoaded ? formatCOP(kpis.investment) : loading ? "Cargando..." : "—"}
+          </p>
+          <p className="text-xs text-[#733a22]/80 mt-1">
+            {hasLoaded ? `${kpis.units} unidades físicas` : loading ? "Calculando stock..." : "—"}
+          </p>
         </div>
 
         <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-5 shadow-xs">
@@ -379,9 +413,15 @@ export default function InventoryPage({
               <TrendingUp className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-2xl font-bold text-[#222222] mt-3">{formatCOP(kpis.potentialSale)}</p>
+          <p className="text-2xl font-bold text-[#222222] mt-3">
+            {hasLoaded ? formatCOP(kpis.potentialSale) : loading ? "Cargando..." : "—"}
+          </p>
           <p className="text-xs text-[#733a22]/80 mt-1">
-            {filteredProducts.length} de {products.length} referencias
+            {hasLoaded
+              ? `${filteredProducts.length} de ${products.length} referencias`
+              : loading
+                ? "Calculando referencias..."
+                : "—"}
           </p>
         </div>
 
@@ -394,9 +434,11 @@ export default function InventoryPage({
               <Layers className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-2xl font-bold text-[#733a22] mt-3">{formatCOP(kpis.profit)}</p>
+          <p className="text-2xl font-bold text-[#733a22] mt-3">
+            {hasLoaded ? formatCOP(kpis.profit) : loading ? "Cargando..." : "—"}
+          </p>
           <p className="text-xs text-[#733a22]/80 mt-1">
-            +{formatPct(kpis.costMarkupPct)} sobre costo
+            {hasLoaded ? `+${formatPct(kpis.costMarkupPct)} sobre costo` : "—"}
           </p>
         </div>
 
@@ -407,7 +449,9 @@ export default function InventoryPage({
               <AlertTriangle className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-2xl font-bold text-rose-700 mt-3">{kpis.outOfStock}</p>
+          <p className="text-2xl font-bold text-rose-700 mt-3">
+            {hasLoaded ? kpis.outOfStock : loading ? "Cargando..." : "—"}
+          </p>
           <p className="text-xs text-[#733a22]/80 mt-1">Referencias con 0 unidades</p>
         </div>
       </div>
@@ -444,51 +488,129 @@ export default function InventoryPage({
 
       {/* Filtros */}
       <div
-        className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-4 shadow-xs flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between"
+        className="space-y-3 rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-4 shadow-xs"
         data-role="inventory-filters"
       >
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 text-[#733a22]/70 absolute left-3.5 top-2.5" />
-          <input
-            type="text"
-            data-field="product-search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar producto, variante, SKU o marca..."
-            className="w-full border border-[#e2c6bc] rounded-xl pl-10 pr-4 py-2 text-sm text-[#222222] placeholder-[#733a22]/60 focus:outline-none focus:border-[#a86d43] bg-white"
-          />
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+          <div className="relative min-w-56 flex-1">
+            <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-[#733a22]/70" />
+            <input
+              type="search"
+              data-field="product-search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Buscar por producto, variante, SKU o marca..."
+              aria-label="Buscar productos"
+              className="w-full rounded-xl border border-[#e2c6bc] bg-white py-2 pl-10 pr-4 text-sm text-[#222222] placeholder-[#733a22]/60 focus:border-[#a86d43] focus:outline-none"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              data-filter="product-brand"
+              aria-label="Filtrar por marca"
+              value={selectedBrand}
+              onChange={(e) => setSelectedBrand(e.target.value)}
+              className="min-w-40 rounded-xl border border-[#e2c6bc] bg-white px-3 py-2 text-sm text-[#222222] focus:border-[#a86d43] focus:outline-none"
+            >
+              {brandTabs.map((tab) => (
+                <option key={tab.name} value={tab.name}>
+                  {tab.name === "TODAS" ? "Todas las marcas" : tab.name}
+                </option>
+              ))}
+            </select>
+
+            <select
+              data-filter="stock-status"
+              aria-label="Filtrar por disponibilidad de stock"
+              value={stockFilter}
+              onChange={(e) => setStockFilter(e.target.value)}
+              className="min-w-40 rounded-xl border border-[#e2c6bc] bg-white px-3 py-2 text-sm text-[#222222] focus:border-[#a86d43] focus:outline-none"
+            >
+              <option value="ALL">Cualquier stock</option>
+              <option value="in_stock">Con existencias</option>
+              <option value="low_stock">Stock bajo (1–{Number(lowStockThreshold) || 1})</option>
+              <option value="out_of_stock">Agotados</option>
+            </select>
+
+            <select
+              data-filter="product-sort"
+              aria-label="Ordenar productos"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              className="min-w-44 rounded-xl border border-[#e2c6bc] bg-white px-3 py-2 text-sm text-[#222222] focus:border-[#a86d43] focus:outline-none"
+            >
+              <option value="name_asc">Nombre: A–Z</option>
+              <option value="name_desc">Nombre: Z–A</option>
+              <option value="stock_asc">Menor stock primero</option>
+              <option value="stock_desc">Mayor stock primero</option>
+              <option value="price_asc">Menor precio primero</option>
+              <option value="price_desc">Mayor precio primero</option>
+            </select>
+          </div>
         </div>
 
-        <div className="flex flex-wrap gap-3 items-center">
-          <select
-            data-filter="product-brand"
-            value={selectedBrand}
-            onChange={(e) => setSelectedBrand(e.target.value)}
-            className="bg-white border border-[#e2c6bc] rounded-xl px-3 py-2 text-sm text-[#222222] focus:outline-none focus:border-[#a86d43]"
-          >
-            {brandTabs.map((tab) => (
-              <option key={tab.name} value={tab.name}>
-                {tab.name === "TODAS" ? "Todas las marcas" : tab.name}
-              </option>
-            ))}
-          </select>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#e2c6bc]/60 pt-3">
+          <div className="flex flex-wrap items-center gap-3">
+            {stockFilter === "low_stock" && (
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-[#733a22]">
+                Stock bajo hasta
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  aria-label="Cantidad máxima para considerar stock bajo"
+                  value={lowStockThreshold}
+                  onChange={(e) => setLowStockThreshold(e.target.value)}
+                  className="w-20 rounded-lg border border-[#e2c6bc] px-2.5 py-1.5 text-sm text-[#222222] focus:border-[#a86d43] focus:outline-none"
+                />
+                unidades
+              </label>
+            )}
+            <span className="text-xs text-[#733a22]/75" aria-live="polite">
+              {loading
+                ? "Cargando referencias..."
+                : `${filteredProducts.length} de ${products.length} referencias`}
+            </span>
+          </div>
 
-          <label className="flex items-center gap-2 text-sm text-[#733a22] font-medium cursor-pointer select-none px-2">
-            <input
-              type="checkbox"
-              data-filter="out-of-stock"
-              checked={onlyOutOfStock}
-              onChange={(e) => setOnlyOutOfStock(e.target.checked)}
-              className="rounded border-[#e2c6bc] accent-[#a86d43]"
-            />
-            Solo agotados
-          </label>
+          <div className="flex items-center gap-3">
+            {activeFilterCount > 0 && (
+              <span className="text-xs font-medium text-[#733a22]">
+                {activeFilterCount} {activeFilterCount === 1 ? "filtro activo" : "filtros activos"}
+              </span>
+            )}
+            {(activeFilterCount > 0 || sortBy !== "name_asc") && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch("");
+                  setSelectedBrand("TODAS");
+                  setStockFilter("ALL");
+                  setLowStockThreshold("5");
+                  setSortBy("name_asc");
+                  setIssueFilter("ALL");
+                  onClearIssueFilter?.();
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-[#733a22] transition hover:bg-[#e2c6bc]/30 cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Limpiar filtros
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
       {/* Tabla */}
-      <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] shadow-xs">
-        <div className="overflow-x-auto">
+      <div className="overflow-hidden rounded-2xl border border-[#e2c6bc] bg-[#ffffff] shadow-xs">
+        <div className="relative overflow-x-auto">
+          <GlowLoader
+            loading={loading}
+            label="Cargando inventario..."
+            size="sm"
+            className="pointer-events-none absolute inset-x-0 top-12 bottom-0 z-10 min-h-0 justify-start bg-white/90 py-0"
+          />
           <table
             className="w-full text-left border-collapse table-fixed min-w-255"
             data-table="inventory"
@@ -510,14 +632,16 @@ export default function InventoryPage({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#e2c6bc]/40 text-sm">
-              {loading ? (
+              {loading && products.length === 0 ? (
                 <tr>
-                  <td colSpan="12">
-                    <GlowLoader label="Cargando inventario..." size="sm" />
-                  </td>
+                  <td colSpan="12" className="h-40" />
                 </tr>
               ) : filteredProducts.length === 0 ? (
-                <tr>
+                <tr
+                  className={`motion-safe:transition-[opacity,transform] motion-safe:duration-300 motion-safe:ease-out ${
+                    resultsVisible ? "translate-y-0 opacity-100" : "translate-y-1 opacity-0"
+                  }`}
+                >
                   <td colSpan="12" className="py-10 text-center text-[#733a22]/80">
                     No hay productos que coincidan con el filtro.
                   </td>
@@ -536,7 +660,12 @@ export default function InventoryPage({
                   } = calculateInventoryProductMetrics(p);
 
                   return (
-                    <tr key={p.id} className="hover:bg-[#d1c9c9]/60 transition">
+                    <tr
+                      key={p.id}
+                      className={`hover:bg-[#d1c9c9]/60 transition motion-safe:transition-[opacity,transform] motion-safe:duration-300 motion-safe:ease-out ${
+                        resultsVisible ? "translate-y-0 opacity-100" : "translate-y-1 opacity-0"
+                      }`}
+                    >
                       <td className="py-3 px-4">
                         <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#e2c6bc]/45 text-[#733a22]">
                           {getBrandLabel(p)}

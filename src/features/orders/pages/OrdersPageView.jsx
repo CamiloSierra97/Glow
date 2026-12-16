@@ -18,6 +18,7 @@ import GlowLoader, { GlowSpinner } from "../../../components/ui/GlowLoader";
 export default function OrdersPageView({ page }) {
   const {
     loading,
+    hasLoaded,
     error,
     statusNotice,
     detailOrderId,
@@ -111,7 +112,9 @@ export default function OrdersPageView({ page }) {
           <p className="text-[11px] font-semibold tracking-wide text-[#733a22] uppercase">
             Ventas Brutas
           </p>
-          <p className="mt-1 text-xl font-bold text-[#222222]">{formatCOP(kpis.totalGross)}</p>
+          <p className="mt-1 text-xl font-bold text-[#222222]">
+            {hasLoaded ? formatCOP(kpis.totalGross) : loading ? "Cargando..." : "—"}
+          </p>
           <p className="mt-0.5 text-xs text-[#733a22]/80">Total facturado en pedidos</p>
         </div>
 
@@ -119,7 +122,9 @@ export default function OrdersPageView({ page }) {
           <p className="text-[11px] font-semibold tracking-wide text-[#733a22] uppercase">
             Comisiones Pasarela
           </p>
-          <p className="mt-1 text-xl font-bold text-[#a86d43]">{formatCOP(kpis.totalFees)}</p>
+          <p className="mt-1 text-xl font-bold text-[#a86d43]">
+            {hasLoaded ? formatCOP(kpis.totalFees) : loading ? "Cargando..." : "—"}
+          </p>
           <p className="mt-0.5 text-xs text-[#733a22]/80">Sistecrédito 3% / ePayco</p>
         </div>
 
@@ -127,9 +132,15 @@ export default function OrdersPageView({ page }) {
           <p className="text-[11px] font-semibold tracking-wide text-amber-800 uppercase">
             Recaudo pendiente
           </p>
-          <p className="mt-1 text-xl font-bold text-amber-900">{formatCOP(kpis.receivableNet)}</p>
+          <p className="mt-1 text-xl font-bold text-amber-900">
+            {hasLoaded ? formatCOP(kpis.receivableNet) : loading ? "Cargando..." : "—"}
+          </p>
           <p className="mt-0.5 text-xs text-amber-800/80">
-            {kpis.receivableCount} pedidos pendientes de abono del canal
+            {hasLoaded
+              ? `${kpis.receivableCount} pedidos pendientes de abono del canal`
+              : loading
+                ? "Consultando pedidos..."
+                : "Datos no disponibles"}
           </p>
         </div>
 
@@ -137,7 +148,9 @@ export default function OrdersPageView({ page }) {
           <p className="text-[11px] font-semibold tracking-wide text-emerald-800 uppercase">
             Neto Recibido en Caja
           </p>
-          <p className="mt-1 text-xl font-bold text-emerald-900">{formatCOP(kpis.receivedNet)}</p>
+          <p className="mt-1 text-xl font-bold text-emerald-900">
+            {hasLoaded ? formatCOP(kpis.receivedNet) : loading ? "Cargando..." : "—"}
+          </p>
           <p className="mt-0.5 text-xs text-emerald-800/80">Plata efectiva conciliada</p>
         </div>
       </div>
@@ -148,7 +161,7 @@ export default function OrdersPageView({ page }) {
             Control de ventas, comisiones y liquidaciones de pasarela.
           </p>
           <span className="rounded-full bg-[#e2c6bc]/45 px-2.5 py-0.5 text-xs font-semibold text-[#733a22]">
-            {filteredOrders.length} pedidos
+            {hasLoaded ? `${filteredOrders.length} pedidos` : loading ? "Cargando pedidos..." : "—"}
           </span>
           {hasActiveFilters && (
             <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
@@ -164,7 +177,7 @@ export default function OrdersPageView({ page }) {
             className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#a86d43] bg-white px-4 py-2.5 text-sm font-semibold text-[#733a22] transition hover:bg-[#e2c6bc]/25"
           >
             <span>Conciliar abono</span>
-            {kpis.receivableCount > 0 && (
+            {hasLoaded && kpis.receivableCount > 0 && (
               <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">
                 {kpis.receivableCount}
               </span>
@@ -328,147 +341,151 @@ export default function OrdersPageView({ page }) {
       )}
 
       {/* Tabla de pedidos */}
-      <div className="overflow-hidden rounded-2xl border border-[#e2c6bc] bg-[#ffffff] shadow-xs">
-        {loading ? (
-          <GlowLoader label="Cargando pedidos..." />
-        ) : filteredOrders.length === 0 ? (
-          <div className="px-6 py-12 text-center text-sm text-[#733a22]/80">
-            No hay pedidos que coincidan con los filtros actuales.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table
-              className="w-full min-w-245 table-fixed border-collapse text-left text-sm"
-              data-table="orders"
-            >
-              <colgroup>
-                <col className="w-[12%]" />
-                <col className="w-[18%]" />
-                <col className="w-[11%]" />
-                <col className="w-[16%]" />
-                <col className="w-[12%]" />
-                <col className="w-[14%]" />
-                <col className="w-[17%]" />
-              </colgroup>
-              <thead>
-                <tr className="border-b border-[#e2c6bc] bg-[#f2f2f2]/75 text-xs font-semibold tracking-wide text-[#733a22] uppercase">
-                  <th className="px-4 py-3.5">Fecha</th>
-                  <th className="px-4 py-3.5">Cliente / Pago</th>
-                  <th className="px-3 py-3.5">Nota / Referencia</th>
-                  <th className="px-4 py-3.5">Bruto / Neto</th>
-                  <th className="px-4 py-3.5">Recaudo</th>
-                  <th className="px-4 py-3.5">Estado</th>
-                  <th className="px-4 py-3.5 text-right">Acción</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#e2c6bc]/55">
-                {filteredOrders.map((order) => {
-                  const fee = Number(order.gateway_fee ?? 0);
-                  const net = Number(order.net_amount ?? Number(order.total_amount || 0) - fee);
-                  const payoutStatus = order.payout_status || "Recibido";
+      <div className="relative min-h-44 overflow-hidden rounded-2xl border border-[#e2c6bc] bg-[#ffffff] shadow-xs">
+        <GlowLoader
+          loading={loading}
+          label="Cargando pedidos..."
+          className="pointer-events-none absolute inset-0 z-10 rounded-2xl bg-white/90"
+        />
+        {!loading &&
+          (filteredOrders.length === 0 ? (
+            <div className="px-6 py-12 text-center text-sm text-[#733a22]/80">
+              No hay pedidos que coincidan con los filtros actuales.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table
+                className="w-full min-w-245 table-fixed border-collapse text-left text-sm"
+                data-table="orders"
+              >
+                <colgroup>
+                  <col className="w-[12%]" />
+                  <col className="w-[18%]" />
+                  <col className="w-[11%]" />
+                  <col className="w-[16%]" />
+                  <col className="w-[12%]" />
+                  <col className="w-[14%]" />
+                  <col className="w-[17%]" />
+                </colgroup>
+                <thead>
+                  <tr className="border-b border-[#e2c6bc] bg-[#f2f2f2]/75 text-xs font-semibold tracking-wide text-[#733a22] uppercase">
+                    <th className="px-4 py-3.5">Fecha</th>
+                    <th className="px-4 py-3.5">Cliente / Pago</th>
+                    <th className="px-3 py-3.5">Nota / Referencia</th>
+                    <th className="px-4 py-3.5">Bruto / Neto</th>
+                    <th className="px-4 py-3.5">Recaudo</th>
+                    <th className="px-4 py-3.5">Estado</th>
+                    <th className="px-4 py-3.5 text-right">Acción</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#e2c6bc]/55">
+                  {filteredOrders.map((order) => {
+                    const fee = Number(order.gateway_fee ?? 0);
+                    const net = Number(order.net_amount ?? Number(order.total_amount || 0) - fee);
+                    const payoutStatus = order.payout_status || "Recibido";
 
-                  return (
-                    <tr key={order.id} className="hover:bg-[#e2c6bc]/15">
-                      <td className="px-4 py-3.5 text-xs font-medium whitespace-nowrap">
-                        {order.order_date || String(order.created_at || "").slice(0, 10)}
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <p className="font-semibold text-[#222222]">
-                          {order.customers?.full_name || "Cliente sin asignar"}
-                        </p>
-                        <p className="text-xs text-[#733a22]/80">
-                          {order.payment_method} • {order.channel}
-                          {order.customers?.city ? ` • ${order.customers.city}` : ""}
-                        </p>
-                      </td>
-                      <td className="overflow-hidden px-3 py-3.5 text-xs text-[#222222]/85">
-                        <p
-                          className="line-clamp-2 wrap-break-word"
-                          title={order.notes || order.external_ref || "Sin notas"}
-                        >
-                          {compactText(order.notes || order.external_ref || "Sin notas")}
-                        </p>
-                      </td>
-                      <td className="px-4 py-3.5 whitespace-nowrap">
-                        <p className="font-bold text-[#222222]">{formatCOP(net)}</p>
-                        {fee > 0 ? (
-                          <p className="text-[11px] text-[#733a22]/80">
-                            Bruto {formatCOP(order.total_amount)} (-{formatCOP(fee)})
+                    return (
+                      <tr key={order.id} className="hover:bg-[#e2c6bc]/15">
+                        <td className="px-4 py-3.5 text-xs font-medium whitespace-nowrap">
+                          {order.order_date || String(order.created_at || "").slice(0, 10)}
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <p className="font-semibold text-[#222222]">
+                            {order.customers?.full_name || "Cliente sin asignar"}
                           </p>
-                        ) : (
-                          <p className="text-[11px] text-[#733a22]/60">Sin comisión</p>
-                        )}
-                      </td>
-                      <td className="px-4 py-3.5 whitespace-nowrap">
-                        {payoutStatus === "Por cobrar" ? (
-                          <div>
-                            <span className="inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
-                              Por cobrar
-                            </span>
-                            {order.expected_payout_date && (
-                              <p className="mt-0.5 text-[11px] text-[#733a22]/80">
-                                Est: {order.expected_payout_date}
-                              </p>
-                            )}
-                          </div>
-                        ) : payoutStatus === "Recibido" ? (
-                          <div>
-                            <span className="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-900">
-                              Recibido
-                            </span>
-                            {order.payout_date && (
-                              <p className="mt-0.5 text-[11px] text-[#733a22]/80">
-                                {order.payout_date}
-                              </p>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="inline-flex rounded-full bg-gray-100 px-2.5 py-0.5 text-[11px] font-semibold text-gray-600">
-                            No aplica
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3.5 whitespace-nowrap">
-                        <select
-                          data-field="order-status"
-                          value={String(order.status || "Pagado")}
-                          onChange={(e) => handleStatusChange(order.id, e.target.value)}
-                          disabled={updatingOrderStatus}
-                          className="cursor-pointer rounded-lg border border-[#e2c6bc] bg-[#f2f2f2]/70 px-2.5 py-1 text-xs font-semibold text-[#733a22] outline-none"
-                        >
-                          {ORDER_STATUSES.map((st) => (
-                            <option key={st.value} value={st.value}>
-                              {st.label}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className="px-2 py-3.5 text-right">
-                        <div className="flex flex-wrap justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => openOrderDetail(order.id)}
-                            className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg border border-[#a86d43] bg-white px-2 py-1 text-[11px] font-semibold text-[#733a22] transition hover:bg-[#e2c6bc]/25"
+                          <p className="text-xs text-[#733a22]/80">
+                            {order.payment_method} • {order.channel}
+                            {order.customers?.city ? ` • ${order.customers.city}` : ""}
+                          </p>
+                        </td>
+                        <td className="overflow-hidden px-3 py-3.5 text-xs text-[#222222]/85">
+                          <p
+                            className="line-clamp-2 wrap-break-word"
+                            title={order.notes || order.external_ref || "Sin notas"}
                           >
-                            <Eye className="h-3.5 w-3.5" />
-                            Ver pedido
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setOrderToDelete(order)}
-                            className="cursor-pointer rounded-lg border border-rose-200 bg-white px-2.5 py-1 text-xs font-semibold text-rose-700 transition hover:bg-rose-50"
+                            {compactText(order.notes || order.external_ref || "Sin notas")}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3.5 whitespace-nowrap">
+                          <p className="font-bold text-[#222222]">{formatCOP(net)}</p>
+                          {fee > 0 ? (
+                            <p className="text-[11px] text-[#733a22]/80">
+                              Bruto {formatCOP(order.total_amount)} (-{formatCOP(fee)})
+                            </p>
+                          ) : (
+                            <p className="text-[11px] text-[#733a22]/60">Sin comisión</p>
+                          )}
+                        </td>
+                        <td className="px-4 py-3.5 whitespace-nowrap">
+                          {payoutStatus === "Por cobrar" ? (
+                            <div>
+                              <span className="inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
+                                Por cobrar
+                              </span>
+                              {order.expected_payout_date && (
+                                <p className="mt-0.5 text-[11px] text-[#733a22]/80">
+                                  Est: {order.expected_payout_date}
+                                </p>
+                              )}
+                            </div>
+                          ) : payoutStatus === "Recibido" ? (
+                            <div>
+                              <span className="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-900">
+                                Recibido
+                              </span>
+                              {order.payout_date && (
+                                <p className="mt-0.5 text-[11px] text-[#733a22]/80">
+                                  {order.payout_date}
+                                </p>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="inline-flex rounded-full bg-gray-100 px-2.5 py-0.5 text-[11px] font-semibold text-gray-600">
+                              No aplica
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3.5 whitespace-nowrap">
+                          <select
+                            data-field="order-status"
+                            value={String(order.status || "Pagado")}
+                            onChange={(e) => handleStatusChange(order.id, e.target.value)}
+                            disabled={updatingOrderStatus}
+                            className="cursor-pointer rounded-lg border border-[#e2c6bc] bg-[#f2f2f2]/70 px-2.5 py-1 text-xs font-semibold text-[#733a22] outline-none"
                           >
-                            Eliminar
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
+                            {ORDER_STATUSES.map((st) => (
+                              <option key={st.value} value={st.value}>
+                                {st.label}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="px-2 py-3.5 text-right">
+                          <div className="flex flex-wrap justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openOrderDetail(order.id)}
+                              className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg border border-[#a86d43] bg-white px-2 py-1 text-[11px] font-semibold text-[#733a22] transition hover:bg-[#e2c6bc]/25"
+                            >
+                              <Eye className="h-3.5 w-3.5" />
+                              Ver pedido
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setOrderToDelete(order)}
+                              className="cursor-pointer rounded-lg border border-rose-200 bg-white px-2.5 py-1 text-xs font-semibold text-rose-700 transition hover:bg-rose-50"
+                            >
+                              Eliminar
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ))}
       </div>
 
       <OrderSettlementModal form={orderSettlementForm} />

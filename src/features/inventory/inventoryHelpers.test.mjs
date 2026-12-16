@@ -68,10 +68,38 @@ test("filterInventoryProducts combines search and issue filters", () => {
   );
   assert.deepEqual(
     filterInventoryProducts(products, {
-      onlyOutOfStock: true,
+      stockFilter: "out_of_stock",
       selectedBrand: "Glow",
     }).map((product) => product.id),
     ["two"],
+  );
+});
+
+test("filterInventoryProducts filters stock levels and sorts with the chosen inventory order", () => {
+  const products = [
+    { id: "low", name: "Ácido glicólico 2", stock_qty: 3, unit_price: 40 },
+    { id: "out", name: "Crema", stock_qty: 0, unit_price: 30 },
+    { id: "high", name: "Ácido glicólico 10", stock_qty: 12, unit_price: 20 },
+    { id: "one", name: "Serum", stock_qty: 1, unit_price: 50 },
+  ];
+
+  assert.deepEqual(
+    filterInventoryProducts(products, {
+      stockFilter: "low_stock",
+      lowStockThreshold: 3,
+      sortBy: "stock_asc",
+    }).map((product) => product.id),
+    ["one", "low"],
+  );
+  assert.deepEqual(
+    filterInventoryProducts(products, { search: "acido", sortBy: "name_asc" }).map(
+      (product) => product.id,
+    ),
+    ["low", "high"],
+  );
+  assert.deepEqual(
+    filterInventoryProducts(products, { sortBy: "price_desc" }).map((product) => product.id),
+    ["one", "low", "out", "high"],
   );
 });
 

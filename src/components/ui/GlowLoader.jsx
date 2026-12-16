@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { ClipLoader } from "react-spinners";
 import { cn } from "../../lib/utils";
 
@@ -9,10 +10,15 @@ const SPINNER_SIZES = {
 };
 
 const LOADER_SIZES = {
-  sm: { letter: "text-3xl", ring: "h-12 w-12", surface: "h-20 w-20" },
-  md: { letter: "text-4xl", ring: "h-16 w-16", surface: "h-28 w-28" },
-  lg: { letter: "text-5xl", ring: "h-20 w-20", surface: "h-32 w-32" },
+  sm: { icon: 32, ring: 64, surface: 112 },
+  md: { icon: 44, ring: 80, surface: 112 },
+  lg: { icon: 56, ring: 92, surface: 128 },
 };
+
+// Arco simétrico centrado en (50, 50) con radio 28 y travesaño horizontal exacto en y=50
+const G_ARC_PATH = "M 70.5 30.2 A 28 28 0 1 0 78 50";
+const G_BAR_PATH = "M 53 50 H 78";
+const EXIT_DURATION_MS = 200;
 
 export function GlowSpinner({ size = "sm", className = "" }) {
   return (
@@ -27,23 +33,59 @@ export function GlowSpinner({ size = "sm", className = "" }) {
 }
 
 export default function GlowLoader({
+  visible,
+  loading,
   label = "Cargando...",
   size = "md",
   className = "",
 }) {
-  const { letter, ring, surface } = LOADER_SIZES[size] || LOADER_SIZES.md;
+  const isVisible = visible ?? loading ?? true;
+  const [shouldRender, setShouldRender] = useState(isVisible);
+  const [isClosing, setIsClosing] = useState(false);
+  const shouldRenderRef = useRef(isVisible);
+  const { icon, ring, surface } = LOADER_SIZES[size] || LOADER_SIZES.md;
+
+  useEffect(() => {
+    let frame;
+    let closeTimer;
+
+    if (isVisible) {
+      frame = requestAnimationFrame(() => {
+        shouldRenderRef.current = true;
+        setShouldRender(true);
+        setIsClosing(false);
+      });
+    } else if (shouldRenderRef.current) {
+      frame = requestAnimationFrame(() => {
+        setIsClosing(true);
+        closeTimer = setTimeout(() => {
+          shouldRenderRef.current = false;
+          setShouldRender(false);
+          setIsClosing(false);
+        }, EXIT_DURATION_MS);
+      });
+    }
+
+    return () => {
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      if (closeTimer !== undefined) clearTimeout(closeTimer);
+    };
+  }, [isVisible]);
+
+  if (!shouldRender) return null;
 
   return (
     <div
       className={cn(
-        "flex min-h-32 flex-col items-center justify-center gap-3 py-6 text-sm font-medium text-[#733a22]",
+        "flex min-h-32 flex-col items-center justify-center gap-3 py-3 text-sm font-medium text-[#733a22] transition-all duration-200 ease-out motion-reduce:transition-none",
+        isClosing ? "scale-95 opacity-0" : "scale-100 opacity-100",
         className,
       )}
       role="status"
       aria-live="polite"
     >
       <style>{`
-        @keyframes glowOrbit {
+        @keyframes glowRingSpin {
           0% {
             transform: rotate(0deg);
           }
@@ -51,53 +93,85 @@ export default function GlowLoader({
             transform: rotate(360deg);
           }
         }
-        @keyframes glowLetterPulse {
-          0%, 100% {
-            transform: scale(0.98);
-            opacity: 0.85;
+        @keyframes glowGTrace {
+          0% {
+            stroke-dashoffset: 100;
           }
           50% {
-            transform: scale(1.03);
+            stroke-dashoffset: 0;
+          }
+          100% {
+            stroke-dashoffset: -100;
+          }
+        }
+        @keyframes glowBarPulse {
+          0%, 100% {
+            opacity: 0.45;
+          }
+          50% {
             opacity: 1;
           }
         }
-        .glow-orbit-ring {
-          animation: glowOrbit 1.35s linear infinite;
+        .glow-ring-spin {
+          animation: glowRingSpin 0.95s linear infinite;
         }
-        .glow-letter-g {
-          font-family: "Google Sans", "Plus Jakarta Sans", sans-serif;
-          animation: glowLetterPulse 1.8s ease-in-out infinite;
+        .glow-g-active {
+          stroke-dasharray: 62 38;
+          animation: glowGTrace 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+        }
+        .glow-g-bar-active {
+          animation: glowBarPulse 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
         }
       `}</style>
 
       <div
         className={cn(
-          "relative grid place-items-center rounded-full bg-[#fffaf7] shadow-[0_8px_24px_rgba(115,58,34,0.12)] ring-1 ring-[#e2c6bc]/70 motion-reduce:[&_*]:!animate-none",
-          surface,
+          "relative grid aspect-square shrink-0 place-items-center rounded-full bg-[#fbf2ed]/75 ring-1 ring-[#e2c6bc]/75 motion-reduce:**:animate-none!",
         )}
+        style={{ width: surface, height: surface, minWidth: surface, minHeight: surface }}
       >
-        <span className="absolute inset-2 rounded-full bg-linear-to-br from-white via-[#fbf2ed] to-[#f2ded3]" />
-        <span className="absolute inset-0 rounded-full bg-[#a86d43]/15 blur-xl motion-safe:animate-pulse" />
-
-        {/* Anillo sutil girando alrededor de la G (nunca deforma la letra) */}
+        {/* Anillo que gira hacia la derecha entre el centro y el borde */}
         <span
           aria-hidden="true"
-          className={cn(
-            "glow-orbit-ring relative z-10 rounded-full border-2 border-transparent border-t-[#a86d43] border-r-[#e2c6bc]",
-            ring,
-          )}
+          className="glow-ring-spin pointer-events-none absolute rounded-full border-[2.5px] border-[#e2c6bc]/75 border-t-[#733a22] border-r-[#a86d43]"
+          style={{ width: ring, height: ring }}
         />
 
-        {/* Letra G limpia y centrada */}
-        <span
+        <svg
+          viewBox="0 0 100 100"
+          width={icon}
+          height={icon}
+          className="relative z-10 shrink-0 overflow-visible"
+          fill="none"
           aria-hidden="true"
-          className={cn(
-            "glow-letter-g pointer-events-none absolute z-20 select-none font-semibold leading-none text-[#733a22]",
-            letter,
-          )}
         >
-          G
-        </span>
+          <path
+            d={G_ARC_PATH}
+            pathLength="100"
+            stroke="#e2c6bc"
+            strokeWidth="8.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <path d={G_BAR_PATH} stroke="#e2c6bc" strokeWidth="8.5" strokeLinecap="round" />
+
+          <path
+            d={G_ARC_PATH}
+            pathLength="100"
+            stroke="#733a22"
+            strokeWidth="8.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="glow-g-active"
+          />
+          <path
+            d={G_BAR_PATH}
+            stroke="#733a22"
+            strokeWidth="8.5"
+            strokeLinecap="round"
+            className="glow-g-bar-active"
+          />
+        </svg>
       </div>
 
       {label && <span className="tracking-wide">{label}</span>}

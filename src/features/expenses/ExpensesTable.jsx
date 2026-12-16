@@ -4,9 +4,15 @@ import GlowLoader from "../../components/ui/GlowLoader";
 export default function ExpensesTable({ expenses, loading, formatCOP, onEdit, onDelete }) {
   return (
     <div
-      className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] shadow-xs overflow-hidden"
+      className="relative overflow-hidden rounded-2xl border border-[#e2c6bc] bg-[#ffffff] shadow-xs"
       data-component="expenses-table"
     >
+      <GlowLoader
+        loading={loading}
+        label="Cargando gastos..."
+        size="sm"
+        className="pointer-events-none absolute inset-x-0 top-12 bottom-0 z-10 min-h-0 justify-start bg-white/90 py-0"
+      />
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse" data-table="expenses">
           <thead>
@@ -20,11 +26,9 @@ export default function ExpensesTable({ expenses, loading, formatCOP, onEdit, on
             </tr>
           </thead>
           <tbody className="divide-y divide-[#e2c6bc]/40 text-sm">
-            {loading ? (
+            {loading && expenses.length === 0 ? (
               <tr>
-                <td colSpan="6">
-                  <GlowLoader label="Cargando gastos..." size="sm" />
-                </td>
+                <td colSpan="6" className="h-40" />
               </tr>
             ) : expenses.length === 0 ? (
               <tr>

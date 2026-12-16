@@ -24,6 +24,7 @@ export default function useOrdersPageController(preselectedCustomer) {
   const [customers, setCustomers] = useState([]);
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [error, setError] = useState("");
   const [statusNotice, setStatusNotice] = useState("");
   const [detailOrderId, setDetailOrderId] = useState(getOrderIdFromHash);
@@ -71,6 +72,7 @@ export default function useOrdersPageController(preselectedCustomer) {
       setCustomers(Array.isArray(customersData) ? customersData : []);
       const loadedProducts = Array.isArray(productsData) ? productsData : [];
       setProducts(loadedProducts);
+      setHasLoaded(true);
       if (loadedProducts.length > 0) {
         setSelectedProductId((prev) => prev || loadedProducts[0].id);
       }
@@ -93,6 +95,7 @@ export default function useOrdersPageController(preselectedCustomer) {
         setCustomers(Array.isArray(customersData) ? customersData : []);
         const loadedProducts = Array.isArray(productsData) ? productsData : [];
         setProducts(loadedProducts);
+        setHasLoaded(true);
         if (loadedProducts.length > 0) {
           setSelectedProductId((prev) => prev || loadedProducts[0].id);
         }
@@ -616,6 +619,7 @@ export default function useOrdersPageController(preselectedCustomer) {
     products,
     setProducts,
     loading,
+    hasLoaded,
     error,
     setError,
     statusNotice,

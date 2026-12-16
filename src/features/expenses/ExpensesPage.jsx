@@ -36,6 +36,7 @@ export default function ExpensesPage() {
   const [expenses, setExpenses] = useState([]);
   const [cashInflows, setCashInflows] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [error, setError] = useState("");
 
   const [search, setSearch] = useState("");
@@ -72,6 +73,7 @@ export default function ExpensesPage() {
       const [expensesData, inflowsData] = await Promise.all([getExpenses(), getCashInflows()]);
       setExpenses(Array.isArray(expensesData) ? expensesData : []);
       setCashInflows(Array.isArray(inflowsData) ? inflowsData : []);
+      setHasLoaded(true);
     } catch (err) {
       console.error("Error cargando datos financieros:", err);
       setError(
@@ -93,6 +95,7 @@ export default function ExpensesPage() {
         if (!active) return;
         setExpenses(Array.isArray(expensesData) ? expensesData : []);
         setCashInflows(Array.isArray(inflowsData) ? inflowsData : []);
+        setHasLoaded(true);
         setError("");
       } catch (err) {
         if (!active) return;
@@ -370,6 +373,8 @@ export default function ExpensesPage() {
     <div className="space-y-6" data-component="expenses-page">
       <ExpensesToolbar
         activeSection={activeSection}
+        loading={loading}
+        hasLoaded={hasLoaded}
         onChangeSection={setActiveSection}
         selectedCategory={selectedCategory}
         categoryTabs={categoryTabs}
@@ -408,10 +413,14 @@ export default function ExpensesPage() {
             </div>
           </div>
           <p className="text-2xl font-bold text-emerald-900 mt-3">
-            {formatCOP(stats.totalFilteredInflows)}
+            {hasLoaded ? formatCOP(stats.totalFilteredInflows) : loading ? "Cargando..." : "—"}
           </p>
           <p className="text-xs text-emerald-800/80 mt-1">
-            {stats.inflowsCount} abonos en entradas de efectivo
+            {hasLoaded
+              ? `${stats.inflowsCount} abonos en entradas de efectivo`
+              : loading
+                ? "Consultando entradas..."
+                : "—"}
           </p>
         </div>
 
@@ -422,9 +431,15 @@ export default function ExpensesPage() {
               <DollarSign className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-2xl font-bold text-[#222222] mt-3">{formatCOP(stats.totalFiltered)}</p>
+          <p className="text-2xl font-bold text-[#222222] mt-3">
+            {hasLoaded ? formatCOP(stats.totalFiltered) : loading ? "Cargando..." : "—"}
+          </p>
           <p className="text-xs text-[#733a22]/80 mt-1">
-            {stats.count} gastos • Mes actual: {formatCOP(stats.totalCurrentMonth)}
+            {hasLoaded
+              ? `${stats.count} gastos • Mes actual: ${formatCOP(stats.totalCurrentMonth)}`
+              : loading
+                ? "Consultando gastos..."
+                : "—"}
           </p>
         </div>
 
@@ -440,7 +455,7 @@ export default function ExpensesPage() {
               stats.netCashFlow >= 0 ? "text-emerald-800" : "text-rose-700"
             }`}
           >
-            {formatCOP(stats.netCashFlow)}
+            {hasLoaded ? formatCOP(stats.netCashFlow) : loading ? "Cargando..." : "—"}
           </p>
           <p className="text-xs text-[#733a22]/80 mt-1">Entradas menos gastos filtrados</p>
         </div>
@@ -452,9 +467,11 @@ export default function ExpensesPage() {
               <Tag className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-lg font-bold text-[#222222] mt-3 truncate">{stats.topCategory}</p>
+          <p className="text-lg font-bold text-[#222222] mt-3 truncate">
+            {hasLoaded ? stats.topCategory : loading ? "Cargando..." : "—"}
+          </p>
           <p className="text-xs text-[#733a22]/80 mt-1">
-            {stats.topAmount > 0 ? formatCOP(stats.topAmount) : "Sin datos"}
+            {hasLoaded ? (stats.topAmount > 0 ? formatCOP(stats.topAmount) : "Sin datos") : "—"}
           </p>
         </div>
       </div>

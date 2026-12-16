@@ -278,48 +278,59 @@ export default function CustomerDetailDrawer({
               </span>
             )}
           </div>
-          {currentOrders.loading ? (
-            <GlowLoader label="Cargando pedidos..." size="sm" className="min-h-20 py-3" />
-          ) : currentOrders.error ? (
-            <p className="mt-3 text-sm text-red-700" role="alert">
-              {currentOrders.error}
-            </p>
-          ) : currentOrders.orders.length === 0 ? (
-            <p className="mt-3 text-sm text-[#733a22]/75">Sin pedidos registrados.</p>
-          ) : (
-            <ul className="mt-2 divide-y divide-[#e2c6bc]/70" data-role="customer-orders">
-              {currentOrders.orders.map((order) => {
-                const identifier =
-                  order.wc_order_number ||
-                  String(order.id || "").slice(0, 8) ||
-                  "Sin identificador";
-                const status = isMissingValue(order.status) ? "Sin estado" : String(order.status);
+          <div className="relative min-h-28">
+            <GlowLoader
+              loading={currentOrders.loading}
+              label="Cargando pedidos..."
+              size="sm"
+              className="pointer-events-none absolute inset-0 z-10 min-h-20 bg-white/90 py-3"
+            />
+            {!currentOrders.loading &&
+              (currentOrders.error ? (
+                <p className="mt-3 text-sm text-red-700" role="alert">
+                  {currentOrders.error}
+                </p>
+              ) : currentOrders.orders.length === 0 ? (
+                <p className="mt-3 text-sm text-[#733a22]/75">Sin pedidos registrados.</p>
+              ) : (
+                <ul className="mt-2 divide-y divide-[#e2c6bc]/70" data-role="customer-orders">
+                  {currentOrders.orders.map((order) => {
+                    const identifier =
+                      order.wc_order_number ||
+                      String(order.id || "").slice(0, 8) ||
+                      "Sin identificador";
+                    const status = isMissingValue(order.status)
+                      ? "Sin estado"
+                      : String(order.status);
 
-                return (
-                  <li key={order.id} className="flex items-center justify-between gap-3 py-3">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-[#222222]">#{identifier}</p>
-                      <p className="mt-0.5 text-xs text-[#733a22]/75">
-                        {formatOrderDate(order.order_date || order.created_at)}
-                      </p>
-                    </div>
-                    <div className="shrink-0 text-right">
-                      <p className="text-sm font-semibold text-[#222222]">
-                        {formatCOP(order.total_amount)}
-                      </p>
-                      <span
-                        className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${getOrderStatusStyle(
-                          status,
-                        )}`}
-                      >
-                        {status}
-                      </span>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+                    return (
+                      <li key={order.id} className="flex items-center justify-between gap-3 py-3">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-[#222222]">
+                            #{identifier}
+                          </p>
+                          <p className="mt-0.5 text-xs text-[#733a22]/75">
+                            {formatOrderDate(order.order_date || order.created_at)}
+                          </p>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <p className="text-sm font-semibold text-[#222222]">
+                            {formatCOP(order.total_amount)}
+                          </p>
+                          <span
+                            className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${getOrderStatusStyle(
+                              status,
+                            )}`}
+                          >
+                            {status}
+                          </span>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ))}
+          </div>
         </section>
       </aside>
     </div>

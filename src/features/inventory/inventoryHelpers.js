@@ -18,24 +18,37 @@ export function buildInventoryBrandTabs(products = []) {
 
 export function filterInventoryProducts(
   products = [],
-  { search = "", selectedBrand = "TODAS", onlyOutOfStock = false, issueFilter = "ALL" } = {},
+  {
+    search = "",
+    selectedBrand = "TODAS",
+    stockFilter = "ALL",
+    lowStockThreshold = 5,
+    issueFilter = "ALL",
+    sortBy = "name_asc",
+  } = {},
 ) {
-  const query = search.trim().toLowerCase();
+  const normalize = (value) =>
+    String(value ?? "")
+      .normalize("NFD")
+      .replace(/\p{Diacritic}/gu, "")
+      .toLowerCase();
+  const query = normalize(search.trim());
+  const threshold = Math.max(1, Number(lowStockThreshold) || 1);
   const nameCounts = new Map();
   for (const product of products) {
-    const key = String(product.name ?? "")
-      .trim()
-      .toLowerCase();
+    const key = normalize(product.name).trim();
     if (key) nameCounts.set(key, (nameCounts.get(key) ?? 0) + 1);
   }
 
-  return products.filter((product) => {
+  const filtered = products.filter((product) => {
     const brandLabel = getBrandLabel(product);
-    const name = (product.name ?? "").toLowerCase();
-    const variant = (product.variant_name ?? "").toLowerCase();
-    const sku = (product.sku ?? "").toLowerCase();
+    const name = normalize(product.name);
+    const variant = normalize(product.variant_name);
+    const sku = normalize(product.sku);
+    const normalizedBrand = normalize(brandLabel);
     const cost = Number(product.unit_cost ?? 0);
     const price = Number(product.unit_price ?? 0);
+    const stock = Number(product.stock_qty ?? 0);
 
     const matchesBrand = selectedBrand === "TODAS" || brandLabel === selectedBrand;
     const matchesSearch =
@@ -43,16 +56,21 @@ export function filterInventoryProducts(
       name.includes(query) ||
       variant.includes(query) ||
       sku.includes(query) ||
-      brandLabel.toLowerCase().includes(query);
-    const matchesStock = !onlyOutOfStock || Number(product.stock_qty ?? 0) === 0;
+      normalizedBrand.includes(query);
+    const matchesStock =
+      stockFilter === "in_stock"
+        ? stock > 0
+        : stockFilter === "low_stock"
+          ? stock > 0 && stock <= threshold
+          : stockFilter === "out_of_stock"
+            ? stock === 0
+            : true;
 
     let matchesIssue = true;
     if (issueFilter === "missing_price") matchesIssue = price <= 0;
     else if (issueFilter === "missing_cost") matchesIssue = cost <= 0;
     else if (issueFilter === "duplicate_name") {
-      const key = String(product.name ?? "")
-        .trim()
-        .toLowerCase();
+      const key = normalize(product.name).trim();
       matchesIssue = Boolean(key) && (nameCounts.get(key) ?? 0) > 1;
     } else if (issueFilter === "bad_margin") {
       matchesIssue = price > 0 && cost >= price;
@@ -60,6 +78,25 @@ export function filterInventoryProducts(
 
     return matchesBrand && matchesSearch && matchesStock && matchesIssue;
   });
+
+  const compareName = (a, b) =>
+    String(a.name ?? "")
+      .trim()
+      .localeCompare(String(b.name ?? "").trim(), "es", {
+        numeric: true,
+        sensitivity: "base",
+      });
+  const comparators = {
+    name_asc: compareName,
+    name_desc: (a, b) => compareName(b, a),
+    stock_asc: (a, b) => Number(a.stock_qty ?? 0) - Number(b.stock_qty ?? 0) || compareName(a, b),
+    stock_desc: (a, b) => Number(b.stock_qty ?? 0) - Number(a.stock_qty ?? 0) || compareName(a, b),
+    price_asc: (a, b) => Number(a.unit_price ?? 0) - Number(b.unit_price ?? 0) || compareName(a, b),
+    price_desc: (a, b) =>
+      Number(b.unit_price ?? 0) - Number(a.unit_price ?? 0) || compareName(a, b),
+  };
+
+  return filtered.sort(comparators[sortBy] ?? compareName);
 }
 
 export function calculateInventoryKpis(products = []) {

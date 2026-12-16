@@ -83,14 +83,14 @@ export default function CustomersTable({
     }
   };
 
-  if (loading) {
+  if (loading && totalFiltered === 0) {
     return (
-      <div
-        className="overflow-hidden rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-5 shadow-xs"
-        data-component="customers-table"
-        data-state="loading"
-      >
-        <GlowLoader label="Cargando clientes..." />
+      <div className="min-h-64" data-component="customers-table" data-state="loading">
+        <GlowLoader
+          loading={loading}
+          label="Cargando clientes..."
+          className="min-h-64 rounded-2xl border border-[#e2c6bc] bg-white shadow-xs"
+        />
       </div>
     );
   }
@@ -127,260 +127,270 @@ export default function CustomersTable({
   const endItem = Math.min(currentPage * pageSize, totalFiltered);
 
   return (
-    <div
-      className="overflow-hidden rounded-2xl border border-[#e2c6bc] bg-[#ffffff] shadow-xs"
-      data-component="customers-table"
-      data-state="ready"
-    >
-      {/* Vista Escritorio (Tabla) */}
-      <div className="hidden overflow-x-auto lg:block">
-        <table className="w-full border-collapse text-left text-sm" data-table="customers-desktop">
-          <thead>
-            <tr className="border-b border-[#e2c6bc] bg-[#f2f2f2]/75 text-xs font-semibold tracking-wide text-[#733a22] uppercase">
-              <th className="px-4 py-3.5">Cliente</th>
-              <th className="px-4 py-3.5">Contacto</th>
-              <th className="px-4 py-3.5">Ubicación</th>
-              <th className="px-4 py-3.5">Compras / Notas</th>
-              <th className="px-4 py-3.5 text-right">Acciones</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[#e2c6bc]/55">
-            {customers.map((customer) => {
-              const incomplete = hasIncompleteCustomerData(customer);
-              const notesPreview = formatNotesPreview(customer.notes);
-              const stats = orderStatsByCustomer[customer.id] || {
-                count: 0,
-                total: 0,
-                lastOrderDate: null,
-              };
-              const relation = getRelationshipBadge(stats);
+    <div className="relative">
+      <GlowLoader
+        loading={loading}
+        label="Cargando clientes..."
+        className="pointer-events-none absolute inset-0 z-10 items-center justify-start overflow-hidden rounded-2xl border border-[#e2c6bc] bg-white/90 pt-12"
+      />
+      <div
+        className="overflow-hidden rounded-2xl border border-[#e2c6bc] bg-[#ffffff] shadow-xs"
+        data-component="customers-table"
+        data-state={loading ? "loading" : "ready"}
+      >
+        {/* Vista Escritorio (Tabla) */}
+        <div className="hidden overflow-x-auto lg:block">
+          <table
+            className="w-full border-collapse text-left text-sm"
+            data-table="customers-desktop"
+          >
+            <thead>
+              <tr className="border-b border-[#e2c6bc] bg-[#f2f2f2]/75 text-xs font-semibold tracking-wide text-[#733a22] uppercase">
+                <th className="px-4 py-3.5">Cliente</th>
+                <th className="px-4 py-3.5">Contacto</th>
+                <th className="px-4 py-3.5">Ubicación</th>
+                <th className="px-4 py-3.5">Compras / Notas</th>
+                <th className="px-4 py-3.5 text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#e2c6bc]/55">
+              {customers.map((customer) => {
+                const incomplete = hasIncompleteCustomerData(customer);
+                const notesPreview = formatNotesPreview(customer.notes);
+                const stats = orderStatsByCustomer[customer.id] || {
+                  count: 0,
+                  total: 0,
+                  lastOrderDate: null,
+                };
+                const relation = getRelationshipBadge(stats);
 
-              return (
-                <tr
-                  key={customer.id}
-                  onClick={() => onSelectCustomer(customer)}
-                  className="cursor-pointer transition-colors hover:bg-[#e2c6bc]/18"
-                  data-record="customer"
-                >
-                  {/* Cliente + Documento */}
-                  <td className="px-4 py-3.5 align-top">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-semibold text-[#222222]">
-                        <FieldText value={customer.full_name} />
-                      </span>
-                      {incomplete && (
-                        <span
-                          title="Faltan datos de contacto o documento"
-                          className="rounded-full bg-[#e2c6bc]/50 px-2 py-0.5 text-[10px] font-semibold text-[#733a22]"
-                        >
-                          Incompleto
+                return (
+                  <tr
+                    key={customer.id}
+                    onClick={() => onSelectCustomer(customer)}
+                    className="cursor-pointer transition-colors hover:bg-[#e2c6bc]/18"
+                    data-record="customer"
+                  >
+                    {/* Cliente + Documento */}
+                    <td className="px-4 py-3.5 align-top">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-semibold text-[#222222]">
+                          <FieldText value={customer.full_name} />
                         </span>
-                      )}
-                    </div>
-                    <div className="mt-0.5 text-xs text-[#733a22]/85">
-                      CC: <FieldText value={customer.document_id} className="text-xs" />
-                    </div>
-                  </td>
+                        {incomplete && (
+                          <span
+                            title="Faltan datos de contacto o documento"
+                            className="rounded-full bg-[#e2c6bc]/50 px-2 py-0.5 text-[10px] font-semibold text-[#733a22]"
+                          >
+                            Incompleto
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-0.5 text-xs text-[#733a22]/85">
+                        CC: <FieldText value={customer.document_id} className="text-xs" />
+                      </div>
+                    </td>
 
-                  {/* Contacto */}
-                  <td className="px-4 py-3.5 align-top">
-                    <div className="flex items-center gap-2">
-                      <FieldText value={customer.phone} className="font-medium text-[#222222]" />
-                      {!isMissingValue(customer.phone) && (
+                    {/* Contacto */}
+                    <td className="px-4 py-3.5 align-top">
+                      <div className="flex items-center gap-2">
+                        <FieldText value={customer.phone} className="font-medium text-[#222222]" />
+                        {!isMissingValue(customer.phone) && (
+                          <button
+                            type="button"
+                            onClick={(e) => handleCopyPhone(e, customer)}
+                            title="Copiar celular"
+                            className="cursor-pointer rounded-md border border-[#e2c6bc] bg-[#f2f2f2]/80 px-1.5 py-0.5 text-[11px] font-medium text-[#733a22] transition hover:bg-[#e2c6bc]/45"
+                          >
+                            {copiedId === customer.id ? "Copiado" : "Copiar"}
+                          </button>
+                        )}
+                      </div>
+                      <div className="mt-0.5 max-w-55 truncate text-xs text-[#733a22]/85">
+                        <FieldText value={customer.email} className="text-xs" />
+                      </div>
+                    </td>
+
+                    {/* Ubicación */}
+                    <td className="px-4 py-3.5 align-top">
+                      <div className="font-medium text-[#222222]">
+                        <FieldText value={customer.city} />
+                      </div>
+                      <div
+                        title={customer.address || ""}
+                        className="mt-0.5 max-w-60 truncate text-xs text-[#733a22]/85"
+                      >
+                        <FieldText value={customer.address} className="text-xs" />
+                      </div>
+                    </td>
+
+                    {/* Compras + Etiqueta + Notas */}
+                    <td className="px-4 py-3.5 align-top">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${relation.className}`}
+                        >
+                          {relation.label}
+                        </span>
+                        <span className="rounded-full bg-[#e2c6bc]/45 px-2 py-0.5 text-[11px] font-semibold text-[#733a22]">
+                          {stats.count === 1 ? "1 compra" : `${stats.count} compras`}
+                        </span>
+                        {stats.total > 0 && (
+                          <span className="text-xs font-semibold text-[#222222]">
+                            {formatCOP(stats.total)}
+                          </span>
+                        )}
+                      </div>
+
+                      {notesPreview && (
+                        <p
+                          title={notesPreview}
+                          className="mt-1 line-clamp-1 max-w-65 text-xs text-[#222222]/80"
+                        >
+                          {notesPreview}
+                        </p>
+                      )}
+                    </td>
+
+                    {/* Acciones */}
+                    <td
+                      onClick={(e) => e.stopPropagation()}
+                      className="px-4 py-3.5 text-right align-top whitespace-nowrap"
+                    >
+                      <div className="inline-flex items-center gap-1.5">
                         <button
                           type="button"
-                          onClick={(e) => handleCopyPhone(e, customer)}
-                          title="Copiar celular"
-                          className="cursor-pointer rounded-md border border-[#e2c6bc] bg-[#f2f2f2]/80 px-1.5 py-0.5 text-[11px] font-medium text-[#733a22] transition hover:bg-[#e2c6bc]/45"
+                          onClick={() => onSelectCustomer(customer)}
+                          className="cursor-pointer rounded-lg border border-[#e2c6bc] bg-[#ffffff] px-2.5 py-1.5 text-xs font-semibold text-[#733a22] transition hover:bg-[#e2c6bc]/30"
                         >
-                          {copiedId === customer.id ? "Copiado" : "Copiar"}
+                          Ver
                         </button>
-                      )}
-                    </div>
-                    <div className="mt-0.5 max-w-55 truncate text-xs text-[#733a22]/85">
-                      <FieldText value={customer.email} className="text-xs" />
-                    </div>
-                  </td>
+                        <button
+                          type="button"
+                          onClick={() => onEditCustomer(customer)}
+                          className="cursor-pointer rounded-lg bg-[#a86d43] px-2.5 py-1.5 text-xs font-semibold text-[#ffffff] transition hover:bg-[#733a22]"
+                        >
+                          Editar
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
 
-                  {/* Ubicación */}
-                  <td className="px-4 py-3.5 align-top">
-                    <div className="font-medium text-[#222222]">
-                      <FieldText value={customer.city} />
-                    </div>
-                    <div
-                      title={customer.address || ""}
-                      className="mt-0.5 max-w-60 truncate text-xs text-[#733a22]/85"
-                    >
-                      <FieldText value={customer.address} className="text-xs" />
-                    </div>
-                  </td>
+        {/* Vista Móvil / Tablet (Cards) */}
+        <div className="divide-y divide-[#e2c6bc]/60 lg:hidden" data-list="customers-mobile">
+          {customers.map((customer) => {
+            const incomplete = hasIncompleteCustomerData(customer);
+            const notesPreview = formatNotesPreview(customer.notes);
+            const stats = orderStatsByCustomer[customer.id] || {
+              count: 0,
+              total: 0,
+              lastOrderDate: null,
+            };
+            const relation = getRelationshipBadge(stats);
 
-                  {/* Compras + Etiqueta + Notas */}
-                  <td className="px-4 py-3.5 align-top">
+            return (
+              <div
+                key={customer.id}
+                onClick={() => onSelectCustomer(customer)}
+                className="cursor-pointer space-y-2.5 p-4 transition-colors hover:bg-[#e2c6bc]/15"
+                data-record="customer"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
                     <div className="flex flex-wrap items-center gap-1.5">
+                      <h3 className="font-bold text-[#222222]">
+                        <FieldText value={customer.full_name} />
+                      </h3>
                       <span
                         className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${relation.className}`}
                       >
                         {relation.label}
                       </span>
-                      <span className="rounded-full bg-[#e2c6bc]/45 px-2 py-0.5 text-[11px] font-semibold text-[#733a22]">
+                      <span className="rounded-full bg-[#e2c6bc]/55 px-2 py-0.5 text-[10px] font-semibold text-[#733a22]">
                         {stats.count === 1 ? "1 compra" : `${stats.count} compras`}
                       </span>
-                      {stats.total > 0 && (
-                        <span className="text-xs font-semibold text-[#222222]">
-                          {formatCOP(stats.total)}
+                      {incomplete && (
+                        <span className="rounded-full bg-[#e2c6bc]/50 px-2 py-0.5 text-[10px] font-semibold text-[#733a22]">
+                          Incompleto
                         </span>
                       )}
                     </div>
-
-                    {notesPreview && (
-                      <p
-                        title={notesPreview}
-                        className="mt-1 line-clamp-1 max-w-65 text-xs text-[#222222]/80"
-                      >
-                        {notesPreview}
-                      </p>
-                    )}
-                  </td>
-
-                  {/* Acciones */}
-                  <td
-                    onClick={(e) => e.stopPropagation()}
-                    className="px-4 py-3.5 text-right align-top whitespace-nowrap"
-                  >
-                    <div className="inline-flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => onSelectCustomer(customer)}
-                        className="cursor-pointer rounded-lg border border-[#e2c6bc] bg-[#ffffff] px-2.5 py-1.5 text-xs font-semibold text-[#733a22] transition hover:bg-[#e2c6bc]/30"
-                      >
-                        Ver
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onEditCustomer(customer)}
-                        className="cursor-pointer rounded-lg bg-[#a86d43] px-2.5 py-1.5 text-xs font-semibold text-[#ffffff] transition hover:bg-[#733a22]"
-                      >
-                        Editar
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Vista Móvil / Tablet (Cards) */}
-      <div className="divide-y divide-[#e2c6bc]/60 lg:hidden" data-list="customers-mobile">
-        {customers.map((customer) => {
-          const incomplete = hasIncompleteCustomerData(customer);
-          const notesPreview = formatNotesPreview(customer.notes);
-          const stats = orderStatsByCustomer[customer.id] || {
-            count: 0,
-            total: 0,
-            lastOrderDate: null,
-          };
-          const relation = getRelationshipBadge(stats);
-
-          return (
-            <div
-              key={customer.id}
-              onClick={() => onSelectCustomer(customer)}
-              className="cursor-pointer space-y-2.5 p-4 transition-colors hover:bg-[#e2c6bc]/15"
-              data-record="customer"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <h3 className="font-bold text-[#222222]">
-                      <FieldText value={customer.full_name} />
-                    </h3>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${relation.className}`}
-                    >
-                      {relation.label}
-                    </span>
-                    <span className="rounded-full bg-[#e2c6bc]/55 px-2 py-0.5 text-[10px] font-semibold text-[#733a22]">
-                      {stats.count === 1 ? "1 compra" : `${stats.count} compras`}
-                    </span>
-                    {incomplete && (
-                      <span className="rounded-full bg-[#e2c6bc]/50 px-2 py-0.5 text-[10px] font-semibold text-[#733a22]">
-                        Incompleto
-                      </span>
-                    )}
+                    <p className="text-xs text-[#733a22]/85">
+                      CC: <FieldText value={customer.document_id} /> •{" "}
+                      <FieldText value={customer.city} />
+                    </p>
                   </div>
-                  <p className="text-xs text-[#733a22]/85">
-                    CC: <FieldText value={customer.document_id} /> •{" "}
-                    <FieldText value={customer.city} />
-                  </p>
+
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onEditCustomer(customer);
+                    }}
+                    className="cursor-pointer rounded-lg bg-[#a86d43] px-2.5 py-1 text-xs font-semibold text-[#ffffff]"
+                  >
+                    Editar
+                  </button>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onEditCustomer(customer);
-                  }}
-                  className="cursor-pointer rounded-lg bg-[#a86d43] px-2.5 py-1 text-xs font-semibold text-[#ffffff]"
-                >
-                  Editar
-                </button>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#222222]">
-                <span>
-                  Tel: <FieldText value={customer.phone} className="font-medium" />
-                </span>
-                {stats.total > 0 && (
-                  <span className="font-semibold text-[#733a22]">
-                    Total: {formatCOP(stats.total)}
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#222222]">
+                  <span>
+                    Tel: <FieldText value={customer.phone} className="font-medium" />
                   </span>
+                  {stats.total > 0 && (
+                    <span className="font-semibold text-[#733a22]">
+                      Total: {formatCOP(stats.total)}
+                    </span>
+                  )}
+                </div>
+
+                {notesPreview && (
+                  <p className="line-clamp-2 rounded-lg bg-[#f2f2f2]/80 px-2.5 py-1.5 text-xs text-[#222222]/85">
+                    {notesPreview}
+                  </p>
                 )}
               </div>
+            );
+          })}
+        </div>
 
-              {notesPreview && (
-                <p className="line-clamp-2 rounded-lg bg-[#f2f2f2]/80 px-2.5 py-1.5 text-xs text-[#222222]/85">
-                  {notesPreview}
-                </p>
-              )}
-            </div>
-          );
-        })}
-      </div>
+        {/* Pie de tabla / Paginación */}
+        <div
+          className="flex flex-col items-center justify-between gap-3 border-t border-[#e2c6bc] bg-[#f2f2f2]/55 px-4 py-3 text-xs text-[#733a22] sm:flex-row"
+          data-role="pagination"
+        >
+          <p>
+            Mostrando <span className="font-semibold text-[#222222]">{startItem}</span>–
+            <span className="font-semibold text-[#222222]">{endItem}</span> de{" "}
+            <span className="font-semibold text-[#222222]">{totalFiltered}</span> clientes
+          </p>
 
-      {/* Pie de tabla / Paginación */}
-      <div
-        className="flex flex-col items-center justify-between gap-3 border-t border-[#e2c6bc] bg-[#f2f2f2]/55 px-4 py-3 text-xs text-[#733a22] sm:flex-row"
-        data-role="pagination"
-      >
-        <p>
-          Mostrando <span className="font-semibold text-[#222222]">{startItem}</span>–
-          <span className="font-semibold text-[#222222]">{endItem}</span> de{" "}
-          <span className="font-semibold text-[#222222]">{totalFiltered}</span> clientes
-        </p>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            disabled={currentPage <= 1}
-            onClick={() => onPageChange(currentPage - 1)}
-            className="cursor-pointer rounded-lg border border-[#e2c6bc] bg-[#ffffff] px-3 py-1.5 font-semibold text-[#733a22] transition hover:bg-[#e2c6bc]/30 disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            Anterior
-          </button>
-          <span className="px-1 font-semibold text-[#222222]">
-            Página {currentPage} de {totalPages}
-          </span>
-          <button
-            type="button"
-            disabled={currentPage >= totalPages}
-            onClick={() => onPageChange(currentPage + 1)}
-            className="cursor-pointer rounded-lg border border-[#e2c6bc] bg-[#ffffff] px-3 py-1.5 font-semibold text-[#733a22] transition hover:bg-[#e2c6bc]/30 disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            Siguiente
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={currentPage <= 1}
+              onClick={() => onPageChange(currentPage - 1)}
+              className="cursor-pointer rounded-lg border border-[#e2c6bc] bg-[#ffffff] px-3 py-1.5 font-semibold text-[#733a22] transition hover:bg-[#e2c6bc]/30 disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              Anterior
+            </button>
+            <span className="px-1 font-semibold text-[#222222]">
+              Página {currentPage} de {totalPages}
+            </span>
+            <button
+              type="button"
+              disabled={currentPage >= totalPages}
+              onClick={() => onPageChange(currentPage + 1)}
+              className="cursor-pointer rounded-lg border border-[#e2c6bc] bg-[#ffffff] px-3 py-1.5 font-semibold text-[#733a22] transition hover:bg-[#e2c6bc]/30 disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              Siguiente
+            </button>
+          </div>
         </div>
       </div>
     </div>

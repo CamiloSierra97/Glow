@@ -79,6 +79,8 @@ export default function DashboardPage({
   const todayISO = new Date().toISOString().slice(0, 10);
 
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
+  const [dashboardVisible, setDashboardVisible] = useState(false);
   const [error, setError] = useState("");
 
   const [orders, setOrders] = useState([]);
@@ -160,6 +162,7 @@ export default function DashboardPage({
     try {
       const data = await fetchDashboardDatasets();
       applyDatasets(data);
+      setHasLoaded(true);
     } catch (err) {
       console.error("Error cargando dashboard:", err);
       setError(
@@ -180,6 +183,7 @@ export default function DashboardPage({
         if (cancelled) return;
         applyDatasets(data);
         setError("");
+        setHasLoaded(true);
       })
       .catch((err) => {
         if (cancelled) return;
@@ -200,6 +204,13 @@ export default function DashboardPage({
       cancelled = true;
     };
   }, [applyDatasets]);
+
+  useEffect(() => {
+    if (!hasLoaded) return undefined;
+
+    const frame = requestAnimationFrame(() => setDashboardVisible(true));
+    return () => cancelAnimationFrame(frame);
+  }, [hasLoaded]);
 
   const availableYears = useMemo(() => {
     const years = new Set([todayISO.slice(0, 4)]);
@@ -445,7 +456,7 @@ export default function DashboardPage({
         onRefresh={loadDashboardData}
       />
 
-      {error && (
+      {error && hasLoaded && (
         <div
           className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800"
           data-role="page-error"
@@ -454,49 +465,83 @@ export default function DashboardPage({
         </div>
       )}
 
-      <div className="space-y-6" data-role="dashboard-sections">
-        {sectionOrder.map((sectionId) => {
-          if (!visibleSections[sectionId]) return null;
-          const isDragOver = dragOverSection === sectionId;
-
-          return (
+      <div className="relative min-h-72">
+        <GlowLoader
+          loading={!hasLoaded && loading}
+          label="Cargando datos del dashboard..."
+          size="lg"
+          className="pointer-events-none absolute inset-0 z-10 rounded-2xl border border-[#e2c6bc] bg-white/90 shadow-xs"
+        />
+        {!hasLoaded ? (
+          loading ? (
+            <div className="min-h-72" />
+          ) : (
             <div
-              key={sectionId}
-              data-section={sectionId}
-              draggable={editMode}
-              onDragStart={() => handleDragStart(sectionId)}
-              onDragOver={(e) => handleDragOver(e, sectionId)}
-              onDrop={(e) => handleDrop(e, sectionId)}
-              onDragEnd={handleDragEnd}
-              className={`transition-all rounded-2xl ${
-                isDragOver ? "ring-2 ring-[#a86d43] ring-offset-2 bg-[#e2c6bc]/15" : ""
-              }`}
+              className="flex flex-col items-center gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-8 text-center text-sm text-rose-800"
+              role="alert"
+              data-role="dashboard-load-error"
             >
-              {editMode && (
-                <div className="mb-2 flex items-center justify-between rounded-xl border border-dashed border-[#a86d43] bg-[#ffffff] px-3 py-1.5 text-xs text-[#733a22] cursor-grab active:cursor-grabbing">
-                  <span className="inline-flex items-center gap-2 font-semibold">
-                    <GripVertical className="w-4 h-4 text-[#a86d43]" />
-                    Arrastrar bloque: {SECTION_LABELS[sectionId]}
-                  </span>
-                  <span className="text-[11px] text-[#733a22]/75">
-                    Suelta sobre otra sección para mover
-                  </span>
-                </div>
-              )}
-
-              <Suspense
-                fallback={
-                  <GlowLoader
-                    label="Preparando gráficos..."
-                    className="min-h-64 rounded-2xl border border-[#e2c6bc] bg-white"
-                  />
-                }
+              <p>{error || "No se pudieron cargar los datos del dashboard."}</p>
+              <button
+                type="button"
+                onClick={loadDashboardData}
+                className="rounded-xl bg-[#733a22] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#a86d43] cursor-pointer"
               >
-                {renderSectionContent(sectionId)}
-              </Suspense>
+                Reintentar
+              </button>
             </div>
-          );
-        })}
+          )
+        ) : (
+          <div
+            className={`space-y-6 motion-safe:transition-[opacity,transform] motion-safe:duration-300 motion-safe:ease-out ${
+              dashboardVisible ? "translate-y-0 opacity-100" : "translate-y-1 opacity-0"
+            }`}
+            data-role="dashboard-sections"
+          >
+            {sectionOrder.map((sectionId) => {
+              if (!visibleSections[sectionId]) return null;
+              const isDragOver = dragOverSection === sectionId;
+
+              return (
+                <div
+                  key={sectionId}
+                  data-section={sectionId}
+                  draggable={editMode}
+                  onDragStart={() => handleDragStart(sectionId)}
+                  onDragOver={(e) => handleDragOver(e, sectionId)}
+                  onDrop={(e) => handleDrop(e, sectionId)}
+                  onDragEnd={handleDragEnd}
+                  className={`transition-all rounded-2xl ${
+                    isDragOver ? "ring-2 ring-[#a86d43] ring-offset-2 bg-[#e2c6bc]/15" : ""
+                  }`}
+                >
+                  {editMode && (
+                    <div className="mb-2 flex items-center justify-between rounded-xl border border-dashed border-[#a86d43] bg-[#ffffff] px-3 py-1.5 text-xs text-[#733a22] cursor-grab active:cursor-grabbing">
+                      <span className="inline-flex items-center gap-2 font-semibold">
+                        <GripVertical className="w-4 h-4 text-[#a86d43]" />
+                        Arrastrar bloque: {SECTION_LABELS[sectionId]}
+                      </span>
+                      <span className="text-[11px] text-[#733a22]/75">
+                        Suelta sobre otra sección para mover
+                      </span>
+                    </div>
+                  )}
+
+                  <Suspense
+                    fallback={
+                      <GlowLoader
+                        label="Preparando gráficos..."
+                        className="min-h-64 rounded-2xl border border-[#e2c6bc] bg-white"
+                      />
+                    }
+                  >
+                    {renderSectionContent(sectionId)}
+                  </Suspense>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -2,6 +2,8 @@ import { Receipt, ArrowDownLeft, Plus, Search } from "lucide-react";
 
 export default function ExpensesToolbar({
   activeSection,
+  loading,
+  hasLoaded,
   onChangeSection,
   selectedCategory,
   categoryTabs,
@@ -68,7 +70,7 @@ export default function ExpensesToolbar({
           }`}
         >
           <Receipt className="w-3.5 h-3.5" />
-          Gastos ({filteredExpensesCount})
+          Gastos ({hasLoaded ? filteredExpensesCount : loading ? "Cargando..." : "—"})
         </button>
 
         <button
@@ -81,7 +83,7 @@ export default function ExpensesToolbar({
           }`}
         >
           <ArrowDownLeft className="w-3.5 h-3.5" />
-          Entradas de caja ({filteredInflowsCount})
+          Entradas de caja ({hasLoaded ? filteredInflowsCount : loading ? "Cargando..." : "—"})
         </button>
       </div>
 
@@ -89,30 +91,36 @@ export default function ExpensesToolbar({
       {activeSection === "expenses" && (
         <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-3 shadow-xs">
           <div className="flex flex-wrap items-center gap-2">
-            {categoryTabs.map((tab) => {
-              const isActive = selectedCategory === tab.name;
-              return (
-                <button
-                  key={tab.name}
-                  type="button"
-                  onClick={() => onSelectCategory(tab.name)}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
-                    isActive
-                      ? "bg-[#733a22] text-white shadow-2xs"
-                      : "bg-[#e2c6bc]/25 text-[#733a22] hover:bg-[#d1a798]/80"
-                  }`}
-                >
-                  {tab.name === "TODAS" ? "Todas las categorías" : tab.name}{" "}
-                  <span
-                    className={`ml-1 px-1.5 py-0.2 rounded-full text-[11px] ${
-                      isActive ? "bg-white/20 text-white" : "bg-white/80 text-[#733a22]"
+            {hasLoaded ? (
+              categoryTabs.map((tab) => {
+                const isActive = selectedCategory === tab.name;
+                return (
+                  <button
+                    key={tab.name}
+                    type="button"
+                    onClick={() => onSelectCategory(tab.name)}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+                      isActive
+                        ? "bg-[#733a22] text-white shadow-2xs"
+                        : "bg-[#e2c6bc]/25 text-[#733a22] hover:bg-[#d1a798]/80"
                     }`}
                   >
-                    {tab.count}
-                  </span>
-                </button>
-              );
-            })}
+                    {tab.name === "TODAS" ? "Todas las categorías" : tab.name}{" "}
+                    <span
+                      className={`ml-1 px-1.5 py-0.2 rounded-full text-[11px] ${
+                        isActive ? "bg-white/20 text-white" : "bg-white/80 text-[#733a22]"
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  </button>
+                );
+              })
+            ) : (
+              <p className="px-3.5 py-1.5 text-xs text-[#733a22]/80" role="status">
+                {loading ? "Cargando categorías..." : "Categorías no disponibles"}
+              </p>
+            )}
           </div>
         </div>
       )}

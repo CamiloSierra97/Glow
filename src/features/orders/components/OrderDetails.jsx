@@ -215,12 +215,16 @@ export function OrderDetailView({
   if (!order) {
     return (
       <section
-        className="rounded-2xl border border-[#e2c6bc] bg-white p-8 text-center"
+        className="relative min-h-48 rounded-2xl border border-[#e2c6bc] bg-white p-8 text-center"
         data-component="order-detail-state"
       >
-        {loading ? (
-          <GlowLoader label="Cargando pedido..." size="sm" className="p-8" />
-        ) : (
+        <GlowLoader
+          loading={loading}
+          label="Cargando pedido..."
+          size="sm"
+          className="pointer-events-none absolute inset-0 z-10 rounded-2xl bg-white/90 p-8"
+        />
+        {!loading && (
           <>
             <p className="font-semibold">{error || "No se encontró el pedido."}</p>
             <button
@@ -276,322 +280,325 @@ export function OrderDetailView({
         </div>
       )}
 
-      {loading ? (
-        <div className="rounded-2xl border border-[#e2c6bc] bg-white">
-          <GlowLoader label="Cargando líneas del pedido..." />
-        </div>
-      ) : (
-        <>
-          <div className="grid items-start gap-4 lg:grid-cols-2">
-            <div className="rounded-2xl border border-[#e2c6bc] bg-white p-5">
-              <h2 className="mb-3 text-sm font-bold">Cliente</h2>
-              <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
-                <DetailField label="Nombre" value={customer?.full_name} />
-                <DetailField label="Documento" value={customer?.document_id} />
-                <DetailField label="Teléfono" value={customer?.phone} />
-                <DetailField label="Correo" value={customer?.email} />
-                <DetailField label="Ciudad" value={customer?.city} />
-                <DetailField label="Dirección" value={customer?.address} />
-              </dl>
-            </div>
-
-            <div className="rounded-2xl border border-[#e2c6bc] bg-white p-5">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-sm font-bold">Datos y recaudo</h2>
-                {order.cash_inflow_id ? (
-                  <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800">
-                    Conciliado en caja
-                  </span>
-                ) : onUpdatePaymentMethod ? (
-                  <button
-                    type="button"
-                    onClick={
-                      paymentEditorState.isEditing
-                        ? cancelPaymentMethodEdit
-                        : beginPaymentMethodEdit
-                    }
-                    disabled={paymentEditorState.saving}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#e2c6bc] px-2.5 py-1.5 text-xs font-semibold text-[#733a22] transition hover:bg-[#e2c6bc]/20 disabled:opacity-50"
-                  >
-                    {paymentEditorState.isEditing ? (
-                      <X className="h-3.5 w-3.5" />
-                    ) : (
-                      <Pencil className="h-3.5 w-3.5" />
-                    )}
-                    {paymentEditorState.isEditing ? "Cancelar" : "Editar método"}
-                  </button>
-                ) : null}
+      <div className="relative min-h-64">
+        <GlowLoader
+          loading={loading}
+          label="Cargando líneas del pedido..."
+          className="pointer-events-none absolute inset-0 z-10 min-h-64 rounded-2xl border border-[#e2c6bc] bg-white/90"
+        />
+        {!loading && (
+          <>
+            <div className="grid items-start gap-4 lg:grid-cols-2">
+              <div className="rounded-2xl border border-[#e2c6bc] bg-white p-5">
+                <h2 className="mb-3 text-sm font-bold">Cliente</h2>
+                <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
+                  <DetailField label="Nombre" value={customer?.full_name} />
+                  <DetailField label="Documento" value={customer?.document_id} />
+                  <DetailField label="Teléfono" value={customer?.phone} />
+                  <DetailField label="Correo" value={customer?.email} />
+                  <DetailField label="Ciudad" value={customer?.city} />
+                  <DetailField label="Dirección" value={customer?.address} />
+                </dl>
               </div>
-              <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
-                <DetailField label="Fecha" value={order.order_date} />
-                <DetailField label="Canal" value={order.channel} />
-                {paymentEditorState.isEditing ? (
-                  <div>
-                    <label
-                      htmlFor="order-payment-method"
-                      className="text-[11px] font-semibold uppercase text-[#733a22]/70"
-                    >
-                      Método de pago del cliente
-                    </label>
-                    <select
-                      id="order-payment-method"
-                      value={paymentEditorState.draftPaymentMethod}
-                      onChange={(event) =>
-                        updatePaymentEditor({
-                          draftPaymentMethod: event.target.value,
-                        })
+
+              <div className="rounded-2xl border border-[#e2c6bc] bg-white p-5">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-sm font-bold">Datos y recaudo</h2>
+                  {order.cash_inflow_id ? (
+                    <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800">
+                      Conciliado en caja
+                    </span>
+                  ) : onUpdatePaymentMethod ? (
+                    <button
+                      type="button"
+                      onClick={
+                        paymentEditorState.isEditing
+                          ? cancelPaymentMethodEdit
+                          : beginPaymentMethodEdit
                       }
                       disabled={paymentEditorState.saving}
-                      className="mt-1 w-full rounded-lg border border-[#e2c6bc] bg-white px-2.5 py-2 text-sm text-[#222222] outline-none focus:border-[#a86d43] disabled:opacity-60"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#e2c6bc] px-2.5 py-1.5 text-xs font-semibold text-[#733a22] transition hover:bg-[#e2c6bc]/20 disabled:opacity-50"
                     >
-                      {PAYMENT_METHODS.map((method) => (
-                        <option key={method} value={method}>
-                          {method}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                ) : (
-                  <DetailField label="Método de pago del cliente" value={order.payment_method} />
-                )}
-                <DetailField label="Estado de recaudo" value={order.payout_status} />
-                <DetailField label="Recaudo estimado" value={order.expected_payout_date} />
-                <DetailField label="Fecha de recaudo" value={order.payout_date} />
-                <DetailField label="Notas" value={order.notes || order.external_ref} />
-              </dl>
-              {paymentEditorState.isEditing && (
-                <div className="mt-3 space-y-3">
-                  {paymentEditorState.confirmingReceivedChange && (
-                    <div
-                      className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-900"
-                      role="alert"
-                    >
-                      El recaudo ya figura como recibido. El cambio recalculará comisión, neto y
-                      recaudo; confirma que el método actual fue registrado por error.
-                      <div className="mt-2 flex justify-end gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updatePaymentEditor({
-                              confirmingReceivedChange: false,
-                            })
-                          }
-                          disabled={paymentEditorState.saving}
-                          className="rounded-lg border border-amber-300 px-2.5 py-1.5 font-semibold disabled:opacity-50"
-                        >
-                          Volver
-                        </button>
+                      {paymentEditorState.isEditing ? (
+                        <X className="h-3.5 w-3.5" />
+                      ) : (
+                        <Pencil className="h-3.5 w-3.5" />
+                      )}
+                      {paymentEditorState.isEditing ? "Cancelar" : "Editar método"}
+                    </button>
+                  ) : null}
+                </div>
+                <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
+                  <DetailField label="Fecha" value={order.order_date} />
+                  <DetailField label="Canal" value={order.channel} />
+                  {paymentEditorState.isEditing ? (
+                    <div>
+                      <label
+                        htmlFor="order-payment-method"
+                        className="text-[11px] font-semibold uppercase text-[#733a22]/70"
+                      >
+                        Método de pago del cliente
+                      </label>
+                      <select
+                        id="order-payment-method"
+                        value={paymentEditorState.draftPaymentMethod}
+                        onChange={(event) =>
+                          updatePaymentEditor({
+                            draftPaymentMethod: event.target.value,
+                          })
+                        }
+                        disabled={paymentEditorState.saving}
+                        className="mt-1 w-full rounded-lg border border-[#e2c6bc] bg-white px-2.5 py-2 text-sm text-[#222222] outline-none focus:border-[#a86d43] disabled:opacity-60"
+                      >
+                        {PAYMENT_METHODS.map((method) => (
+                          <option key={method} value={method}>
+                            {method}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : (
+                    <DetailField label="Método de pago del cliente" value={order.payment_method} />
+                  )}
+                  <DetailField label="Estado de recaudo" value={order.payout_status} />
+                  <DetailField label="Recaudo estimado" value={order.expected_payout_date} />
+                  <DetailField label="Fecha de recaudo" value={order.payout_date} />
+                  <DetailField label="Notas" value={order.notes || order.external_ref} />
+                </dl>
+                {paymentEditorState.isEditing && (
+                  <div className="mt-3 space-y-3">
+                    {paymentEditorState.confirmingReceivedChange && (
+                      <div
+                        className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-900"
+                        role="alert"
+                      >
+                        El recaudo ya figura como recibido. El cambio recalculará comisión, neto y
+                        recaudo; confirma que el método actual fue registrado por error.
+                        <div className="mt-2 flex justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updatePaymentEditor({
+                                confirmingReceivedChange: false,
+                              })
+                            }
+                            disabled={paymentEditorState.saving}
+                            className="rounded-lg border border-amber-300 px-2.5 py-1.5 font-semibold disabled:opacity-50"
+                          >
+                            Volver
+                          </button>
+                          <button
+                            type="button"
+                            onClick={savePaymentMethod}
+                            disabled={paymentEditorState.saving}
+                            className="rounded-lg bg-[#733a22] px-2.5 py-1.5 font-semibold text-white disabled:opacity-50"
+                          >
+                            {paymentEditorState.saving ? (
+                              <span className="inline-flex items-center gap-2">
+                                <GlowSpinner size="xs" />
+                                Guardando...
+                              </span>
+                            ) : (
+                              "Confirmar cambio"
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                    {paymentEditorState.error && (
+                      <p
+                        className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
+                        role="alert"
+                      >
+                        {paymentEditorState.error}
+                      </p>
+                    )}
+                    {!paymentEditorState.confirmingReceivedChange && (
+                      <div className="flex justify-end">
                         <button
                           type="button"
                           onClick={savePaymentMethod}
-                          disabled={paymentEditorState.saving}
-                          className="rounded-lg bg-[#733a22] px-2.5 py-1.5 font-semibold text-white disabled:opacity-50"
+                          disabled={
+                            paymentEditorState.saving ||
+                            paymentEditorState.draftPaymentMethod === order.payment_method
+                          }
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#733a22] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#a86d43] disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           {paymentEditorState.saving ? (
-                            <span className="inline-flex items-center gap-2">
-                              <GlowSpinner size="xs" />
-                              Guardando...
-                            </span>
+                            <GlowSpinner size="xs" />
                           ) : (
-                            "Confirmar cambio"
+                            <Save className="h-3.5 w-3.5" />
                           )}
+                          {paymentEditorState.saving ? "Guardando..." : "Guardar método"}
                         </button>
                       </div>
-                    </div>
-                  )}
-                  {paymentEditorState.error && (
-                    <p
-                      className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
-                      role="alert"
-                    >
-                      {paymentEditorState.error}
-                    </p>
-                  )}
-                  {!paymentEditorState.confirmingReceivedChange && (
-                    <div className="flex justify-end">
-                      <button
-                        type="button"
-                        onClick={savePaymentMethod}
-                        disabled={
-                          paymentEditorState.saving ||
-                          paymentEditorState.draftPaymentMethod === order.payment_method
-                        }
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#733a22] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#a86d43] disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        {paymentEditorState.saving ? (
-                          <GlowSpinner size="xs" />
-                        ) : (
-                          <Save className="h-3.5 w-3.5" />
-                        )}
-                        {paymentEditorState.saving ? "Guardando..." : "Guardar método"}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
-              {paymentEditorState.notice && (
-                <p
-                  className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800"
-                  role="status"
-                >
-                  {paymentEditorState.notice}
-                </p>
-              )}
-              {order.cash_inflow_id && (
-                <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                  El pedido está vinculado a un ingreso de caja; primero ajusta o deshaz la
-                  conciliación para editar el método de pago.
-                </p>
-              )}
-              {!order.cash_inflow_id && (
-                <p className="mt-3 text-xs text-[#733a22]/75">
-                  El estado del pedido es independiente del recaudo que Glow recibe del canal de
-                  pago.
-                </p>
-              )}
-              <div className="mt-4 grid grid-cols-2 gap-3 border-t border-[#e2c6bc]/60 pt-3 text-sm sm:grid-cols-3">
-                <MoneyField label="Bruto" value={order.total_amount} />
-                <MoneyField label="Envío" value={order.shipping_cost} />
-                <MoneyField label="Descuento" value={order.discount_amount} />
-                <MoneyField label="Comisión" value={order.gateway_fee} />
-                <MoneyField label="Neto" value={order.net_amount} strong />
-              </div>
-            </div>
-          </div>
-
-          <div className="overflow-hidden rounded-2xl border border-[#e2c6bc] bg-white">
-            <div className="border-b border-[#e2c6bc]/70 px-5 py-4">
-              <h2 className="text-sm font-bold">Productos solicitados</h2>
-            </div>
-            {itemsError ? (
-              <p className="p-5 text-sm text-red-700">{itemsError}</p>
-            ) : lines.length === 0 ? (
-              <p className="p-5 text-sm text-amber-800">
-                Este pedido no tiene productos registrados.
-              </p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm" data-table="order-items">
-                  <thead className="bg-[#f2f2f2]/70 text-xs uppercase text-[#733a22]">
-                    <tr>
-                      <th className="px-4 py-3">Producto / SKU</th>
-                      <th className="px-4 py-3 text-right">Unidades</th>
-                      <th className="px-4 py-3 text-right">Precio unitario</th>
-                      <th className="px-4 py-3 text-right">Costo unitario</th>
-                      <th className="px-4 py-3 text-right">Subtotal</th>
-                      <th className="px-4 py-3 text-right">Stock actual</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#e2c6bc]/55">
-                    {lines.map((line) => (
-                      <tr key={line.id || `${line.order_id}-${line.product_id}`}>
-                        <td className="px-4 py-3">
-                          <p className="font-semibold">
-                            {line.product
-                              ? formatProductLabel(line.product)
-                              : "Producto no disponible"}
-                          </p>
-                          <p className="text-xs text-[#733a22]/75">
-                            SKU: {line.product?.sku || "—"} · Marca:{" "}
-                            {line.product?.brands?.name || "—"}
-                          </p>
-                        </td>
-                        <td className="px-4 py-3 text-right">{line.quantity}</td>
-                        <td className="px-4 py-3 text-right">{formatCOP(line.unitPrice)}</td>
-                        <td className="px-4 py-3 text-right">
-                          {line.unitCost > 0 ? (
-                            formatCOP(line.unitCost)
-                          ) : (
-                            <span className="text-amber-800">Sin costo</span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-right font-semibold">
-                          {formatCOP(line.subtotal)}
-                        </td>
-                        <td className="px-4 py-3 text-right">{line.product?.stock_qty ?? "—"}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-            <div className="flex flex-wrap justify-end gap-x-6 gap-y-1 border-t border-[#e2c6bc]/60 px-5 py-3 text-sm">
-              <span>
-                Subtotal productos: <strong>{formatCOP(itemsSubtotal)}</strong>
-              </span>
-              <span>
-                Total guardado: <strong>{formatCOP(total)}</strong>
-              </span>
-            </div>
-          </div>
-
-          <div className="grid gap-4 lg:grid-cols-2">
-            <div className="rounded-2xl border border-[#e2c6bc] bg-white p-5">
-              <h2 className="mb-3 text-sm font-bold">Validaciones</h2>
-              <ul className="space-y-2 text-sm">
-                {checks.map((check) => (
-                  <li key={check.label} className="flex items-center gap-2">
-                    {check.ok ? (
-                      <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
-                    ) : (
-                      <AlertCircle className="h-4 w-4 shrink-0 text-amber-700" />
                     )}
-                    <span>{check.label}</span>
-                  </li>
-                ))}
-                {Math.abs(totalDifference) > 1 && (
-                  <li className="flex items-start gap-2 text-amber-800">
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                    <span>
-                      Total guardado y suma de líneas + envío - descuento difieren en{" "}
-                      {formatCOP(totalDifference)}; revisa si hubo un ajuste manual.
-                    </span>
-                  </li>
+                  </div>
                 )}
-              </ul>
+                {paymentEditorState.notice && (
+                  <p
+                    className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800"
+                    role="status"
+                  >
+                    {paymentEditorState.notice}
+                  </p>
+                )}
+                {order.cash_inflow_id && (
+                  <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                    El pedido está vinculado a un ingreso de caja; primero ajusta o deshaz la
+                    conciliación para editar el método de pago.
+                  </p>
+                )}
+                {!order.cash_inflow_id && (
+                  <p className="mt-3 text-xs text-[#733a22]/75">
+                    El estado del pedido es independiente del recaudo que Glow recibe del canal de
+                    pago.
+                  </p>
+                )}
+                <div className="mt-4 grid grid-cols-2 gap-3 border-t border-[#e2c6bc]/60 pt-3 text-sm sm:grid-cols-3">
+                  <MoneyField label="Bruto" value={order.total_amount} />
+                  <MoneyField label="Envío" value={order.shipping_cost} />
+                  <MoneyField label="Descuento" value={order.discount_amount} />
+                  <MoneyField label="Comisión" value={order.gateway_fee} />
+                  <MoneyField label="Neto" value={order.net_amount} strong />
+                </div>
+              </div>
             </div>
 
-            <div className="rounded-2xl border border-[#e2c6bc] bg-white p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="flex items-center gap-2 text-sm font-bold">
-                    <Sparkles className="h-4 w-4 text-[#a86d43]" />
-                    Recomendaciones de Asistente Glow
-                  </h2>
-                  <p className="mt-1 text-xs text-[#733a22]/75">
-                    Envía solo datos operativos del pedido, sin datos personales del cliente.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  disabled={askingAssistant || lines.length === 0}
-                  onClick={onAskAssistant}
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#733a22] px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-50"
-                >
-                  {askingAssistant && <GlowSpinner size="xs" />}
-                  {askingAssistant ? "Analizando..." : "Analizar pedido"}
-                </button>
+            <div className="overflow-hidden rounded-2xl border border-[#e2c6bc] bg-white">
+              <div className="border-b border-[#e2c6bc]/70 px-5 py-4">
+                <h2 className="text-sm font-bold">Productos solicitados</h2>
               </div>
-              {assistantError && (
-                <p className="mt-3 rounded-xl bg-red-50 p-3 text-xs text-red-700">
-                  {assistantError}
+              {itemsError ? (
+                <p className="p-5 text-sm text-red-700">{itemsError}</p>
+              ) : lines.length === 0 ? (
+                <p className="p-5 text-sm text-amber-800">
+                  Este pedido no tiene productos registrados.
                 </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm" data-table="order-items">
+                    <thead className="bg-[#f2f2f2]/70 text-xs uppercase text-[#733a22]">
+                      <tr>
+                        <th className="px-4 py-3">Producto / SKU</th>
+                        <th className="px-4 py-3 text-right">Unidades</th>
+                        <th className="px-4 py-3 text-right">Precio unitario</th>
+                        <th className="px-4 py-3 text-right">Costo unitario</th>
+                        <th className="px-4 py-3 text-right">Subtotal</th>
+                        <th className="px-4 py-3 text-right">Stock actual</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#e2c6bc]/55">
+                      {lines.map((line) => (
+                        <tr key={line.id || `${line.order_id}-${line.product_id}`}>
+                          <td className="px-4 py-3">
+                            <p className="font-semibold">
+                              {line.product
+                                ? formatProductLabel(line.product)
+                                : "Producto no disponible"}
+                            </p>
+                            <p className="text-xs text-[#733a22]/75">
+                              SKU: {line.product?.sku || "—"} · Marca:{" "}
+                              {line.product?.brands?.name || "—"}
+                            </p>
+                          </td>
+                          <td className="px-4 py-3 text-right">{line.quantity}</td>
+                          <td className="px-4 py-3 text-right">{formatCOP(line.unitPrice)}</td>
+                          <td className="px-4 py-3 text-right">
+                            {line.unitCost > 0 ? (
+                              formatCOP(line.unitCost)
+                            ) : (
+                              <span className="text-amber-800">Sin costo</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-right font-semibold">
+                            {formatCOP(line.subtotal)}
+                          </td>
+                          <td className="px-4 py-3 text-right">{line.product?.stock_qty ?? "—"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               )}
-              {assistantReply && (
-                <p className="mt-3 whitespace-pre-wrap rounded-xl bg-[#f2f2f2]/70 p-3.5 text-sm leading-relaxed">
-                  {assistantReply}
-                </p>
-              )}
-              {!assistantReply && !assistantError && (
-                <p className="mt-3 text-xs text-[#733a22]/70">
-                  El agente puede señalar inconsistencias y sugerir pasos de revisión; confirma sus
-                  recomendaciones con los registros.
-                </p>
-              )}
+              <div className="flex flex-wrap justify-end gap-x-6 gap-y-1 border-t border-[#e2c6bc]/60 px-5 py-3 text-sm">
+                <span>
+                  Subtotal productos: <strong>{formatCOP(itemsSubtotal)}</strong>
+                </span>
+                <span>
+                  Total guardado: <strong>{formatCOP(total)}</strong>
+                </span>
+              </div>
             </div>
-          </div>
-        </>
-      )}
+
+            <div className="grid gap-4 lg:grid-cols-2">
+              <div className="rounded-2xl border border-[#e2c6bc] bg-white p-5">
+                <h2 className="mb-3 text-sm font-bold">Validaciones</h2>
+                <ul className="space-y-2 text-sm">
+                  {checks.map((check) => (
+                    <li key={check.label} className="flex items-center gap-2">
+                      {check.ok ? (
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
+                      ) : (
+                        <AlertCircle className="h-4 w-4 shrink-0 text-amber-700" />
+                      )}
+                      <span>{check.label}</span>
+                    </li>
+                  ))}
+                  {Math.abs(totalDifference) > 1 && (
+                    <li className="flex items-start gap-2 text-amber-800">
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                      <span>
+                        Total guardado y suma de líneas + envío - descuento difieren en{" "}
+                        {formatCOP(totalDifference)}; revisa si hubo un ajuste manual.
+                      </span>
+                    </li>
+                  )}
+                </ul>
+              </div>
+
+              <div className="rounded-2xl border border-[#e2c6bc] bg-white p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="flex items-center gap-2 text-sm font-bold">
+                      <Sparkles className="h-4 w-4 text-[#a86d43]" />
+                      Recomendaciones de Asistente Glow
+                    </h2>
+                    <p className="mt-1 text-xs text-[#733a22]/75">
+                      Envía solo datos operativos del pedido, sin datos personales del cliente.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={askingAssistant || lines.length === 0}
+                    onClick={onAskAssistant}
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#733a22] px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                  >
+                    {askingAssistant && <GlowSpinner size="xs" />}
+                    {askingAssistant ? "Analizando..." : "Analizar pedido"}
+                  </button>
+                </div>
+                {assistantError && (
+                  <p className="mt-3 rounded-xl bg-red-50 p-3 text-xs text-red-700">
+                    {assistantError}
+                  </p>
+                )}
+                {assistantReply && (
+                  <p className="mt-3 whitespace-pre-wrap rounded-xl bg-[#f2f2f2]/70 p-3.5 text-sm leading-relaxed">
+                    {assistantReply}
+                  </p>
+                )}
+                {!assistantReply && !assistantError && (
+                  <p className="mt-3 text-xs text-[#733a22]/70">
+                    El agente puede señalar inconsistencias y sugerir pasos de revisión; confirma
+                    sus recomendaciones con los registros.
+                  </p>
+                )}
+              </div>
+            </div>
+          </>
+        )}
+      </div>
     </section>
   );
 }

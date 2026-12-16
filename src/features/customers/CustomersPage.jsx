@@ -23,6 +23,7 @@ export default function CustomersPage({
   const [customers, setCustomers] = useState([]);
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [error, setError] = useState("");
 
   // Filtros y paginación
@@ -65,6 +66,7 @@ export default function CustomersPage({
 
       setCustomers(Array.isArray(customersRes.data) ? customersRes.data : []);
       setOrders(Array.isArray(ordersRes.data) ? ordersRes.data : []);
+      setHasLoaded(true);
     } catch (err) {
       const apiMsg =
         err?.response?.data?.message || err?.message || "No se pudieron cargar los clientes.";
@@ -96,6 +98,7 @@ export default function CustomersPage({
         if (cancelled) return;
         setCustomers(Array.isArray(customersRes.data) ? customersRes.data : []);
         setOrders(Array.isArray(ordersRes.data) ? ordersRes.data : []);
+        setHasLoaded(true);
         setError("");
       })
       .catch((err) => {
@@ -382,7 +385,11 @@ export default function CustomersPage({
             Directorio de clientas, relación comercial e historial acumulado de compras.
           </p>
           <span className="rounded-full bg-[#e2c6bc]/45 px-2.5 py-0.5 text-xs font-semibold text-[#733a22]">
-            {filteredCustomers.length} de {customers.length}
+            {hasLoaded
+              ? `${filteredCustomers.length} de ${customers.length}`
+              : loading
+                ? "Cargando clientes..."
+                : "—"}
           </span>
         </div>
 

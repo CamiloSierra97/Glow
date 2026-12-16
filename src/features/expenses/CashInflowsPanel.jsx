@@ -4,9 +4,15 @@ import GlowLoader, { GlowSpinner } from "../../components/ui/GlowLoader";
 export function CashInflowsTable({ inflows, loading, formatCOP }) {
   return (
     <div
-      className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] shadow-xs overflow-hidden"
+      className="relative overflow-hidden rounded-2xl border border-[#e2c6bc] bg-[#ffffff] shadow-xs"
       data-component="cash-inflows-table"
     >
+      <GlowLoader
+        loading={loading}
+        label="Cargando entradas de caja..."
+        size="sm"
+        className="pointer-events-none absolute inset-x-0 top-12 bottom-0 z-10 min-h-0 justify-start bg-white/90 py-0"
+      />
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse" data-table="cash-inflows">
           <thead>
@@ -17,11 +23,9 @@ export function CashInflowsTable({ inflows, loading, formatCOP }) {
             </tr>
           </thead>
           <tbody className="divide-y divide-[#e2c6bc]/40 text-sm">
-            {loading ? (
+            {loading && inflows.length === 0 ? (
               <tr>
-                <td colSpan="3">
-                  <GlowLoader label="Cargando entradas de caja..." size="sm" />
-                </td>
+                <td colSpan="3" className="h-40" />
               </tr>
             ) : inflows.length === 0 ? (
               <tr>
