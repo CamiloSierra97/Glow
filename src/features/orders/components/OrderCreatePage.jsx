@@ -398,7 +398,7 @@ export default function OrderCreatePage({ form }) {
     <>
       {receiptModal}
       <section
-        className="mx-auto max-w-[1400px] space-y-5 text-[#222222]"
+        className="mx-auto max-w-350 space-y-5 text-[#222222]"
         data-component="order-create-page"
       >
         <header className="flex flex-col gap-3 border-b border-[#e2c6bc] pb-4 sm:flex-row sm:items-center sm:justify-between">
@@ -848,13 +848,13 @@ export default function OrderCreatePage({ form }) {
                                 }`}
                               >
                                 <span className="min-w-0">
-                                  <span className="block whitespace-normal break-words font-semibold">
+                                  <span className="block whitespace-normal wrap-break-word font-semibold">
                                     {product.name || "Producto"}
                                   </span>
-                                  <span className="mt-0.5 block whitespace-normal break-words text-[11px] font-medium text-[#a86d43]">
+                                  <span className="mt-0.5 block whitespace-normal wrap-break-word text-[11px] font-medium text-[#a86d43]">
                                     {getBrandName(product)}
                                   </span>
-                                  <span className="mt-0.5 block whitespace-normal break-words text-[11px] text-[#733a22]/75">
+                                  <span className="mt-0.5 block whitespace-normal wrap-break-word text-[11px] text-[#733a22]/75">
                                     {product.variant_name
                                       ? `Tono / variante: ${product.variant_name}`
                                       : "Sin tono o variante"}
