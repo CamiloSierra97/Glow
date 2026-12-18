@@ -2,6 +2,18 @@ import { supabaseRest } from "../lib/supabaseApi";
 import { toCleanText, toFiniteInteger, toFiniteNumber, toRequiredUuid } from "./dataValidation";
 import { requestSupabase } from "./serviceErrors";
 
+export function buildDuplicateProductDraft(product) {
+  return {
+    brand_name: product?.brands?.name || product?.brand_name || "Sin marca",
+    name: product?.name || "",
+    variant_name: "",
+    sku: "",
+    stock_qty: 0,
+    unit_cost: product?.unit_cost ?? 0,
+    unit_price: product?.unit_price ?? 0,
+  };
+}
+
 export async function getProducts({ activeOnly = false } = {}) {
   const { data } = await requestSupabase(
     () =>
@@ -19,20 +31,20 @@ export async function getProducts({ activeOnly = false } = {}) {
 
   return Array.isArray(data)
     ? data.map((product) => ({
-        ...product,
-        stock_qty: toFiniteInteger(product.stock_qty, 0, {
-          min: 0,
-          field: "El inventario",
-        }),
-        unit_cost: toFiniteNumber(product.unit_cost, 0, {
-          min: 0,
-          field: "El costo unitario",
-        }),
-        unit_price: toFiniteNumber(product.unit_price, 0, {
-          min: 0,
-          field: "El precio unitario",
-        }),
-      }))
+      ...product,
+      stock_qty: toFiniteInteger(product.stock_qty, 0, {
+        min: 0,
+        field: "El inventario",
+      }),
+      unit_cost: toFiniteNumber(product.unit_cost, 0, {
+        min: 0,
+        field: "El costo unitario",
+      }),
+      unit_price: toFiniteNumber(product.unit_price, 0, {
+        min: 0,
+        field: "El precio unitario",
+      }),
+    }))
     : [];
 }
 

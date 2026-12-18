@@ -482,8 +482,8 @@ export default function useOrdersPageController(preselectedCustomer) {
     } catch (err) {
       setError(
         err?.response?.data?.message ||
-          err?.message ||
-          "No se pudo marcar el pedido como eliminado.",
+        err?.message ||
+        "No se pudo marcar el pedido como eliminado.",
       );
     } finally {
       setDeletingOrder(false);
@@ -517,10 +517,10 @@ export default function useOrdersPageController(preselectedCustomer) {
               min: 0,
               field: "El total del pedido",
             }) -
-              toFiniteNumber(o.gateway_fee, 0, {
-                min: 0,
-                field: "La comisión de pasarela",
-              }),
+            toFiniteNumber(o.gateway_fee, 0, {
+              min: 0,
+              field: "La comisión de pasarela",
+            }),
             { min: 0, field: "El valor neto del pedido" },
           ),
         0,
@@ -693,5 +693,8 @@ export default function useOrdersPageController(preselectedCustomer) {
     toggleOrderToSettle,
     handleConfirmSettle,
     orderSettlementForm,
+    ...orderCreation,
+    orderCreateForm: orderCreation,
+    resetOrderForm: orderCreation.resetForm,
   };
 }

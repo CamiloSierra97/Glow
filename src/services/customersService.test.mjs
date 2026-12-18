@@ -6,15 +6,21 @@ import { pathToFileURL } from "node:url";
 
 const serviceCode = fs.readFileSync(path.resolve("src/services/customersService.js"), "utf8");
 const serviceErrorsUrl = pathToFileURL(path.resolve("src/services/serviceErrors.js")).href;
+const dataValidationUrl = pathToFileURL(path.resolve("src/services/dataValidation.js")).href;
+
 const mockSupabaseCode = `
 export const supabaseRest = {
   get: (...args) => globalThis.__MOCK_CUSTOMERS_REST__.get(...args),
+  post: (...args) => globalThis.__MOCK_CUSTOMERS_REST__.post?.(...args),
 };
 `;
 const mockSupabaseUrl = `data:text/javascript,${encodeURIComponent(mockSupabaseCode)}`;
+
 const patchedServiceCode = serviceCode
-  .replace("../lib/supabaseApi", mockSupabaseUrl)
-  .replace("./serviceErrors", serviceErrorsUrl);
+  .replaceAll("../lib/supabaseApi", mockSupabaseUrl)
+  .replaceAll("./serviceErrors", serviceErrorsUrl)
+  .replaceAll("./dataValidation.js", dataValidationUrl)
+  .replaceAll("./dataValidation", dataValidationUrl);
 
 let counter = 0;
 async function loadCustomersService() {

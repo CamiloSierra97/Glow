@@ -17,6 +17,7 @@ import {
   createProduct,
   updateProduct,
   deleteProduct,
+  buildDuplicateProductDraft,
 } from "../../../services/inventoryService";
 import ConfirmDeleteModal from "../../../components/ConfirmDeleteModal";
 import InventoryProductDetailModal from "../components/InventoryProductDetailModal";
@@ -29,7 +30,7 @@ import {
   calculateInventoryProductPreview,
   filterInventoryProducts,
   getBrandLabel,
-} from "../inventoryHelpers";
+} from "../../../features/inventory/inventoryHelpers";
 
 const formatCOP = (value) =>
   new Intl.NumberFormat("es-CO", {
@@ -81,9 +82,10 @@ export default function InventoryPage({
   const [productToDelete, setProductToDelete] = useState(null);
   const [deletingProduct, setDeletingProduct] = useState(false);
 
-  // Modal de crear / editar producto
+  // Modal de crear / editar / duplicar producto
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
+  const [isDuplicatingProduct, setIsDuplicatingProduct] = useState(false);
   const [savingProduct, setSavingProduct] = useState(false);
   const [productForm, setProductForm] = useState(EMPTY_PRODUCT_FORM);
   const [issueFilter, setIssueFilter] = useState(initialIssueFilter || "ALL");
@@ -235,6 +237,7 @@ export default function InventoryPage({
     }
     setActionError("");
     setEditingProduct(null);
+    setIsDuplicatingProduct(false);
     setProductForm({
       ...EMPTY_PRODUCT_FORM,
       brand_name: selectedBrand !== "TODAS" ? selectedBrand : "",
@@ -245,6 +248,7 @@ export default function InventoryPage({
   const handleOpenEditProduct = (product) => {
     setActionError("");
     setEditingProduct(product);
+    setIsDuplicatingProduct(false);
     setProductForm({
       brand_name: getBrandLabel(product) === "Sin marca" ? "" : getBrandLabel(product),
       name: product.name ?? "",
@@ -254,6 +258,14 @@ export default function InventoryPage({
       unit_cost: product.unit_cost ?? "",
       unit_price: product.unit_price ?? "",
     });
+    setIsProductModalOpen(true);
+  };
+
+  const handleDuplicateProduct = (product) => {
+    setActionError("");
+    setEditingProduct(null);
+    setIsDuplicatingProduct(true);
+    setProductForm(buildDuplicateProductDraft(product));
     setIsProductModalOpen(true);
   };
 
@@ -294,6 +306,7 @@ export default function InventoryPage({
 
       setIsProductModalOpen(false);
       setEditingProduct(null);
+      setIsDuplicatingProduct(false);
       setProductForm(EMPTY_PRODUCT_FORM);
     } catch (error) {
       console.error("Error guardando producto:", error);
@@ -314,12 +327,15 @@ export default function InventoryPage({
     initialProductId,
     onInitialProductHandled,
     handleOpenEditProduct,
+    handleDuplicateProduct,
   };
   const productFormProps = {
     isProductModalOpen,
     setIsProductModalOpen,
     editingProduct,
     setEditingProduct,
+    isDuplicatingProduct,
+    setIsDuplicatingProduct,
     handleSaveProduct,
     productForm,
     setProductForm,
@@ -332,7 +348,7 @@ export default function InventoryPage({
   return (
     <div className="space-y-6" data-component="inventory-page">
       {/* Barra de contexto y acción */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-sm text-[#733a22]/85">
             Vista por marca, cálculo de ganancia y % de incremento sobre el costo.
@@ -351,7 +367,7 @@ export default function InventoryPage({
                   setIssueFilter("ALL");
                   onClearIssueFilter?.();
                 }}
-                className="underline cursor-pointer"
+                className="cursor-pointer underline"
               >
                 Quitar
               </button>
@@ -362,9 +378,9 @@ export default function InventoryPage({
         <button
           type="button"
           onClick={handleOpenAddProduct}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#733a22] hover:bg-[#5c2d19] text-white text-sm font-medium transition shadow-xs cursor-pointer shrink-0"
+          className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#733a22] px-4 py-2.5 text-sm font-medium text-white shadow-xs transition hover:bg-[#5c2d19]"
         >
-          <Plus className="w-4 h-4" />
+          <Plus className="h-4 w-4" />
           Agregar producto
         </button>
       </div>
@@ -380,7 +396,7 @@ export default function InventoryPage({
                 onInitialProductHandled?.();
               }
             }}
-            className="font-semibold underline cursor-pointer"
+            className="cursor-pointer font-semibold underline"
           >
             Cerrar
           </button>
@@ -388,20 +404,20 @@ export default function InventoryPage({
       )}
 
       {/* KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-5 shadow-xs">
           <div className="flex items-center justify-between text-[#733a22]">
             <span className="text-xs font-semibold uppercase tracking-wide">
               Inversión en Stock
             </span>
-            <div className="p-2 rounded-lg bg-[#e2c6bc]/35 text-[#a86d43]">
-              <DollarSign className="w-4 h-4" />
+            <div className="rounded-lg bg-[#e2c6bc]/35 p-2 text-[#a86d43]">
+              <DollarSign className="h-4 w-4" />
             </div>
           </div>
-          <p className="text-2xl font-bold text-[#222222] mt-3">
+          <p className="mt-3 text-2xl font-bold text-[#222222]">
             {hasLoaded ? formatCOP(kpis.investment) : loading ? "Cargando..." : "—"}
           </p>
-          <p className="text-xs text-[#733a22]/80 mt-1">
+          <p className="mt-1 text-xs text-[#733a22]/80">
             {hasLoaded ? `${kpis.units} unidades físicas` : loading ? "Calculando stock..." : "—"}
           </p>
         </div>
@@ -409,14 +425,14 @@ export default function InventoryPage({
         <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-5 shadow-xs">
           <div className="flex items-center justify-between text-[#733a22]">
             <span className="text-xs font-semibold uppercase tracking-wide">Venta Potencial</span>
-            <div className="p-2 rounded-lg bg-[#e2c6bc]/35 text-[#a86d43]">
-              <TrendingUp className="w-4 h-4" />
+            <div className="rounded-lg bg-[#e2c6bc]/35 p-2 text-[#a86d43]">
+              <TrendingUp className="h-4 w-4" />
             </div>
           </div>
-          <p className="text-2xl font-bold text-[#222222] mt-3">
+          <p className="mt-3 text-2xl font-bold text-[#222222]">
             {hasLoaded ? formatCOP(kpis.potentialSale) : loading ? "Cargando..." : "—"}
           </p>
-          <p className="text-xs text-[#733a22]/80 mt-1">
+          <p className="mt-1 text-xs text-[#733a22]/80">
             {hasLoaded
               ? `${filteredProducts.length} de ${products.length} referencias`
               : loading
@@ -430,14 +446,14 @@ export default function InventoryPage({
             <span className="text-xs font-semibold uppercase tracking-wide">
               Ganancia Bruta Est.
             </span>
-            <div className="p-2 rounded-lg bg-[#e2c6bc]/35 text-[#a86d43]">
-              <Layers className="w-4 h-4" />
+            <div className="rounded-lg bg-[#e2c6bc]/35 p-2 text-[#a86d43]">
+              <Layers className="h-4 w-4" />
             </div>
           </div>
-          <p className="text-2xl font-bold text-[#733a22] mt-3">
+          <p className="mt-3 text-2xl font-bold text-[#733a22]">
             {hasLoaded ? formatCOP(kpis.profit) : loading ? "Cargando..." : "—"}
           </p>
-          <p className="text-xs text-[#733a22]/80 mt-1">
+          <p className="mt-1 text-xs text-[#733a22]/80">
             {hasLoaded ? `+${formatPct(kpis.costMarkupPct)} sobre costo` : "—"}
           </p>
         </div>
@@ -445,20 +461,20 @@ export default function InventoryPage({
         <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-5 shadow-xs">
           <div className="flex items-center justify-between text-[#733a22]">
             <span className="text-xs font-semibold uppercase tracking-wide">Agotados</span>
-            <div className="p-2 rounded-lg bg-rose-100 text-rose-700">
-              <AlertTriangle className="w-4 h-4" />
+            <div className="rounded-lg bg-rose-100 p-2 text-rose-700">
+              <AlertTriangle className="h-4 w-4" />
             </div>
           </div>
-          <p className="text-2xl font-bold text-rose-700 mt-3">
+          <p className="mt-3 text-2xl font-bold text-rose-700">
             {hasLoaded ? kpis.outOfStock : loading ? "Cargando..." : "—"}
           </p>
-          <p className="text-xs text-[#733a22]/80 mt-1">Referencias con 0 unidades</p>
+          <p className="mt-1 text-xs text-[#733a22]/80">Referencias con 0 unidades</p>
         </div>
       </div>
 
       {/* Pestañas tipo "hojas" por marca */}
       <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-3 shadow-xs">
-        <div className="flex flex-wrap items-center gap-2 pb-1 gap-x-4 gap-y-3">
+        <div className="flex flex-wrap items-center gap-2 gap-x-4 gap-y-3 pb-1">
           {brandTabs.map((tab) => {
             const isActive = selectedBrand === tab.name;
             return (
@@ -466,7 +482,7 @@ export default function InventoryPage({
                 key={tab.name}
                 type="button"
                 onClick={() => setSelectedBrand(tab.name)}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+                className={`cursor-pointer whitespace-nowrap rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
                   isActive
                     ? "bg-[#733a22] text-white shadow-2xs"
                     : "bg-[#e2c6bc]/25 text-[#733a22] hover:bg-[#d1a798]/80"
@@ -474,7 +490,7 @@ export default function InventoryPage({
               >
                 {tab.name === "TODAS" ? "Todas las marcas" : tab.name}{" "}
                 <span
-                  className={`ml-1 px-1.5 py-0.2 rounded-full text-[11px] ${
+                  className={`ml-1 rounded-full px-1.5 py-0.2 text-[11px] ${
                     isActive ? "bg-white/20 text-white" : "bg-white/80 text-[#733a22]"
                   }`}
                 >
@@ -592,7 +608,7 @@ export default function InventoryPage({
                   setIssueFilter("ALL");
                   onClearIssueFilter?.();
                 }}
-                className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-[#733a22] transition hover:bg-[#e2c6bc]/30 cursor-pointer"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-[#733a22] transition hover:bg-[#e2c6bc]/30"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Limpiar filtros
@@ -609,26 +625,26 @@ export default function InventoryPage({
             loading={loading}
             label="Cargando inventario..."
             size="sm"
-            className="pointer-events-none absolute inset-x-0 top-12 bottom-0 z-10 min-h-0 justify-start bg-white/90 py-0"
+            className="pointer-events-none absolute inset-x-0 bottom-0 top-12 z-10 min-h-0 justify-start bg-white/90 py-0"
           />
           <table
-            className="w-full text-left border-collapse table-fixed min-w-255"
+            className="w-full min-w-255 table-fixed border-collapse text-left"
             data-table="inventory"
           >
             <thead>
-              <tr className="border-b border-[#e2c6bc] text-xs uppercase text-[#733a22] bg-[#e2c6bc]/25">
-                <th className="py-3.5 px-4">Marca</th>
-                <th className="py-3.5 px-4">Producto</th>
-                <th className="py-3.5 px-4">Variante / SKU</th>
-                <th className="py-3.5 px-4 text-center">Stock</th>
-                <th className="py-3.5 px-4 text-right">Costo Unit.</th>
-                <th className="py-3.5 px-4 text-right">P. Venta</th>
-                <th className="py-3.5 px-4 text-right">Ganancia Unit.</th>
-                <th className="py-3.5 px-4 text-right">% Gan. Unit.</th>
-                <th className="py-3.5 px-4 text-right">Total Inv.</th>
-                <th className="py-3.5 px-4 text-right">Gan. Total Stock</th>
-                <th className="py-3.5 px-4 text-right">% Gan. Total</th>
-                <th className="py-3.5 px-3 text-center w-24">Acciones</th>
+              <tr className="border-b border-[#e2c6bc] bg-[#e2c6bc]/25 text-xs uppercase text-[#733a22]">
+                <th className="px-4 py-3.5">Marca</th>
+                <th className="px-4 py-3.5">Producto</th>
+                <th className="px-4 py-3.5">Variante / SKU</th>
+                <th className="px-4 py-3.5 text-center">Stock</th>
+                <th className="px-4 py-3.5 text-right">Costo Unit.</th>
+                <th className="px-4 py-3.5 text-right">P. Venta</th>
+                <th className="px-4 py-3.5 text-right">Ganancia Unit.</th>
+                <th className="px-4 py-3.5 text-right">% Gan. Unit.</th>
+                <th className="px-4 py-3.5 text-right">Total Inv.</th>
+                <th className="px-4 py-3.5 text-right">Gan. Total Stock</th>
+                <th className="px-4 py-3.5 text-right">% Gan. Total</th>
+                <th className="w-24 px-3 py-3.5 text-center">Acciones</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#e2c6bc]/40 text-sm">
@@ -662,41 +678,41 @@ export default function InventoryPage({
                   return (
                     <tr
                       key={p.id}
-                      className={`hover:bg-[#d1c9c9]/60 transition motion-safe:transition-[opacity,transform] motion-safe:duration-300 motion-safe:ease-out ${
+                      className={`transition hover:bg-[#d1c9c9]/60 motion-safe:transition-[opacity,transform] motion-safe:duration-300 motion-safe:ease-out ${
                         resultsVisible ? "translate-y-0 opacity-100" : "translate-y-1 opacity-0"
                       }`}
                     >
-                      <td className="py-3 px-4">
-                        <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#e2c6bc]/45 text-[#733a22]">
+                      <td className="px-4 py-3">
+                        <span className="inline-block rounded-full bg-[#e2c6bc]/45 px-2.5 py-0.5 text-xs font-medium text-[#733a22]">
                           {getBrandLabel(p)}
                         </span>
                       </td>
-                      <td className="py-3 px-4 font-medium text-[#222222] wrap-break-word">
+                      <td className="wrap-break-word px-4 py-3 font-medium text-[#222222]">
                         <button
                           type="button"
                           onClick={() => setProductToView(p)}
                           aria-label={`Ver detalle de ${p.name ?? "producto"}`}
-                          className="text-left hover:text-[#733a22] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a86d43] cursor-pointer"
+                          className="cursor-pointer text-left hover:text-[#733a22] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a86d43]"
                         >
                           {p.name ?? "—"}
                         </button>
                       </td>
-                      <td className="py-3 px-4 text-[#733a22]/80 wrap-break-word text-xs">
+                      <td className="wrap-break-word px-4 py-3 text-xs text-[#733a22]/80">
                         <div>{p.variant_name ?? "—"}</div>
                         {p.sku && <div className="text-[11px] text-[#733a22]/60">SKU: {p.sku}</div>}
                       </td>
-                      <td className="py-3 px-4">
+                      <td className="px-4 py-3">
                         <div className="flex items-center justify-center gap-2">
                           <button
                             type="button"
                             onClick={() => handleStockChange(p, -1)}
                             disabled={qty <= 0}
-                            className="p-1 rounded-lg border border-[#e2c6bc] bg-white hover:bg-[#e2c6bc]/30 disabled:opacity-40 text-[#733a22] cursor-pointer"
+                            className="cursor-pointer rounded-lg border border-[#e2c6bc] bg-white p-1 text-[#733a22] hover:bg-[#e2c6bc]/30 disabled:opacity-40"
                           >
-                            <Minus className="w-3.5 h-3.5" />
+                            <Minus className="h-3.5 w-3.5" />
                           </button>
                           <span
-                            className={`min-w-[2.2rem] text-center font-semibold px-2 py-0.5 rounded-md text-xs ${
+                            className={`min-w-[2.2rem] rounded-md px-2 py-0.5 text-center text-xs font-semibold ${
                               qty === 0
                                 ? "bg-rose-100 text-rose-700"
                                 : qty <= 2
@@ -709,60 +725,60 @@ export default function InventoryPage({
                           <button
                             type="button"
                             onClick={() => handleStockChange(p, 1)}
-                            className="p-1 rounded-lg border border-[#e2c6bc] bg-white hover:bg-[#e2c6bc]/30 text-[#733a22] cursor-pointer"
+                            className="cursor-pointer rounded-lg border border-[#e2c6bc] bg-white p-1 text-[#733a22] hover:bg-[#e2c6bc]/30"
                           >
-                            <Plus className="w-3.5 h-3.5" />
+                            <Plus className="h-3.5 w-3.5" />
                           </button>
                         </div>
                       </td>
-                      <td className="py-3 px-4 text-right text-[#222222]/80">{formatCOP(cost)}</td>
-                      <td className="py-3 px-4 text-right font-semibold text-[#222222]">
+                      <td className="px-4 py-3 text-right text-[#222222]/80">{formatCOP(cost)}</td>
+                      <td className="px-4 py-3 text-right font-semibold text-[#222222]">
                         {formatCOP(price)}
                       </td>
                       <td
-                        className={`py-3 px-4 text-right font-medium ${
+                        className={`px-4 py-3 text-right font-medium ${
                           unitProfit < 0 ? "text-rose-700" : "text-[#733a22]"
                         }`}
                       >
                         {formatCOP(unitProfit)}
                       </td>
-                      <td className="py-3 px-4 text-right font-medium text-[#222222]">
+                      <td className="px-4 py-3 text-right font-medium text-[#222222]">
                         {formatPct(unitMarkupPct)}
                       </td>
-                      <td className="py-3 px-4 text-right text-[#222222]">{formatCOP(totalInv)}</td>
+                      <td className="px-4 py-3 text-right text-[#222222]">{formatCOP(totalInv)}</td>
                       <td
-                        className={`py-3 px-4 text-right font-semibold ${
+                        className={`px-4 py-3 text-right font-semibold ${
                           totalStockProfit < 0 ? "text-rose-700" : "text-emerald-700"
                         }`}
                       >
                         {formatCOP(totalStockProfit)}
                       </td>
                       <td
-                        className={`py-3 px-4 text-right font-semibold ${
+                        className={`px-4 py-3 text-right font-semibold ${
                           totalMarkupPct < 0 ? "text-rose-700" : "text-emerald-700"
                         }`}
                       >
                         {formatPct(totalMarkupPct)}
                       </td>
-                      <td className="py-3 px-3 text-center">
+                      <td className="px-3 py-3 text-center">
                         <div className="inline-flex items-center justify-center gap-1.5">
                           <button
                             type="button"
                             onClick={() => handleOpenEditProduct(p)}
                             title="Editar producto"
                             aria-label={`Editar ${p.name ?? "producto"}`}
-                            className="inline-flex items-center justify-center rounded-lg border border-[#e2c6bc] p-1.5 text-[#733a22] hover:bg-[#e2c6bc]/35 transition cursor-pointer"
+                            className="inline-flex cursor-pointer items-center justify-center rounded-lg border border-[#e2c6bc] p-1.5 text-[#733a22] transition hover:bg-[#e2c6bc]/35"
                           >
-                            <Pencil className="w-4 h-4" />
+                            <Pencil className="h-4 w-4" />
                           </button>
                           <button
                             type="button"
                             onClick={() => setProductToDelete(p)}
                             title="Eliminar producto"
                             aria-label={`Eliminar ${p.name ?? "producto"}`}
-                            className="inline-flex items-center justify-center rounded-lg border border-rose-200 p-1.5 text-rose-700 hover:bg-rose-50 transition cursor-pointer"
+                            className="inline-flex cursor-pointer items-center justify-center rounded-lg border border-rose-200 p-1.5 text-rose-700 transition hover:bg-rose-50"
                           >
-                            <Trash2 className="w-4 h-4" />
+                            <Trash2 className="h-4 w-4" />
                           </button>
                         </div>
                       </td>
@@ -777,7 +793,7 @@ export default function InventoryPage({
 
       <InventoryProductDetailModal detail={productDetailProps} />
 
-      {/* Modal para agregar o editar producto */}
+      {/* Modal para agregar, editar o duplicar producto */}
       <InventoryProductFormModal form={productFormProps} />
 
       {/* Modal de confirmación para eliminación lógica */}

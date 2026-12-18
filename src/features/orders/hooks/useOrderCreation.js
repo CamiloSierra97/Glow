@@ -1,25 +1,41 @@
-import { useMemo, useState } from "react";
-import { supabaseRest } from "../../../lib/supabaseApi";
-import { calculateOrderFinancials } from "../../../lib/paymentRules";
-import { createOrder, createOrderItems, deleteOrder } from "../../../services/ordersService";
-import { updateProductStock } from "../../../services/inventoryService";
-import { requestSupabase } from "../../../services/serviceErrors";
-import { EMPTY_LABEL, formatProductLabel, isValidCustomerName } from "../orderUtils";
+import { useCallback, useMemo, useState } from "react";
+import { createOrder } from "../../../services/ordersService";
+import { createCustomer } from "../../../services/customersService";
+import { toFiniteNumber } from "../../../services/dataValidation";
+import {
+  CHANNELS,
+  EMPTY_LABEL,
+  PAYMENT_METHODS,
+  formatProductLabel,
+} from "../orderUtils";
 
-function normalizeDoc(value) {
-  const cleaned = String(value || "").trim();
-  if (!cleaned || cleaned.toLowerCase() === EMPTY_LABEL.toLowerCase()) return null;
-  return cleaned;
+function getTodayIsoDate() {
+  return new Date().toISOString().slice(0, 10);
 }
 
-function toStoredText(value) {
-  const cleaned = String(value || "").trim();
-  return cleaned === "" ? EMPTY_LABEL : cleaned;
+function toEditableCustomerValue(value) {
+  const text = String(value ?? "").trim();
+  return text.toLowerCase() === EMPTY_LABEL.toLowerCase() ? "" : text;
 }
 
-function toInputText(value) {
-  const cleaned = String(value ?? "").trim();
-  return cleaned.toLowerCase() === EMPTY_LABEL.toLowerCase() ? "" : cleaned;
+function createDraftRow(product, quantity = 1) {
+  return {
+    draft_id: `${product.id}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    product_id: product.id,
+    label: formatProductLabel(product),
+    brand_name: product?.brands?.name || product?.brand_name || "Sin marca",
+    product_name: product?.name || "Producto",
+    variant_name: product?.variant_name || null,
+    quantity: Math.max(1, Number(quantity || 1)),
+    unit_price: toFiniteNumber(product.unit_price, 0, {
+      min: 0,
+      field: "El precio unitario",
+    }),
+    unit_cost: toFiniteNumber(product.unit_cost, 0, {
+      min: 0,
+      field: "El costo unitario",
+    }),
+  };
 }
 
 export default function useOrderCreation({
@@ -32,35 +48,236 @@ export default function useOrderCreation({
   itemQty,
   setItemQty,
 }) {
-  // Modal nuevo pedido (inicializado desde preselectedCustomer vía key en App.jsx)
-  const [isCreateOpen, setIsCreateOpen] = useState(() => Boolean(preselectedCustomer?.id));
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [customerMode, setCustomerMode] = useState("search");
-  const [customerInput, setCustomerInput] = useState(() => preselectedCustomer?.full_name || "");
-  const [selectedCustomer, setSelectedCustomer] = useState(() => preselectedCustomer || null);
-
+  const [customerInput, setCustomerInput] = useState("");
+  const [selectedCustomer, setSelectedCustomer] = useState(null);
   const [newCustomerName, setNewCustomerName] = useState("");
   const [newCustomerDoc, setNewCustomerDoc] = useState("");
   const [newCustomerPhone, setNewCustomerPhone] = useState("");
   const [newCustomerEmail, setNewCustomerEmail] = useState("");
-  const [customerCity, setCustomerCity] = useState(() => toInputText(preselectedCustomer?.city));
-  const [customerAddress, setCustomerAddress] = useState(() =>
-    toInputText(preselectedCustomer?.address),
-  );
+  const [customerCity, setCustomerCity] = useState("");
+  const [customerAddress, setCustomerAddress] = useState("");
   const [customerLocation, setCustomerLocation] = useState(null);
-
-  const [orderItemsDraft, setOrderItemsDraft] = useState([]);
-
-  const [orderDate, setOrderDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [channel, setChannel] = useState("WhatsApp");
-  const [paymentMethod, setPaymentMethod] = useState("Transferencia");
+  const [orderDate, setOrderDate] = useState(getTodayIsoDate);
+  const [channel, setChannel] = useState(CHANNELS[0] || "WhatsApp");
   const [status, setStatus] = useState("Pagado");
+  const [paymentMethod, setPaymentMethod] = useState(PAYMENT_METHODS[0] || "Transferencia");
   const [totalOverride, setTotalOverride] = useState("");
   const [notes, setNotes] = useState("");
+  const [orderItemsDraft, setOrderItemsDraft] = useState([]);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
+  const [createdOrderReceipt, setCreatedOrderReceipt] = useState(null);
+  const [lastPreselectedId, setLastPreselectedId] = useState(
+    preselectedCustomer?.id ?? null,
+  );
 
-  const resetOrderForm = () => {
+  if (preselectedCustomer?.id && preselectedCustomer.id !== lastPreselectedId) {
+    setLastPreselectedId(preselectedCustomer.id);
+    setCustomerMode("search");
+    setSelectedCustomer(preselectedCustomer);
+    setCustomerInput(preselectedCustomer.full_name || "");
+    setCustomerCity(toEditableCustomerValue(preselectedCustomer.city));
+    setCustomerAddress(toEditableCustomerValue(preselectedCustomer.address));
+    setCustomerLocation(null);
+    setIsCreateOpen(true);
+  }
+
+  const matchingCustomers = useMemo(() => {
+    const q = String(customerInput || "").trim().toLowerCase();
+    const list = Array.isArray(customers) ? customers : [];
+    if (!q) return list.slice(0, 8);
+
+    return list
+      .filter((customer) =>
+        [
+          customer.full_name,
+          customer.document_id,
+          customer.phone,
+          customer.email,
+          customer.city,
+        ]
+          .filter(Boolean)
+          .some((value) => String(value).toLowerCase().includes(q)),
+      )
+      .slice(0, 8);
+  }, [customers, customerInput]);
+
+  const getProductStock = useCallback(
+    (productId) => {
+      const product = products.find((p) => p.id === productId);
+      return product ? Math.max(0, Number(product.stock_qty ?? 0)) : Infinity;
+    },
+    [products],
+  );
+
+  const handleAddItem = useCallback(() => {
     setFormError("");
+    if (!selectedProductId) {
+      setFormError("Selecciona un producto antes de agregar.");
+      return;
+    }
+
+    const product = products.find((p) => p.id === selectedProductId);
+    if (!product) {
+      setFormError("No se encontró el producto seleccionado.");
+      return;
+    }
+
+    const qty = Math.max(1, Math.floor(Number(itemQty || 1)));
+    const stock = Math.max(0, Number(product.stock_qty ?? 0));
+    const currentInDraft = orderItemsDraft
+      .filter((row) => row.product_id === product.id)
+      .reduce((acc, row) => acc + Number(row.quantity || 0), 0);
+
+    if (stock > 0 && currentInDraft + qty > stock) {
+      setFormError(
+        `Solo hay ${stock} unidad(es) disponibles de ${formatProductLabel(product)}.`,
+      );
+      return;
+    }
+
+    setOrderItemsDraft((prev) => {
+      const existingIdx = prev.findIndex((row) => row.product_id === product.id);
+      if (existingIdx !== -1) {
+        return prev.map((row, idx) =>
+          idx === existingIdx
+            ? { ...row, quantity: Number(row.quantity || 0) + qty }
+            : row,
+        );
+      }
+      return [...prev, createDraftRow(product, qty)];
+    });
+
+    setItemQty(1);
+  }, [selectedProductId, products, itemQty, orderItemsDraft, setItemQty]);
+
+  const handleDuplicateItem = useCallback(
+    (item) => {
+      setFormError("");
+      if (!item?.product_id) return;
+
+      const product = products.find((p) => p.id === item.product_id);
+      const stock = getProductStock(item.product_id);
+      const totalInDraft = orderItemsDraft
+        .filter((row) => row.product_id === item.product_id)
+        .reduce((acc, row) => acc + Number(row.quantity || 0), 0);
+
+      if (Number.isFinite(stock) && stock > 0 && totalInDraft + 1 > stock) {
+        setFormError(
+          `No puedes duplicar: ya alcanzaste el stock disponible (${stock}) de ${item.label}.`,
+        );
+        return;
+      }
+
+      const clone = product
+        ? createDraftRow(product, 1)
+        : {
+          draft_id: `${item.product_id}-dup-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          product_id: item.product_id,
+          label: item.label,
+          brand_name: item.brand_name || "Sin marca",
+          product_name: item.product_name || item.label,
+          variant_name: item.variant_name || null,
+          quantity: 1,
+          unit_price: item.unit_price,
+          unit_cost: item.unit_cost,
+        };
+
+      setOrderItemsDraft((prev) => {
+        const idx = prev.findIndex(
+          (row) => (item.draft_id && row.draft_id === item.draft_id) || row === item,
+        );
+        if (idx === -1) return [...prev, clone];
+        return [...prev.slice(0, idx + 1), clone, ...prev.slice(idx + 1)];
+      });
+    },
+    [products, getProductStock, orderItemsDraft],
+  );
+
+  const handleUpdateItemQty = useCallback(
+    (item, nextQty) => {
+      setFormError("");
+      const normalizedQty = Math.max(1, Math.floor(Number(nextQty || 1)));
+      const stock = getProductStock(item.product_id);
+
+      const otherRowsQty = orderItemsDraft
+        .filter(
+          (row) =>
+            row.product_id === item.product_id &&
+            !(item.draft_id && row.draft_id === item.draft_id) &&
+            row !== item,
+        )
+        .reduce((acc, row) => acc + Number(row.quantity || 0), 0);
+
+      if (Number.isFinite(stock) && stock > 0 && otherRowsQty + normalizedQty > stock) {
+        setFormError(
+          `Stock máximo disponible para ${item.label}: ${stock} unidad(es).`,
+        );
+        return;
+      }
+
+      setOrderItemsDraft((prev) =>
+        prev.map((row) => {
+          const isTarget =
+            (item.draft_id && row.draft_id === item.draft_id) || row === item;
+          return isTarget ? { ...row, quantity: normalizedQty } : row;
+        }),
+      );
+    },
+    [getProductStock, orderItemsDraft],
+  );
+
+  const handleRemoveItem = useCallback((productIdOrRow) => {
+    setOrderItemsDraft((prev) => {
+      if (typeof productIdOrRow === "object" && productIdOrRow !== null) {
+        return prev.filter(
+          (row) =>
+            !(productIdOrRow.draft_id && row.draft_id === productIdOrRow.draft_id) &&
+            row !== productIdOrRow,
+        );
+      }
+      return prev.filter((row) => row.product_id !== productIdOrRow);
+    });
+  }, []);
+
+  const itemsSubtotal = useMemo(
+    () =>
+      orderItemsDraft.reduce(
+        (acc, row) => acc + Number(row.quantity || 0) * Number(row.unit_price || 0),
+        0,
+      ),
+    [orderItemsDraft],
+  );
+
+  const effectiveTotal = useMemo(() => {
+    if (totalOverride !== "" && Number.isFinite(Number(totalOverride))) {
+      return Math.max(0, Number(totalOverride));
+    }
+    return itemsSubtotal;
+  }, [totalOverride, itemsSubtotal]);
+
+  const draftFinancials = useMemo(() => {
+    const gross = Math.max(0, Number(effectiveTotal || 0));
+    const fee = 0;
+    const net = Math.max(0, gross - fee);
+    const isImmediate =
+      paymentMethod === "Efectivo" || paymentMethod === "Transferencia";
+
+    return {
+      gateway_fee: fee,
+      net_amount: net,
+      payout_status: isImmediate ? "Recibido" : "Por cobrar",
+      expected_payout_date: isImmediate ? orderDate : "",
+    };
+  }, [effectiveTotal, paymentMethod, orderDate]);
+
+  const clearOrderReceipt = useCallback(() => {
+    setCreatedOrderReceipt(null);
+  }, []);
+
+  const resetForm = useCallback(() => {
     setCustomerMode("search");
     setCustomerInput("");
     setSelectedCustomer(null);
@@ -73,277 +290,118 @@ export default function useOrderCreation({
     setCustomerLocation(null);
     setSelectedProductId("");
     setItemQty(1);
-    setOrderItemsDraft([]);
-    setOrderDate(new Date().toISOString().slice(0, 10));
-    setChannel("WhatsApp");
-    setPaymentMethod("Transferencia");
+    setOrderDate(getTodayIsoDate());
+    setChannel(CHANNELS[0] || "WhatsApp");
     setStatus("Pagado");
+    setPaymentMethod(PAYMENT_METHODS[0] || "Transferencia");
     setTotalOverride("");
     setNotes("");
-  };
-
-  const itemsSubtotal = useMemo(
-    () =>
-      orderItemsDraft.reduce(
-        (acc, line) => acc + Number(line.quantity || 0) * Number(line.unit_price || 0),
-        0,
-      ),
-    [orderItemsDraft],
-  );
-
-  const effectiveTotal = useMemo(() => {
-    if (totalOverride !== "" && Number.isFinite(Number(totalOverride))) {
-      return Number(totalOverride);
-    }
-    return itemsSubtotal;
-  }, [totalOverride, itemsSubtotal]);
-
-  const draftFinancials = useMemo(
-    () =>
-      calculateOrderFinancials({
-        totalAmount: effectiveTotal,
-        paymentMethod,
-        orderDate,
-        status,
-      }),
-    [effectiveTotal, paymentMethod, orderDate, status],
-  );
-
-  const handleAddItem = () => {
-    const qty = Number(itemQty || 0);
-    if (!selectedProductId || qty <= 0) return;
-
-    const product = products.find((p) => p.id === selectedProductId);
-    if (!product) return;
-
-    setOrderItemsDraft((prev) => {
-      const idx = prev.findIndex((item) => item.product_id === product.id);
-      if (idx >= 0) {
-        const updated = [...prev];
-        updated[idx] = {
-          ...updated[idx],
-          quantity: Number(updated[idx].quantity) + qty,
-        };
-        return updated;
-      }
-      return [
-        ...prev,
-        {
-          product_id: product.id,
-          label: formatProductLabel(product),
-          quantity: qty,
-          unit_price: Number(product.unit_price ?? 0),
-          unit_cost: Number(product.unit_cost ?? 0),
-        },
-      ];
-    });
-    setItemQty(1);
-  };
-
-  const handleRemoveItem = (productId) => {
-    setOrderItemsDraft((prev) => prev.filter((item) => item.product_id !== productId));
-  };
-
-  const matchingCustomers = useMemo(() => {
-    const q = customerInput.trim().toLowerCase();
-    if (!q) return customers.slice(0, 8);
-    return customers
-      .filter((c) =>
-        [c.full_name, c.document_id, c.phone].filter(Boolean).join(" ").toLowerCase().includes(q),
-      )
-      .slice(0, 8);
-  }, [customers, customerInput]);
-
-  const resolveOrCreateCustomer = async () => {
-    if (customerMode === "search") {
-      if (selectedCustomer?.id) return selectedCustomer;
-      throw new Error("Selecciona un cliente de la lista o cambia a «+ Nuevo cliente».");
-    }
-
-    const cleanName = newCustomerName.trim();
-    if (!isValidCustomerName(cleanName)) {
-      throw new Error("Escribe el nombre completo del cliente (mínimo 3 caracteres).");
-    }
-
-    const docClean = normalizeDoc(newCustomerDoc);
-    if (docClean) {
-      const { data: existingByDoc } = await requestSupabase(
-        () =>
-          supabaseRest.get("/customers", {
-            params: {
-              select: "id,full_name,document_id,phone,email,city,address",
-              document_id: `eq.${docClean}`,
-              deleted: "eq.false",
-              limit: 1,
-            },
-          }),
-        "No se pudo consultar el cliente.",
-      );
-      if (Array.isArray(existingByDoc) && existingByDoc[0]?.id) {
-        return existingByDoc[0];
-      }
-    }
-
-    const { data: createdData } = await requestSupabase(
-      () =>
-        supabaseRest.post(
-          "/customers",
-          {
-            full_name: cleanName,
-            document_id: docClean,
-            phone: toStoredText(newCustomerPhone),
-            email: toStoredText(newCustomerEmail),
-            city: toStoredText(customerCity),
-            address: toStoredText(customerAddress),
-            notes: EMPTY_LABEL,
-          },
-          { headers: { Prefer: "return=representation" } },
-        ),
-      "No se pudo crear el cliente.",
-    );
-
-    const createdCustomer = Array.isArray(createdData) ? createdData[0] : createdData;
-    if (!createdCustomer?.id) {
-      throw new Error("No se pudo crear el cliente automáticamente.");
-    }
-    return createdCustomer;
-  };
-
-  const updateCustomerDetails = async (customerRecord) => {
-    const updates = {};
-    const city = String(customerCity ?? "").trim();
-    const address = String(customerAddress ?? "").trim();
-    const phone = String(newCustomerPhone ?? "").trim();
-    const email = String(newCustomerEmail ?? "").trim();
-
-    if (city && city !== String(customerRecord.city ?? "").trim()) {
-      updates.city = city;
-    }
-    if (address && address !== String(customerRecord.address ?? "").trim()) {
-      updates.address = address;
-    }
-    if (phone && phone !== String(customerRecord.phone ?? "").trim()) {
-      updates.phone = phone;
-    }
-    if (
-      email &&
-      email.toLowerCase() !==
-        String(customerRecord.email ?? "")
-          .trim()
-          .toLowerCase()
-    ) {
-      updates.email = email;
-    }
-    if (Object.keys(updates).length === 0) return;
-
-    await requestSupabase(
-      () =>
-        supabaseRest.patch("/customers", updates, {
-          params: { id: `eq.${customerRecord.id}` },
-        }),
-      "No se pudo actualizar la ciudad o dirección del cliente.",
-    );
-  };
+    setOrderItemsDraft([]);
+    setFormError("");
+  }, [setSelectedProductId, setItemQty]);
 
   const handleSubmitOrder = async (e) => {
     e.preventDefault();
     setFormError("");
 
-    if (customerMode === "search" && !selectedCustomer?.id) {
-      setFormError("Selecciona un cliente existente o elige «+ Nuevo cliente».");
-      return;
-    }
-    if (customerMode === "new" && !isValidCustomerName(newCustomerName)) {
-      setFormError("Escribe el nombre completo del cliente (mínimo 3 caracteres).");
-      return;
-    }
-
     if (orderItemsDraft.length === 0) {
-      setFormError("Agrega al menos un producto al pedido antes de guardar.");
+      setFormError("Agrega al menos un producto al pedido.");
       return;
     }
 
-    const qtyByProduct = new Map();
-    for (const item of orderItemsDraft) {
-      const qty = Number(item.quantity || 0);
-      if (!item.product_id || qty <= 0) {
-        setFormError("Revisa las cantidades de los productos en el pedido.");
+    let resolvedCustomer = selectedCustomer;
+    const cleanCity = customerCity.trim() || null;
+    const cleanAddress = customerAddress.trim() || null;
+
+    if (customerMode === "new") {
+      const cleanName = newCustomerName.trim();
+      if (!cleanName) {
+        setFormError("Ingresa el nombre completo del nuevo cliente.");
         return;
       }
-      qtyByProduct.set(item.product_id, (qtyByProduct.get(item.product_id) || 0) + qty);
+      resolvedCustomer = await createCustomer({
+        full_name: cleanName,
+        document_id: newCustomerDoc.trim() || null,
+        phone: newCustomerPhone.trim() || null,
+        email: newCustomerEmail.trim() || null,
+        city: cleanCity,
+        address: cleanAddress,
+      });
+    } else if (!resolvedCustomer?.id) {
+      setFormError("Selecciona un cliente existente o cambia a '+ Nuevo cliente'.");
+      return;
     }
 
-    for (const [productId, requestedQty] of qtyByProduct.entries()) {
-      const prod = products.find((p) => p.id === productId);
-      const available = Number(prod?.stock_qty ?? 0);
-      if (prod && requestedQty > available) {
-        setFormError(
-          `Stock insuficiente para "${prod.name}": solicitas ${requestedQty} y hay ${available} disponibles.`,
-        );
-        return;
+    const consolidatedMap = new Map();
+    for (const row of orderItemsDraft) {
+      const current = consolidatedMap.get(row.product_id);
+      if (current) {
+        current.quantity += Number(row.quantity || 1);
+      } else {
+        consolidatedMap.set(row.product_id, {
+          product_id: row.product_id,
+          label: row.label,
+          quantity: Number(row.quantity || 1),
+          unit_price: Number(row.unit_price || 0),
+          unit_cost: Number(row.unit_cost || 0),
+        });
       }
     }
+    const consolidatedItems = Array.from(consolidatedMap.values());
+
+    const autoNotes =
+      notes.trim() ||
+      consolidatedItems.map((i) => `${i.quantity}× ${i.label}`).join(", ");
 
     setSaving(true);
-    let createdOrderId = null;
-
     try {
-      const customerRecord = await resolveOrCreateCustomer();
-      await updateCustomerDetails(customerRecord);
-
-      const summaryNotes =
-        notes.trim() || orderItemsDraft.map((i) => `${i.quantity}× ${i.label}`).join(", ");
-
-      const createdOrder = await createOrder({
-        customer_id: customerRecord.id,
-        order_date: orderDate || new Date().toISOString().slice(0, 10),
+      const created = await createOrder({
+        customer_id: resolvedCustomer.id,
+        order_date: orderDate,
         channel,
-        payment_method: paymentMethod,
-        total_amount: Number(effectiveTotal || 0),
         status,
-        notes: summaryNotes,
+        payment_method: paymentMethod,
+        total_amount: effectiveTotal,
+        customer_city: cleanCity,
+        customer_address: cleanAddress,
+        customer_location: customerLocation,
+        notes: autoNotes,
+        items: consolidatedItems.map(({ product_id, quantity, unit_price, unit_cost }) => ({
+          product_id,
+          quantity,
+          unit_price,
+          unit_cost,
+        })),
       });
 
-      createdOrderId = Array.isArray(createdOrder) ? createdOrder[0]?.id : createdOrder?.id;
+      setCreatedOrderReceipt({
+        id: created?.id,
+        order_date: orderDate,
+        payment_method: paymentMethod,
+        customer_name: resolvedCustomer.full_name,
+        customer_phone: resolvedCustomer.phone,
+        customer_city: cleanCity || resolvedCustomer.city,
+        total_amount: effectiveTotal,
+        items: consolidatedItems.map((i) => ({
+          label: i.label,
+          quantity: i.quantity,
+          subtotal: i.quantity * i.unit_price,
+        })),
+      });
 
-      if (!createdOrderId) {
-        throw new Error("Se creó el pedido pero no se obtuvo su ID para guardar los ítems.");
-      }
-
-      const itemsPayload = orderItemsDraft.map((item) => ({
-        product_id: item.product_id,
-        quantity: item.quantity,
-        unit_price: item.unit_price,
-        unit_cost: item.unit_cost,
-      }));
-
-      await createOrderItems(createdOrderId, itemsPayload);
-
-      for (const [productId, requestedQty] of qtyByProduct.entries()) {
-        const prod = products.find((p) => p.id === productId);
-        const currentQty = Number(prod?.stock_qty ?? 0);
-        const nextQty = Math.max(0, currentQty - requestedQty);
-        await updateProductStock(productId, nextQty);
-      }
-
+      resetForm();
       setIsCreateOpen(false);
-      resetOrderForm();
       await loadData();
     } catch (err) {
-      if (createdOrderId) {
-        try {
-          await deleteOrder(createdOrderId);
-        } catch {
-          // Evitar ocultar el error original si falla la limpieza
-        }
-      }
-      setFormError(err?.response?.data?.message || err?.message || "No se pudo guardar el pedido.");
+      setFormError(
+        err?.response?.data?.message || err?.message || "No se pudo guardar el pedido.",
+      );
     } finally {
       setSaving(false);
     }
   };
 
-  const orderCreateForm = {
+  return {
     isCreateOpen,
     setIsCreateOpen,
     handleSubmitOrder,
@@ -376,77 +434,28 @@ export default function useOrderCreation({
     setItemQty,
     handleAddItem,
     orderItemsDraft,
-    handleRemoveItem,
-    orderDate,
-    setOrderDate,
-    channel,
-    setChannel,
-    status,
-    setStatus,
-    paymentMethod,
-    setPaymentMethod,
-    totalOverride,
-    setTotalOverride,
-    itemsSubtotal,
-    draftFinancials,
-    effectiveTotal,
-    saving,
-    notes,
-    setNotes,
-  };
-
-  return {
-    isCreateOpen,
-    setIsCreateOpen,
-    customerMode,
-    setCustomerMode,
-    customerInput,
-    setCustomerInput,
-    selectedCustomer,
-    setSelectedCustomer,
-    newCustomerName,
-    setNewCustomerName,
-    newCustomerDoc,
-    setNewCustomerDoc,
-    newCustomerPhone,
-    setNewCustomerPhone,
-    newCustomerEmail,
-    setNewCustomerEmail,
-    customerCity,
-    setCustomerCity,
-    customerAddress,
-    setCustomerAddress,
-    customerLocation,
-    setCustomerLocation,
-    selectedProductId,
-    setSelectedProductId,
-    itemQty,
-    setItemQty,
-    orderItemsDraft,
     setOrderItemsDraft,
+    handleDuplicateItem,
+    handleUpdateItemQty,
+    handleRemoveItem,
     orderDate,
     setOrderDate,
     channel,
     setChannel,
-    paymentMethod,
-    setPaymentMethod,
     status,
     setStatus,
+    paymentMethod,
+    setPaymentMethod,
     totalOverride,
     setTotalOverride,
+    itemsSubtotal,
+    draftFinancials,
+    effectiveTotal,
+    saving,
     notes,
     setNotes,
-    saving,
-    formError,
-    setFormError,
-    resetOrderForm,
-    itemsSubtotal,
-    effectiveTotal,
-    draftFinancials,
-    handleAddItem,
-    handleRemoveItem,
-    matchingCustomers,
-    handleSubmitOrder,
-    orderCreateForm,
+    createdOrderReceipt,
+    clearOrderReceipt,
+    resetForm,
   };
 }

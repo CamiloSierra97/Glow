@@ -8,6 +8,7 @@ export default function InventoryProductDetailModal({ detail }) {
     initialProductId,
     onInitialProductHandled,
     handleOpenEditProduct,
+    handleDuplicateProduct,
   } = detail;
 
   return (
@@ -24,7 +25,7 @@ export default function InventoryProductDetailModal({ detail }) {
             role="dialog"
             aria-modal="true"
             aria-labelledby="product-detail-title"
-            className="w-full max-w-lg rounded-2xl border border-[#e2c6bc] bg-white p-6 shadow-xl space-y-5"
+            className="w-full max-w-lg space-y-5 rounded-2xl border border-[#e2c6bc] bg-white p-6 shadow-xl"
           >
             <header className="flex items-start justify-between gap-4">
               <div>
@@ -42,7 +43,7 @@ export default function InventoryProductDetailModal({ detail }) {
               <button
                 type="button"
                 onClick={closeProductDetail}
-                className="text-xs font-medium text-[#733a22] hover:underline cursor-pointer"
+                className="cursor-pointer text-xs font-medium text-[#733a22] hover:underline"
               >
                 Cerrar
               </button>
@@ -77,10 +78,24 @@ export default function InventoryProductDetailModal({ detail }) {
               <button
                 type="button"
                 onClick={closeProductDetail}
-                className="rounded-xl border border-[#e2c6bc] px-4 py-2 text-xs font-semibold text-[#733a22] hover:bg-[#e2c6bc]/20 cursor-pointer"
+                className="cursor-pointer rounded-xl border border-[#e2c6bc] px-4 py-2 text-xs font-semibold text-[#733a22] hover:bg-[#e2c6bc]/20"
               >
                 Cerrar
               </button>
+              {handleDuplicateProduct && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const product = displayedProduct;
+                    setProductToView(null);
+                    if (initialProductId) onInitialProductHandled?.();
+                    handleDuplicateProduct(product);
+                  }}
+                  className="cursor-pointer rounded-xl border border-[#e2c6bc] px-4 py-2 text-xs font-semibold text-[#733a22] hover:bg-[#e2c6bc]/20"
+                >
+                  Duplicar
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -89,7 +104,7 @@ export default function InventoryProductDetailModal({ detail }) {
                   if (initialProductId) onInitialProductHandled?.();
                   handleOpenEditProduct(product);
                 }}
-                className="rounded-xl bg-[#733a22] px-4 py-2 text-xs font-semibold text-white hover:bg-[#5c2d19] cursor-pointer"
+                className="cursor-pointer rounded-xl bg-[#733a22] px-4 py-2 text-xs font-semibold text-white hover:bg-[#5c2d19]"
               >
                 Editar producto
               </button>
