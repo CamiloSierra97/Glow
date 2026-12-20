@@ -131,7 +131,14 @@ export default function useOrderCreation({
       .filter((row) => row.product_id === product.id)
       .reduce((acc, row) => acc + Number(row.quantity || 0), 0);
 
-    if (stock > 0 && currentInDraft + qty > stock) {
+    if (stock <= 0) {
+      setFormError(
+        `No hay stock disponible de ${formatProductLabel(product)} (Stock: 0).`,
+      );
+      return;
+    }
+
+    if (currentInDraft + qty > stock) {
       setFormError(
         `Solo hay ${stock} unidad(es) disponibles de ${formatProductLabel(product)}.`,
       );
@@ -164,9 +171,11 @@ export default function useOrderCreation({
         .filter((row) => row.product_id === item.product_id)
         .reduce((acc, row) => acc + Number(row.quantity || 0), 0);
 
-      if (Number.isFinite(stock) && stock > 0 && totalInDraft + 1 > stock) {
+      if (Number.isFinite(stock) && stock <= 0 || totalInDraft + 1 > stock) {
         setFormError(
-          `No puedes duplicar: ya alcanzaste el stock disponible (${stock}) de ${item.label}.`,
+          stock <= 0
+            ? `No puedes duplicar ${item.label}: no tiene stock disponible (Stock: 0).`
+            : `No puedes duplicar: ya alcanzaste el stock disponible (${stock}) de ${item.label}.`,
         );
         return;
       }
@@ -211,9 +220,11 @@ export default function useOrderCreation({
         )
         .reduce((acc, row) => acc + Number(row.quantity || 0), 0);
 
-      if (Number.isFinite(stock) && stock > 0 && otherRowsQty + normalizedQty > stock) {
+      if (Number.isFinite(stock) && stock <= 0 || otherRowsQty + normalizedQty > stock) {
         setFormError(
-          `Stock máximo disponible para ${item.label}: ${stock} unidad(es).`,
+          stock <= 0
+            ? `No puedes actualizar la cantidad de ${item.label}: no tiene stock disponible (Stock: 0).`
+            : `Stock máximo disponible para ${item.label}: ${stock} unidad(es).`,
         );
         return;
       }

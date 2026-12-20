@@ -99,6 +99,7 @@ export default function OrderCreatePage({ form }) {
     () => products.find((product) => product.id === selectedProductId) ?? null,
     [products, selectedProductId],
   );
+  const selectedStock = Number(selectedProduct?.stock_qty ?? 0);
   const mapsConfigured = isGoogleMapsConfigured();
 
   const brandOptions = useMemo(() => {
@@ -394,6 +395,7 @@ export default function OrderCreatePage({ form }) {
     return details.length > 0 ? details.join(" · ") : `Registro ${String(customer.id).slice(0, 8)}`;
   };
 
+
   return (
     <>
       {receiptModal}
@@ -446,11 +448,10 @@ export default function OrderCreatePage({ form }) {
                     onClick={() => {
                       if (customerMode !== "search") startCustomerSearch();
                     }}
-                    className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                      customerMode === "search"
-                        ? "bg-white text-[#733a22] shadow-sm"
-                        : "text-[#733a22]/75 hover:text-[#733a22]"
-                    }`}
+                    className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition ${customerMode === "search"
+                      ? "bg-white text-[#733a22] shadow-sm"
+                      : "text-[#733a22]/75 hover:text-[#733a22]"
+                      }`}
                   >
                     Buscar cliente
                   </button>
@@ -463,11 +464,10 @@ export default function OrderCreatePage({ form }) {
                         startNewCustomer(selectedCustomer ? "" : customerInput.trim());
                       }
                     }}
-                    className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                      customerMode === "new"
-                        ? "bg-white text-[#733a22] shadow-sm"
-                        : "text-[#733a22]/75 hover:text-[#733a22]"
-                    }`}
+                    className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition ${customerMode === "new"
+                      ? "bg-white text-[#733a22] shadow-sm"
+                      : "text-[#733a22]/75 hover:text-[#733a22]"
+                      }`}
                   >
                     + Nuevo cliente
                   </button>
@@ -695,18 +695,18 @@ export default function OrderCreatePage({ form }) {
                   {(selectedBrandFilter !== "TODAS" ||
                     selectedProductGroup !== "TODOS" ||
                     productSearch.trim()) && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedBrandFilter("TODAS");
-                        setSelectedProductGroup("TODOS");
-                        setProductSearch("");
-                      }}
-                      className="cursor-pointer text-[11px] font-semibold text-[#733a22] underline"
-                    >
-                      Limpiar filtros de catálogo
-                    </button>
-                  )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedBrandFilter("TODAS");
+                          setSelectedProductGroup("TODOS");
+                          setProductSearch("");
+                        }}
+                        className="cursor-pointer text-[11px] font-semibold text-[#733a22] underline"
+                      >
+                        Limpiar filtros de catálogo
+                      </button>
+                    )}
                 </div>
 
                 {/* Chips rápidos de marca */}
@@ -718,11 +718,10 @@ export default function OrderCreatePage({ form }) {
                       setSelectedProductGroup("TODOS");
                       setProductOptionsOpen(true);
                     }}
-                    className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
-                      selectedBrandFilter === "TODAS"
-                        ? "bg-[#733a22] text-white"
-                        : "border border-[#e2c6bc] bg-white text-[#733a22] hover:bg-[#e2c6bc]/25"
-                    }`}
+                    className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${selectedBrandFilter === "TODAS"
+                      ? "bg-[#733a22] text-white"
+                      : "border border-[#e2c6bc] bg-white text-[#733a22] hover:bg-[#e2c6bc]/25"
+                      }`}
                   >
                     Todas ({products.length})
                   </button>
@@ -735,11 +734,10 @@ export default function OrderCreatePage({ form }) {
                         setSelectedProductGroup("TODOS");
                         setProductOptionsOpen(true);
                       }}
-                      className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
-                        selectedBrandFilter === b.name
-                          ? "bg-[#733a22] text-white"
-                          : "border border-[#e2c6bc] bg-white text-[#733a22] hover:bg-[#e2c6bc]/25"
-                      }`}
+                      className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${selectedBrandFilter === b.name
+                        ? "bg-[#733a22] text-white"
+                        : "border border-[#e2c6bc] bg-white text-[#733a22] hover:bg-[#e2c6bc]/25"
+                        }`}
                     >
                       {b.name} ({b.count})
                     </button>
@@ -787,8 +785,8 @@ export default function OrderCreatePage({ form }) {
                       aria-controls={productOptionsOpen ? "order-product-options" : undefined}
                       aria-activedescendant={
                         productOptionsOpen &&
-                        activeProductIndex >= 0 &&
-                        matchingProducts[activeProductIndex]
+                          activeProductIndex >= 0 &&
+                          matchingProducts[activeProductIndex]
                           ? `order-product-option-${matchingProducts[activeProductIndex].id}`
                           : undefined
                       }
@@ -839,13 +837,12 @@ export default function OrderCreatePage({ form }) {
                                 onMouseDown={(event) => event.preventDefault()}
                                 onMouseEnter={() => setActiveProductIndex(index)}
                                 onClick={() => chooseProduct(product)}
-                                className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-xs transition ${
-                                  product.id === selectedProductId
-                                    ? "bg-[#e2c6bc]/45 text-[#222222]"
-                                    : activeProductIndex === index
-                                      ? "bg-[#e2c6bc]/35 text-[#222222]"
-                                      : "text-[#222222] hover:bg-[#e2c6bc]/25"
-                                }`}
+                                className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-xs transition ${product.id === selectedProductId
+                                  ? "bg-[#e2c6bc]/45 text-[#222222]"
+                                  : activeProductIndex === index
+                                    ? "bg-[#e2c6bc]/35 text-[#222222]"
+                                    : "text-[#222222] hover:bg-[#e2c6bc]/25"
+                                  }`}
                               >
                                 <span className="min-w-0">
                                   <span className="block whitespace-normal wrap-break-word font-semibold">
@@ -910,7 +907,7 @@ export default function OrderCreatePage({ form }) {
                   <button
                     type="button"
                     onClick={handleAddItem}
-                    disabled={!selectedProductId}
+                    disabled={!selectedProductId || selectedStock <= 0}
                     className="inline-flex h-9 min-w-28 shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-xl bg-[#a86d43] px-4 text-xs font-semibold text-white transition hover:bg-[#733a22] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     + Agregar
@@ -958,56 +955,68 @@ export default function OrderCreatePage({ form }) {
                   </p>
                 ) : (
                   <div className="divide-y divide-[#e2c6bc]/60 rounded-xl border border-[#e2c6bc] bg-white">
-                    {orderItemsDraft.map((item, idx) => (
-                      <div
-                        key={item._dupKey || `${item.product_id}-${idx}`}
-                        className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
-                      >
-                        <div className="min-w-0">
-                          <p className="font-semibold text-[#222222]">
-                            {item.quantity}× {item.label}
-                          </p>
-                          <p className="text-[#733a22]/80">
-                            Unitario: {formatCOP(item.unit_price)} • Subtotal:{" "}
-                            {formatCOP(item.quantity * item.unit_price)}
-                          </p>
+                    {orderItemsDraft.map((item, idx) => {
+                      const catalogProduct = products.find((p) => p.id === item.product_id);
+                      const hasKnownStock = catalogProduct !== undefined;
+                      const productStock = Number(catalogProduct?.stock_qty ?? 0);
+                      const totalInDraft = orderItemsDraft
+                        .filter((row) => row.product_id === item.product_id)
+                        .reduce((acc, row) => acc + Number(row.quantity || 0), 0);
+                      const atStockLimit = hasKnownStock && (productStock <= 0 || totalInDraft >= productStock);
+
+                      return (
+                        <div
+                          key={item._dupKey || `${item.product_id}-${idx}`}
+                          className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-semibold text-[#222222]">
+                              {item.quantity}× {item.label}
+                            </p>
+                            <p className="text-[#733a22]/80">
+                              Unitario: {formatCOP(item.unit_price)} • Subtotal:{" "}
+                              {formatCOP(item.quantity * item.unit_price)}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleChangeDraftQty(item, -1)}
+                              disabled={Number(item.quantity || 1) <= 1}
+                              aria-label="Disminuir cantidad"
+                              className="cursor-pointer rounded-lg border border-[#e2c6bc] p-1 text-[#733a22] hover:bg-[#e2c6bc]/25 disabled:opacity-40"
+                            >
+                              <Minus className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleChangeDraftQty(item, 1)}
+                              disabled={atStockLimit}
+                              aria-label="Aumentar cantidad"
+                              className="cursor-pointer rounded-lg border border-[#e2c6bc] p-1 text-[#733a22] hover:bg-[#e2c6bc]/25 disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDuplicateDraftRow(item)}
+                              disabled={atStockLimit}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#e2c6bc] px-2 py-1 font-semibold text-[#733a22] hover:bg-[#e2c6bc]/25 disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                              <Copy className="h-3 w-3" />
+                              Duplicar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveItem(item)}
+                              className="cursor-pointer px-1.5 py-1 font-semibold text-red-600 hover:underline"
+                            >
+                              Quitar
+                            </button>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleChangeDraftQty(item, -1)}
-                            disabled={Number(item.quantity || 1) <= 1}
-                            aria-label="Disminuir cantidad"
-                            className="cursor-pointer rounded-lg border border-[#e2c6bc] p-1 text-[#733a22] hover:bg-[#e2c6bc]/25 disabled:opacity-40"
-                          >
-                            <Minus className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleChangeDraftQty(item, 1)}
-                            aria-label="Aumentar cantidad"
-                            className="cursor-pointer rounded-lg border border-[#e2c6bc] p-1 text-[#733a22] hover:bg-[#e2c6bc]/25"
-                          >
-                            <Plus className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDuplicateDraftRow(item)}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#e2c6bc] px-2 py-1 font-semibold text-[#733a22] hover:bg-[#e2c6bc]/25"
-                          >
-                            <Copy className="h-3 w-3" />
-                            Duplicar
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveItem(item)}
-                            className="cursor-pointer px-1.5 py-1 font-semibold text-red-600 hover:underline"
-                          >
-                            Quitar
-                          </button>
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -1175,7 +1184,7 @@ export default function OrderCreatePage({ form }) {
                   <button
                     type="button"
                     onClick={() => setIsCreateOpen(false)}
-                    className="cursor-pointer rounded-xl border border-[#e2c6bc] px-4 py-2 text-xs font-semibold text-[#733a22]"
+                    className="cursor-pointer rounded-xl border border-[#e2c6bc] px-4 py-2 teñxt-xs font-semibold text-[#733a22]"
                   >
                     Cancelar
                   </button>
