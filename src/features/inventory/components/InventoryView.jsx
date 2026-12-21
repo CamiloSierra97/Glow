@@ -2,6 +2,9 @@ import { useMemo, useState } from "react";
 import { Copy, Trash2 } from "lucide-react";
 import ConfirmDeleteModal from "../../../components/ConfirmDeleteModal";
 import { GlowSpinner } from "../../../components/ui/GlowLoader";
+import PaginationBar from "../../../components/ui/PaginationBar";
+import { DEFAULT_PAGE_SIZE_OPTIONS, usePagination } from "@/components/ui/hooks/usePagination";
+import { buildDuplicateProductDraft } from "../../../services/inventoryService";
 
 const calcProductMetrics = (product) => {
   const stock = Number(product?.stock_qty ?? 0);
@@ -94,6 +97,22 @@ export default function InventoryView({
     });
   }, [products, selectedBrand, onlyOutOfStock, searchTerm]);
 
+  const {
+    pageSize,
+    totalPages,
+    safePage,
+    paginatedItems: paginatedProducts,
+    setPage,
+    setPageSize,
+  } = usePagination(filteredProducts, { initialPageSize: 20 });
+
+  const handlePageSizeChange = (nextSize) => {
+    const parsed = Number(nextSize);
+    if (!Number.isFinite(parsed) || parsed <= 0) return;
+    setPageSize(Math.floor(parsed));
+    setPage(1);
+  };
+
   const summary = useMemo(() => {
     return filteredProducts.reduce(
       (acc, p) => {
@@ -130,15 +149,7 @@ export default function InventoryView({
   };
 
   const handleDuplicateProduct = (product) => {
-    setForm({
-      brand_name: product.brands?.name || product.brand_name || "",
-      name: product.name || "",
-      variant_name: "",
-      sku: "",
-      stock_qty: 0,
-      unit_cost: product.unit_cost ?? "",
-      unit_price: product.unit_price ?? "",
-    });
+    setForm(buildDuplicateProductDraft(product));
     setModalTitle("Duplicar producto");
     setIsModalOpen(true);
   };
@@ -164,16 +175,17 @@ export default function InventoryView({
 
   const handleSubmitNewProduct = async (e) => {
     e.preventDefault();
-    if (!form.name.trim()) return;
+    const cleanName = form.name.trim().replace(/\s+/g, " ");
+    if (!cleanName) return;
 
     const payload = {
-      brand_name: form.brand_name.trim(),
-      name: form.name.trim(),
+      brand_name: (form.brand_name || "Sin marca").trim().replace(/\s+/g, " "),
+      name: cleanName,
       variant_name: form.variant_name.trim() || null,
       sku: form.sku.trim() || null,
-      stock_qty: Number(form.stock_qty || 0),
-      unit_cost: Number(form.unit_cost || 0),
-      unit_price: Number(form.unit_price || 0),
+      stock_qty: Math.max(0, Number(form.stock_qty || 0)),
+      unit_cost: Math.max(0, Number(form.unit_cost || 0)),
+      unit_price: Math.max(0, Number(form.unit_price || 0)),
     };
 
     try {
@@ -211,12 +223,14 @@ export default function InventoryView({
       <div className="flex flex-wrap gap-2 border-b border-stone-200 pb-3">
         <button
           type="button"
-          onClick={() => setSelectedBrand("ALL")}
-          className={`cursor-pointer rounded-lg px-3.5 py-1.5 text-sm font-medium transition ${
-            selectedBrand === "ALL"
-              ? "bg-amber-900 text-white"
-              : "bg-stone-100 text-stone-700 hover:bg-stone-200"
-          }`}
+          onClick={() => {
+            setSelectedBrand("ALL");
+            setPage(1);
+          }}
+          className={`cursor-pointer rounded-lg px-3.5 py-1.5 text-sm font-medium transition ${selectedBrand === "ALL"
+            ? "bg-amber-900 text-white"
+            : "bg-stone-100 text-stone-700 hover:bg-stone-200"
+            }`}
         >
           Todas las marcas ({products.length})
         </button>
@@ -227,12 +241,14 @@ export default function InventoryView({
             <button
               key={b.key}
               type="button"
-              onClick={() => setSelectedBrand(b.key)}
-              className={`cursor-pointer rounded-lg px-3.5 py-1.5 text-sm font-medium transition ${
-                active
-                  ? "bg-amber-900 text-white"
-                  : "bg-stone-100 text-stone-700 hover:bg-stone-200"
-              }`}
+              onClick={() => {
+                setSelectedBrand(b.key);
+                setPage(1);
+              }}
+              className={`cursor-pointer rounded-lg px-3.5 py-1.5 text-sm font-medium transition ${active
+                ? "bg-amber-900 text-white"
+                : "bg-stone-100 text-stone-700 hover:bg-stone-200"
+                }`}
             >
               {b.label} ({b.count})
             </button>
@@ -248,7 +264,10 @@ export default function InventoryView({
           type="text"
           data-field="product-search"
           value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
+          onChange={(e) => {
+            setSearchTerm(e.target.value);
+            setPage(1);
+          }}
           placeholder="Buscar producto, variante, SKU o marca..."
           className="flex-1 rounded-lg border border-stone-200 px-3.5 py-2 text-sm focus:border-amber-800 focus:outline-none"
         />
@@ -258,7 +277,10 @@ export default function InventoryView({
             type="checkbox"
             data-filter="out-of-stock"
             checked={onlyOutOfStock}
-            onChange={(e) => setOnlyOutOfStock(e.target.checked)}
+            onChange={(e) => {
+              setOnlyOutOfStock(e.target.checked);
+              setPage(1);
+            }}
             className="rounded border-stone-300 text-amber-900 focus:ring-amber-800"
           />
           <span>Solo agotados</span>
@@ -295,125 +317,138 @@ export default function InventoryView({
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-stone-200 bg-white">
-        <table className="w-full text-left text-sm" data-table="inventory-by-brand">
-          <thead className="border-b border-stone-200 bg-stone-50 text-xs uppercase text-stone-600">
-            <tr>
-              <th className="px-3 py-3">Marca</th>
-              <th className="px-3 py-3">Producto</th>
-              <th className="px-3 py-3">Variante</th>
-              <th className="px-3 py-3 text-center">Stock</th>
-              <th className="px-3 py-3 text-right">Costo Unit.</th>
-              <th className="px-3 py-3 text-right">P. Venta</th>
-              <th className="px-3 py-3 text-right">Ganancia Unit.</th>
-              <th className="px-3 py-3 text-right">% Gan. Unit.</th>
-              <th className="px-3 py-3 text-right">Total Inv.</th>
-              <th className="px-3 py-3 text-right">Ganancia Total Stock</th>
-              <th className="px-3 py-3 text-right">% Gan. Total</th>
-              <th className="px-3 py-3 text-center">Acción</th>
-            </tr>
-          </thead>
-
-          <tbody className="divide-y divide-stone-100">
-            {filteredProducts.length === 0 ? (
+      <div className="overflow-hidden rounded-xl border border-stone-200 bg-white">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm" data-table="inventory-by-brand">
+            <thead className="border-b border-stone-200 bg-stone-50 text-xs uppercase text-stone-600">
               <tr>
-                <td colSpan={12} className="px-4 py-8 text-center text-sm text-stone-500">
-                  No hay productos que coincidan con este filtro.
-                </td>
+                <th className="px-3 py-3">Marca</th>
+                <th className="px-3 py-3">Producto</th>
+                <th className="px-3 py-3">Variante</th>
+                <th className="px-3 py-3 text-center">Stock</th>
+                <th className="px-3 py-3 text-right">Costo Unit.</th>
+                <th className="px-3 py-3 text-right">P. Venta</th>
+                <th className="px-3 py-3 text-right">Ganancia Unit.</th>
+                <th className="px-3 py-3 text-right">% Gan. Unit.</th>
+                <th className="px-3 py-3 text-right">Total Inv.</th>
+                <th className="px-3 py-3 text-right">Ganancia Total Stock</th>
+                <th className="px-3 py-3 text-right">% Gan. Total</th>
+                <th className="px-3 py-3 text-center">Acción</th>
               </tr>
-            ) : (
-              filteredProducts.map((p) => {
-                const m = calcProductMetrics(p);
-                const stockBadgeClass =
-                  m.stock === 0
-                    ? "bg-rose-100 text-rose-800"
-                    : m.stock === 1
-                      ? "bg-amber-100 text-amber-800"
-                      : "bg-emerald-100 text-emerald-800";
+            </thead>
 
-                return (
-                  <tr key={p.id} className="hover:bg-stone-50/70">
-                    <td className="px-3 py-2.5">
-                      <span className="inline-block rounded-full bg-stone-100 px-2.5 py-0.5 text-xs text-stone-700">
-                        {p.brands?.name || p.brand_name || "Sin marca"}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2.5 font-medium text-stone-900">{p.name}</td>
-                    <td className="px-3 py-2.5 text-stone-500">{p.variant_name || "—"}</td>
-                    <td className="px-3 py-2.5">
-                      <div className="inline-flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => handleStepStock(p, -1)}
-                          disabled={!onUpdateStock || m.stock <= 0}
-                          className="h-6 w-6 cursor-pointer rounded-full border border-stone-300 text-stone-600 hover:bg-stone-100 disabled:opacity-40"
-                        >
-                          -
-                        </button>
-                        <span
-                          className={`min-w-8 rounded-full px-2 py-0.5 text-center text-xs font-semibold ${stockBadgeClass}`}
-                        >
-                          {m.stock}
+            <tbody className="divide-y divide-stone-100">
+              {filteredProducts.length === 0 ? (
+                <tr>
+                  <td colSpan={12} className="px-4 py-8 text-center text-sm text-stone-500">
+                    No hay productos que coincidan con este filtro.
+                  </td>
+                </tr>
+              ) : (
+                paginatedProducts.map((p) => {
+                  const m = calcProductMetrics(p);
+                  const stockBadgeClass =
+                    m.stock === 0
+                      ? "bg-rose-100 text-rose-800"
+                      : m.stock === 1
+                        ? "bg-amber-100 text-amber-800"
+                        : "bg-emerald-100 text-emerald-800";
+
+                  return (
+                    <tr key={p.id} className="hover:bg-stone-50/70">
+                      <td className="px-3 py-2.5">
+                        <span className="inline-block rounded-full bg-stone-100 px-2.5 py-0.5 text-xs text-stone-700">
+                          {p.brands?.name || p.brand_name || "Sin marca"}
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => handleStepStock(p, 1)}
-                          disabled={!onUpdateStock}
-                          className="h-6 w-6 cursor-pointer rounded-full border border-stone-300 text-stone-600 hover:bg-stone-100 disabled:opacity-40"
-                        >
-                          +
-                        </button>
-                      </div>
-                    </td>
-                    <td className="px-3 py-2.5 text-right">${m.cost.toLocaleString("es-CO")}</td>
-                    <td className="px-3 py-2.5 text-right font-medium">
-                      ${m.price.toLocaleString("es-CO")}
-                    </td>
-                    <td className="px-3 py-2.5 text-right">
-                      ${m.unitProfit.toLocaleString("es-CO")}
-                    </td>
-                    <td className="px-3 py-2.5 text-right text-stone-700">
-                      {m.unitIncreasePct.toFixed(1)}%
-                    </td>
-                    <td className="px-3 py-2.5 text-right">
-                      ${m.totalInvestment.toLocaleString("es-CO")}
-                    </td>
-                    <td className="px-3 py-2.5 text-right font-semibold text-emerald-700">
-                      ${m.totalProfit.toLocaleString("es-CO")}
-                    </td>
-                    <td className="px-3 py-2.5 text-right font-medium text-emerald-700">
-                      {m.totalIncreasePct.toFixed(1)}%
-                    </td>
-                    <td className="px-3 py-2.5 text-center">
-                      <div className="inline-flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => handleDuplicateProduct(p)}
-                          title="Duplicar producto"
-                          aria-label={`Duplicar ${p.name}`}
-                          className="inline-flex cursor-pointer items-center justify-center rounded-lg border border-stone-200 p-1.5 text-stone-700 transition hover:bg-stone-100"
-                        >
-                          <Copy className="h-4 w-4" />
-                        </button>
-                        {onDeleteProduct && (
+                      </td>
+                      <td className="px-3 py-2.5 font-medium text-stone-900">{p.name}</td>
+                      <td className="px-3 py-2.5 text-stone-500">{p.variant_name || "—"}</td>
+                      <td className="px-3 py-2.5">
+                        <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => setProductToDelete(p)}
-                            title="Eliminar producto"
-                            aria-label={`Eliminar ${p.name}`}
-                            className="inline-flex cursor-pointer items-center justify-center rounded-lg border border-rose-200 p-1.5 text-rose-700 transition hover:bg-rose-50"
+                            onClick={() => handleStepStock(p, -1)}
+                            disabled={!onUpdateStock || m.stock <= 0}
+                            className="h-6 w-6 cursor-pointer rounded-full border border-stone-300 text-stone-600 hover:bg-stone-100 disabled:opacity-40"
                           >
-                            <Trash2 className="h-4 w-4" />
+                            -
                           </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
+                          <span
+                            className={`min-w-8 rounded-full px-2 py-0.5 text-center text-xs font-semibold ${stockBadgeClass}`}
+                          >
+                            {m.stock}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleStepStock(p, 1)}
+                            disabled={!onUpdateStock}
+                            className="h-6 w-6 cursor-pointer rounded-full border border-stone-300 text-stone-600 hover:bg-stone-100 disabled:opacity-40"
+                          >
+                            +
+                          </button>
+                        </div>
+                      </td>
+                      <td className="px-3 py-2.5 text-right">${m.cost.toLocaleString("es-CO")}</td>
+                      <td className="px-3 py-2.5 text-right font-medium">
+                        ${m.price.toLocaleString("es-CO")}
+                      </td>
+                      <td className="px-3 py-2.5 text-right">
+                        ${m.unitProfit.toLocaleString("es-CO")}
+                      </td>
+                      <td className="px-3 py-2.5 text-right text-stone-700">
+                        {m.unitIncreasePct.toFixed(1)}%
+                      </td>
+                      <td className="px-3 py-2.5 text-right">
+                        ${m.totalInvestment.toLocaleString("es-CO")}
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-semibold text-emerald-700">
+                        ${m.totalProfit.toLocaleString("es-CO")}
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-medium text-emerald-700">
+                        {m.totalIncreasePct.toFixed(1)}%
+                      </td>
+                      <td className="px-3 py-2.5 text-center">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleDuplicateProduct(p)}
+                            title="Duplicar producto"
+                            aria-label={`Duplicar ${p.name}`}
+                            className="inline-flex cursor-pointer items-center justify-center rounded-lg border border-stone-200 p-1.5 text-stone-700 transition hover:bg-stone-100"
+                          >
+                            <Copy className="h-4 w-4" />
+                          </button>
+                          {onDeleteProduct && (
+                            <button
+                              type="button"
+                              onClick={() => setProductToDelete(p)}
+                              title="Eliminar producto"
+                              aria-label={`Eliminar ${p.name}`}
+                              className="inline-flex cursor-pointer items-center justify-center rounded-lg border border-rose-200 p-1.5 text-rose-700 transition hover:bg-rose-50"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <PaginationBar
+          currentPage={safePage}
+          totalPages={totalPages}
+          totalItems={filteredProducts.length}
+          pageSize={pageSize}
+          pageSizeOptions={DEFAULT_PAGE_SIZE_OPTIONS}
+          onPageChange={setPage}
+          onPageSizeChange={handlePageSizeChange}
+          itemLabel="productos"
+        />
       </div>
 
       {isModalOpen && (
@@ -578,9 +613,8 @@ export default function InventoryView({
         description="El producto se marcará como eliminado y dejará de mostrarse en el inventario activo."
         itemLabel={
           productToDelete
-            ? `${productToDelete.name}${
-                productToDelete.variant_name ? ` (${productToDelete.variant_name})` : ""
-              }`
+            ? `${productToDelete.name}${productToDelete.variant_name ? ` (${productToDelete.variant_name})` : ""
+            }`
             : ""
         }
         loading={deleting}

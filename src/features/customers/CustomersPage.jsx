@@ -6,9 +6,10 @@ import CustomersTable from "./CustomersTable";
 import CustomerDetailDrawer from "./CustomerDetailDrawer";
 import CustomerFormPage from "./CustomerFormPage";
 import ConfirmDeleteModal from "../../components/ConfirmDeleteModal";
+import { DEFAULT_PAGE_SIZE_OPTIONS, usePagination } from "@/components/ui/hooks/usePagination";
 
-const PAGE_SIZE = 15;
 const EMPTY_LABEL = "No proporciona";
+const DEFAULT_PAGE_SIZE = DEFAULT_PAGE_SIZE_OPTIONS[1] ?? 10;
 
 function normalizeTextOrEmpty(value) {
   const cleaned = String(value ?? "").trim();
@@ -26,12 +27,11 @@ export default function CustomersPage({
   const [hasLoaded, setHasLoaded] = useState(false);
   const [error, setError] = useState("");
 
-  // Filtros y paginación
+  // Filtros
   const [search, setSearch] = useState("");
   const [selectedCity, setSelectedCity] = useState("ALL");
   const [segmentFilter, setSegmentFilter] = useState("ALL");
   const [onlyIncomplete, setOnlyIncomplete] = useState(false);
-  const [currentPage, setCurrentPage] = useState(1);
 
   // Panel de detalle y página crear/editar
   const [selectedCustomer, setSelectedCustomer] = useState(null);
@@ -201,32 +201,35 @@ export default function CustomersPage({
     });
   }, [customers, orderStatsByCustomer, search, selectedCity, segmentFilter, onlyIncomplete]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredCustomers.length / PAGE_SIZE));
-  const safePage = Math.min(currentPage, totalPages);
-
-  const paginatedCustomers = useMemo(() => {
-    const start = (safePage - 1) * PAGE_SIZE;
-    return filteredCustomers.slice(start, start + PAGE_SIZE);
-  }, [filteredCustomers, safePage]);
+  const {
+    safePage,
+    totalPages,
+    pageSize,
+    pageSizeOptions,
+    changePageSize,
+    paginatedItems: paginatedCustomers,
+    setCurrentPage,
+    resetPage,
+  } = usePagination(filteredCustomers, DEFAULT_PAGE_SIZE);
 
   const handleSearchChange = (value) => {
     setSearch(value);
-    setCurrentPage(1);
+    resetPage();
   };
 
   const handleCityChange = (value) => {
     setSelectedCity(value);
-    setCurrentPage(1);
+    resetPage();
   };
 
   const handleSegmentChange = (value) => {
     setSegmentFilter(value);
-    setCurrentPage(1);
+    resetPage();
   };
 
   const handleToggleIncomplete = () => {
     setOnlyIncomplete((prev) => !prev);
-    setCurrentPage(1);
+    resetPage();
   };
 
   const handleOpenCreate = () => {
@@ -351,7 +354,7 @@ export default function CustomersPage({
     setSelectedCity("ALL");
     setSegmentFilter("ALL");
     setOnlyIncomplete(false);
-    setCurrentPage(1);
+    resetPage();
   };
 
   const requestedCustomer = initialCustomerId
@@ -447,7 +450,7 @@ export default function CustomersPage({
         </div>
       )}
 
-      {/* Tabla / Cards + Paginación */}
+      {/* Tabla / Cards + Paginación única */}
       <CustomersTable
         customers={paginatedCustomers}
         orderStatsByCustomer={orderStatsByCustomer}
@@ -455,8 +458,10 @@ export default function CustomersPage({
         loading={loading}
         currentPage={safePage}
         totalPages={totalPages}
-        pageSize={PAGE_SIZE}
+        pageSize={pageSize}
+        pageSizeOptions={pageSizeOptions ?? DEFAULT_PAGE_SIZE_OPTIONS}
         onPageChange={setCurrentPage}
+        onPageSizeChange={changePageSize}
         onSelectCustomer={handleOpenDetail}
         onEditCustomer={handleOpenEdit}
         onDeleteCustomer={handleRequestDelete}
@@ -481,15 +486,13 @@ export default function CustomersPage({
         description="El cliente se marcará como eliminado (deleted = true) y dejará de mostrarse en el directorio activo."
         itemLabel={
           customerToDelete
-            ? `${
-                isMissingValue(customerToDelete.full_name)
-                  ? "Cliente sin nombre"
-                  : customerToDelete.full_name
-              }${
-                !isMissingValue(customerToDelete.document_id)
-                  ? ` · CC ${customerToDelete.document_id}`
-                  : ""
-              }`
+            ? `${isMissingValue(customerToDelete.full_name)
+              ? "Cliente sin nombre"
+              : customerToDelete.full_name
+            }${!isMissingValue(customerToDelete.document_id)
+              ? ` · CC ${customerToDelete.document_id}`
+              : ""
+            }`
             : ""
         }
         loading={deletingCustomer}

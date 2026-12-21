@@ -20,6 +20,8 @@ import {
   buildDuplicateProductDraft,
 } from "../../../services/inventoryService";
 import ConfirmDeleteModal from "../../../components/ConfirmDeleteModal";
+import PaginationBar from "../../../components/ui/PaginationBar";
+import { DEFAULT_PAGE_SIZE_OPTIONS, usePagination } from "@/components/ui/hooks/usePagination";
 import InventoryProductDetailModal from "../components/InventoryProductDetailModal";
 import InventoryProductFormModal from "../components/InventoryProductFormModal";
 import GlowLoader from "../../../components/ui/GlowLoader";
@@ -198,6 +200,17 @@ export default function InventoryPage({
     [products, selectedBrand, search, stockFilter, lowStockThreshold, issueFilter, sortBy],
   );
 
+  const {
+    safePage: safeInventoryPage,
+    totalPages: totalInventoryPages,
+    pageSize: inventoryPageSize,
+    pageSizeOptions: inventoryPageSizeOptions,
+    paginatedItems: paginatedProducts,
+    setCurrentPage: setInventoryPage,
+    changePageSize: handlePageSizeChange,
+    resetPage: resetInventoryPage,
+  } = usePagination(filteredProducts, 10);
+
   const kpis = useMemo(() => calculateInventoryKpis(filteredProducts), [filteredProducts]);
   const activeFilterCount = [
     search.trim(),
@@ -365,6 +378,7 @@ export default function InventoryPage({
                 type="button"
                 onClick={() => {
                   setIssueFilter("ALL");
+                  resetInventoryPage();
                   onClearIssueFilter?.();
                 }}
                 className="cursor-pointer underline"
@@ -481,18 +495,19 @@ export default function InventoryPage({
               <button
                 key={tab.name}
                 type="button"
-                onClick={() => setSelectedBrand(tab.name)}
-                className={`cursor-pointer whitespace-nowrap rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
-                  isActive
-                    ? "bg-[#733a22] text-white shadow-2xs"
-                    : "bg-[#e2c6bc]/25 text-[#733a22] hover:bg-[#d1a798]/80"
-                }`}
+                onClick={() => {
+                  setSelectedBrand(tab.name);
+                  resetInventoryPage();
+                }}
+                className={`cursor-pointer whitespace-nowrap rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${isActive
+                  ? "bg-[#733a22] text-white shadow-2xs"
+                  : "bg-[#e2c6bc]/25 text-[#733a22] hover:bg-[#d1a798]/80"
+                  }`}
               >
                 {tab.name === "TODAS" ? "Todas las marcas" : tab.name}{" "}
                 <span
-                  className={`ml-1 rounded-full px-1.5 py-0.2 text-[11px] ${
-                    isActive ? "bg-white/20 text-white" : "bg-white/80 text-[#733a22]"
-                  }`}
+                  className={`ml-1 rounded-full px-1.5 py-0.5 text-[11px] ${isActive ? "bg-white/20 text-white" : "bg-white/80 text-[#733a22]"
+                    }`}
                 >
                   {tab.count}
                 </span>
@@ -514,7 +529,10 @@ export default function InventoryPage({
               type="search"
               data-field="product-search"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                resetInventoryPage();
+              }}
               placeholder="Buscar por producto, variante, SKU o marca..."
               aria-label="Buscar productos"
               className="w-full rounded-xl border border-[#e2c6bc] bg-white py-2 pl-10 pr-4 text-sm text-[#222222] placeholder-[#733a22]/60 focus:border-[#a86d43] focus:outline-none"
@@ -526,7 +544,10 @@ export default function InventoryPage({
               data-filter="product-brand"
               aria-label="Filtrar por marca"
               value={selectedBrand}
-              onChange={(e) => setSelectedBrand(e.target.value)}
+              onChange={(e) => {
+                setSelectedBrand(e.target.value);
+                resetInventoryPage();
+              }}
               className="min-w-40 rounded-xl border border-[#e2c6bc] bg-white px-3 py-2 text-sm text-[#222222] focus:border-[#a86d43] focus:outline-none"
             >
               {brandTabs.map((tab) => (
@@ -540,7 +561,10 @@ export default function InventoryPage({
               data-filter="stock-status"
               aria-label="Filtrar por disponibilidad de stock"
               value={stockFilter}
-              onChange={(e) => setStockFilter(e.target.value)}
+              onChange={(e) => {
+                setStockFilter(e.target.value);
+                resetInventoryPage();
+              }}
               className="min-w-40 rounded-xl border border-[#e2c6bc] bg-white px-3 py-2 text-sm text-[#222222] focus:border-[#a86d43] focus:outline-none"
             >
               <option value="ALL">Cualquier stock</option>
@@ -553,7 +577,10 @@ export default function InventoryPage({
               data-filter="product-sort"
               aria-label="Ordenar productos"
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
+              onChange={(e) => {
+                setSortBy(e.target.value);
+                resetInventoryPage();
+              }}
               className="min-w-44 rounded-xl border border-[#e2c6bc] bg-white px-3 py-2 text-sm text-[#222222] focus:border-[#a86d43] focus:outline-none"
             >
               <option value="name_asc">Nombre: A–Z</option>
@@ -577,7 +604,10 @@ export default function InventoryPage({
                   step="1"
                   aria-label="Cantidad máxima para considerar stock bajo"
                   value={lowStockThreshold}
-                  onChange={(e) => setLowStockThreshold(e.target.value)}
+                  onChange={(e) => {
+                    setLowStockThreshold(e.target.value);
+                    resetInventoryPage();
+                  }}
                   className="w-20 rounded-lg border border-[#e2c6bc] px-2.5 py-1.5 text-sm text-[#222222] focus:border-[#a86d43] focus:outline-none"
                 />
                 unidades
@@ -606,6 +636,7 @@ export default function InventoryPage({
                   setLowStockThreshold("5");
                   setSortBy("name_asc");
                   setIssueFilter("ALL");
+                  resetInventoryPage();
                   onClearIssueFilter?.();
                 }}
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-[#733a22] transition hover:bg-[#e2c6bc]/30"
@@ -654,16 +685,15 @@ export default function InventoryPage({
                 </tr>
               ) : filteredProducts.length === 0 ? (
                 <tr
-                  className={`motion-safe:transition-[opacity,transform] motion-safe:duration-300 motion-safe:ease-out ${
-                    resultsVisible ? "translate-y-0 opacity-100" : "translate-y-1 opacity-0"
-                  }`}
+                  className={`motion-safe:transition-[opacity,transform] motion-safe:duration-300 motion-safe:ease-out ${resultsVisible ? "translate-y-0 opacity-100" : "translate-y-1 opacity-0"
+                    }`}
                 >
                   <td colSpan="12" className="py-10 text-center text-[#733a22]/80">
                     No hay productos que coincidan con el filtro.
                   </td>
                 </tr>
               ) : (
-                filteredProducts.map((p) => {
+                paginatedProducts.map((p) => {
                   const {
                     quantity: qty,
                     cost,
@@ -678,9 +708,8 @@ export default function InventoryPage({
                   return (
                     <tr
                       key={p.id}
-                      className={`transition hover:bg-[#d1c9c9]/60 motion-safe:transition-[opacity,transform] motion-safe:duration-300 motion-safe:ease-out ${
-                        resultsVisible ? "translate-y-0 opacity-100" : "translate-y-1 opacity-0"
-                      }`}
+                      className={`transition hover:bg-[#d1c9c9]/60 motion-safe:transition-[opacity,transform] motion-safe:duration-300 motion-safe:ease-out ${resultsVisible ? "translate-y-0 opacity-100" : "translate-y-1 opacity-0"
+                        }`}
                     >
                       <td className="px-4 py-3">
                         <span className="inline-block rounded-full bg-[#e2c6bc]/45 px-2.5 py-0.5 text-xs font-medium text-[#733a22]">
@@ -712,13 +741,12 @@ export default function InventoryPage({
                             <Minus className="h-3.5 w-3.5" />
                           </button>
                           <span
-                            className={`min-w-[2.2rem] rounded-md px-2 py-0.5 text-center text-xs font-semibold ${
-                              qty === 0
-                                ? "bg-rose-100 text-rose-700"
-                                : qty <= 2
-                                  ? "bg-amber-100 text-amber-800"
-                                  : "bg-emerald-100 text-emerald-800"
-                            }`}
+                            className={`min-w-[2.2rem] rounded-md px-2 py-0.5 text-center text-xs font-semibold ${qty === 0
+                              ? "bg-rose-100 text-rose-700"
+                              : qty <= 2
+                                ? "bg-amber-100 text-amber-800"
+                                : "bg-emerald-100 text-emerald-800"
+                              }`}
                           >
                             {qty}
                           </span>
@@ -736,9 +764,8 @@ export default function InventoryPage({
                         {formatCOP(price)}
                       </td>
                       <td
-                        className={`px-4 py-3 text-right font-medium ${
-                          unitProfit < 0 ? "text-rose-700" : "text-[#733a22]"
-                        }`}
+                        className={`px-4 py-3 text-right font-medium ${unitProfit < 0 ? "text-rose-700" : "text-[#733a22]"
+                          }`}
                       >
                         {formatCOP(unitProfit)}
                       </td>
@@ -747,16 +774,14 @@ export default function InventoryPage({
                       </td>
                       <td className="px-4 py-3 text-right text-[#222222]">{formatCOP(totalInv)}</td>
                       <td
-                        className={`px-4 py-3 text-right font-semibold ${
-                          totalStockProfit < 0 ? "text-rose-700" : "text-emerald-700"
-                        }`}
+                        className={`px-4 py-3 text-right font-semibold ${totalStockProfit < 0 ? "text-rose-700" : "text-emerald-700"
+                          }`}
                       >
                         {formatCOP(totalStockProfit)}
                       </td>
                       <td
-                        className={`px-4 py-3 text-right font-semibold ${
-                          totalMarkupPct < 0 ? "text-rose-700" : "text-emerald-700"
-                        }`}
+                        className={`px-4 py-3 text-right font-semibold ${totalMarkupPct < 0 ? "text-rose-700" : "text-emerald-700"
+                          }`}
                       >
                         {formatPct(totalMarkupPct)}
                       </td>
@@ -789,6 +814,19 @@ export default function InventoryPage({
             </tbody>
           </table>
         </div>
+
+        {!loading && filteredProducts.length > 0 && (
+          <PaginationBar
+            currentPage={safeInventoryPage}
+            totalPages={totalInventoryPages}
+            totalItems={filteredProducts.length}
+            pageSize={inventoryPageSize}
+            pageSizeOptions={inventoryPageSizeOptions ?? DEFAULT_PAGE_SIZE_OPTIONS}
+            onPageChange={setInventoryPage}
+            onPageSizeChange={handlePageSizeChange}
+            itemLabel="productos"
+          />
+        )}
       </div>
 
       <InventoryProductDetailModal detail={productDetailProps} />
@@ -803,9 +841,8 @@ export default function InventoryPage({
         description="El producto se marcará como eliminado y dejará de mostrarse en el inventario activo."
         itemLabel={
           productToDelete
-            ? `${productToDelete.name ?? "Producto"}${
-                productToDelete.variant_name ? ` (${productToDelete.variant_name})` : ""
-              }`
+            ? `${productToDelete.name ?? "Producto"}${productToDelete.variant_name ? ` (${productToDelete.variant_name})` : ""
+            }`
             : ""
         }
         loading={deletingProduct}

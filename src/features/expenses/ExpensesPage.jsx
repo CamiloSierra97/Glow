@@ -6,12 +6,14 @@ import {
 } from "../../services/expensesService";
 import { getCashInflows, createCashInflow } from "../../services/cashInflowsService";
 import ConfirmDeleteModal from "../../components/ConfirmDeleteModal";
+import PaginationBar from "../../components/ui/PaginationBar";
 import ExpensesToolbar from "./ExpensesToolbar";
 import ExpensesTable from "./ExpensesTable";
 import ExpenseFormModal from "./ExpenseFormModal";
 import CashInflowsPanel, { CashInflowModal } from "./CashInflowsPanel";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { DollarSign, Tag, ArrowDownLeft, Scale } from "lucide-react";
+import { DEFAULT_PAGE_SIZE_OPTIONS, usePagination } from "@/components/ui/hooks/usePagination";
 
 const DEFAULT_CATEGORIES = [
   "Operativo",
@@ -78,8 +80,8 @@ export default function ExpensesPage() {
       console.error("Error cargando datos financieros:", err);
       setError(
         err?.response?.data?.message ||
-          err?.message ||
-          "No se pudieron cargar los gastos y entradas de caja desde Supabase.",
+        err?.message ||
+        "No se pudieron cargar los gastos y entradas de caja desde Supabase.",
       );
     } finally {
       setLoading(false);
@@ -102,8 +104,8 @@ export default function ExpensesPage() {
         console.error("Error cargando datos financieros:", err);
         setError(
           err?.response?.data?.message ||
-            err?.message ||
-            "No se pudieron cargar los gastos y entradas de caja desde Supabase.",
+          err?.message ||
+          "No se pudieron cargar los gastos y entradas de caja desde Supabase.",
         );
       } finally {
         if (active) setLoading(false);
@@ -176,6 +178,9 @@ export default function ExpensesPage() {
     });
   }, [expenses, search, selectedCategory, selectedMonth, onlyUnspecifiedDate]);
 
+  const expensesPagination = usePagination(filteredExpenses, 15);
+  const { resetPage: resetExpensesPage } = expensesPagination;
+
   const filteredInflows = useMemo(() => {
     const q = search.trim().toLowerCase();
 
@@ -189,6 +194,17 @@ export default function ExpensesPage() {
       return matchesMonth && matchesSearch;
     });
   }, [cashInflows, search, selectedMonth]);
+
+  const inflowsPagination = usePagination(filteredInflows, 15);
+  const { resetPage: resetInflowsPage } = inflowsPagination;
+
+  useEffect(() => {
+    resetExpensesPage();
+  }, [search, selectedCategory, selectedMonth, onlyUnspecifiedDate, activeSection, resetExpensesPage]);
+
+  useEffect(() => {
+    resetInflowsPage();
+  }, [search, selectedMonth, activeSection, resetInflowsPage]);
 
   const stats = useMemo(() => {
     const now = new Date();
@@ -308,8 +324,8 @@ export default function ExpensesPage() {
       console.error("Error guardando gasto:", err);
       setError(
         err?.response?.data?.message ||
-          err?.message ||
-          (editingExpense ? "No se pudo actualizar el gasto." : "No se pudo registrar el gasto."),
+        err?.message ||
+        (editingExpense ? "No se pudo actualizar el gasto." : "No se pudo registrar el gasto."),
       );
     } finally {
       setSaving(false);
@@ -451,9 +467,8 @@ export default function ExpensesPage() {
             </div>
           </div>
           <p
-            className={`text-2xl font-bold mt-3 ${
-              stats.netCashFlow >= 0 ? "text-emerald-800" : "text-rose-700"
-            }`}
+            className={`text-2xl font-bold mt-3 ${stats.netCashFlow >= 0 ? "text-emerald-800" : "text-rose-700"
+              }`}
           >
             {hasLoaded ? formatCOP(stats.netCashFlow) : loading ? "Cargando..." : "—"}
           </p>
@@ -478,16 +493,28 @@ export default function ExpensesPage() {
 
       {/* Tabla activa */}
       {activeSection === "expenses" ? (
-        <ExpensesTable
-          expenses={filteredExpenses}
-          loading={loading}
-          formatCOP={formatCOP}
-          onEdit={handleOpenEditModal}
-          onDelete={setExpenseToDelete}
-        />
+        <div className="overflow-hidden rounded-2xl border border-[#e2c6bc] bg-[#ffffff] shadow-xs">
+          <ExpensesTable
+            expenses={expensesPagination.paginatedItems}
+            loading={loading}
+            formatCOP={formatCOP}
+            onEdit={handleOpenEditModal}
+            onDelete={setExpenseToDelete}
+          />
+          <PaginationBar
+            currentPage={expensesPagination.safePage}
+            totalPages={expensesPagination.totalPages}
+            totalItems={filteredExpenses.length}
+            pageSize={expensesPagination.pageSize}
+            pageSizeOptions={DEFAULT_PAGE_SIZE_OPTIONS}
+            onPageChange={expensesPagination.setCurrentPage}
+            onPageSizeChange={expensesPagination.changePageSize}
+            itemLabel="gastos"
+          />
+        </div>
       ) : (
         <CashInflowsPanel
-          inflows={filteredInflows}
+          inflows={inflowsPagination.paginatedItems}
           loading={loading}
           formatCOP={formatCOP}
           isModalOpen={false}
@@ -496,6 +523,16 @@ export default function ExpensesPage() {
           onChangeForm={setInflowForm}
           onCloseModal={() => setIsInflowModalOpen(false)}
           onSubmitModal={handleSubmitInflow}
+          pagination={{
+            currentPage: inflowsPagination.safePage,
+            totalPages: inflowsPagination.totalPages,
+            totalItems: filteredInflows.length,
+            pageSize: inflowsPagination.pageSize,
+            pageSizeOptions: DEFAULT_PAGE_SIZE_OPTIONS,
+            onPageChange: inflowsPagination.setCurrentPage,
+            onPageSizeChange: inflowsPagination.changePageSize,
+            itemLabel: "entradas",
+          }}
         />
       )}
 
@@ -526,9 +563,8 @@ export default function ExpensesPage() {
         description="El gasto se marcará como eliminado (deleted = true) y dejará de mostrarse en el listado activo."
         itemLabel={
           expenseToDelete
-            ? `${expenseToDelete.reason || "Gasto"} · ${
-                expenseToDelete.category || "Sin categoría"
-              } (${formatCOP(expenseToDelete.amount)})`
+            ? `${expenseToDelete.reason || "Gasto"} · ${expenseToDelete.category || "Sin categoría"
+            } (${formatCOP(expenseToDelete.amount)})`
             : ""
         }
         loading={deletingExpense}

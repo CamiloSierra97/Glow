@@ -1,10 +1,15 @@
 import { X } from "lucide-react";
 import GlowLoader, { GlowSpinner } from "../../components/ui/GlowLoader";
+import PaginationBar from "../../components/ui/PaginationBar";
 
-export function CashInflowsTable({ inflows, loading, formatCOP }) {
+export function CashInflowsTable({ inflows, loading, formatCOP, embedded = false }) {
   return (
     <div
-      className="relative overflow-hidden rounded-2xl border border-[#e2c6bc] bg-[#ffffff] shadow-xs"
+      className={
+        embedded
+          ? "relative overflow-hidden bg-[#ffffff]"
+          : "relative overflow-hidden rounded-2xl border border-[#e2c6bc] bg-[#ffffff] shadow-xs"
+      }
       data-component="cash-inflows-table"
     >
       <GlowLoader
@@ -158,10 +163,35 @@ export default function CashInflowsPanel({
   onChangeForm,
   onCloseModal,
   onSubmitModal,
+  pagination = null,
 }) {
+  const hasPagination = Boolean(pagination);
+
   return (
     <>
-      <CashInflowsTable inflows={inflows} loading={loading} formatCOP={formatCOP} />
+      {hasPagination ? (
+        <div className="overflow-hidden rounded-2xl border border-[#e2c6bc] bg-[#ffffff] shadow-xs">
+          <CashInflowsTable
+            inflows={inflows}
+            loading={loading}
+            formatCOP={formatCOP}
+            embedded
+          />
+          <PaginationBar
+            currentPage={pagination.currentPage}
+            totalPages={pagination.totalPages}
+            totalItems={pagination.totalItems}
+            pageSize={pagination.pageSize}
+            onPageChange={pagination.onPageChange}
+            itemLabel={pagination.itemLabel || "entradas"}
+            onPageSizeChange={pagination.onPageSizeChange}
+            pageSizeOptions={pagination.pageSizeOptions}
+          />
+        </div>
+      ) : (
+        <CashInflowsTable inflows={inflows} loading={loading} formatCOP={formatCOP} />
+      )}
+
       <CashInflowModal
         isOpen={isModalOpen}
         form={form}

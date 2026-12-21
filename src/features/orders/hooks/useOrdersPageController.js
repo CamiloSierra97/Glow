@@ -19,6 +19,8 @@ import { toFiniteNumber } from "../../../services/dataValidation";
 import { askGlowAssistant } from "../../../services/assistantService";
 import { EMPTY_LABEL, formatProductLabel, getOrderIdFromHash } from "../orderUtils";
 
+const DEFAULT_ORDERS_PAGE_SIZE = 20;
+
 export default function useOrdersPageController(preselectedCustomer) {
   const [orders, setOrders] = useState([]);
   const [customers, setCustomers] = useState([]);
@@ -35,21 +37,56 @@ export default function useOrdersPageController(preselectedCustomer) {
   const [assistantError, setAssistantError] = useState("");
   const [askingAssistant, setAskingAssistant] = useState(false);
 
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("ALL");
-  const [payoutFilter, setPayoutFilter] = useState("ALL");
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
-  const [paymentFilter, setPaymentFilter] = useState("ALL");
-  const [channelFilter, setChannelFilter] = useState("ALL");
-  const [cityFilter, setCityFilter] = useState("ALL");
+  const [search, setSearchState] = useState("");
+  const [statusFilter, setStatusFilterState] = useState("ALL");
+  const [payoutFilter, setPayoutFilterState] = useState("ALL");
+  const [dateFrom, setDateFromState] = useState("");
+  const [dateTo, setDateToState] = useState("");
+  const [paymentFilter, setPaymentFilterState] = useState("ALL");
+  const [channelFilter, setChannelFilterState] = useState("ALL");
+  const [cityFilter, setCityFilterState] = useState("ALL");
+  const [ordersPage, setOrdersPage] = useState(1);
+  const [ordersPageSize, setOrdersPageSize] = useState(DEFAULT_ORDERS_PAGE_SIZE);
+
+  const setSearch = useCallback((value) => {
+    setSearchState(value);
+    setOrdersPage(1);
+  }, []);
+  const setStatusFilter = useCallback((value) => {
+    setStatusFilterState(value);
+    setOrdersPage(1);
+  }, []);
+  const setPayoutFilter = useCallback((value) => {
+    setPayoutFilterState(value);
+    setOrdersPage(1);
+  }, []);
+  const setDateFrom = useCallback((value) => {
+    setDateFromState(value);
+    setOrdersPage(1);
+  }, []);
+  const setDateTo = useCallback((value) => {
+    setDateToState(value);
+    setOrdersPage(1);
+  }, []);
+  const setPaymentFilter = useCallback((value) => {
+    setPaymentFilterState(value);
+    setOrdersPage(1);
+  }, []);
+  const setChannelFilter = useCallback((value) => {
+    setChannelFilterState(value);
+    setOrdersPage(1);
+  }, []);
+  const setCityFilter = useCallback((value) => {
+    setCityFilterState(value);
+    setOrdersPage(1);
+  }, []);
 
   const [selectedProductId, setSelectedProductId] = useState("");
   const [itemQty, setItemQty] = useState(1);
 
   // Modal conciliar desembolso -> cash_inflows
   const [isSettleOpen, setIsSettleOpen] = useState(false);
-  const [settleGateway, setSettleGateway] = useState("Sistecredito");
+  const [settleGateway, setSettleGateway] = useState("ALL");
   const [selectedOrderIdsToSettle, setSelectedOrderIdsToSettle] = useState([]);
   const [settleDate, setSettleDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [settleAmountOverride, setSettleAmountOverride] = useState("");
@@ -235,6 +272,21 @@ export default function useOrdersPageController(preselectedCustomer) {
     dateTo,
   ]);
 
+  const changeOrdersPageSize = useCallback((nextSize) => {
+    const parsed = Number(nextSize);
+    if (!Number.isFinite(parsed) || parsed <= 0) return;
+    setOrdersPageSize(Math.floor(parsed));
+    setOrdersPage(1);
+  }, []);
+
+  const totalOrderPages = Math.max(1, Math.ceil(filteredOrders.length / ordersPageSize));
+  const safeOrdersPage = Math.min(ordersPage, totalOrderPages);
+
+  const paginatedOrders = useMemo(() => {
+    const start = (safeOrdersPage - 1) * ordersPageSize;
+    return filteredOrders.slice(start, start + ordersPageSize);
+  }, [filteredOrders, safeOrdersPage, ordersPageSize]);
+
   const filteredNetSum = useMemo(
     () =>
       filteredOrders.reduce((acc, o) => {
@@ -270,14 +322,15 @@ export default function useOrdersPageController(preselectedCustomer) {
   );
 
   const clearFilters = () => {
-    setSearch("");
-    setStatusFilter("ALL");
-    setPayoutFilter("ALL");
-    setPaymentFilter("ALL");
-    setChannelFilter("ALL");
-    setCityFilter("ALL");
-    setDateFrom("");
-    setDateTo("");
+    setSearchState("");
+    setStatusFilterState("ALL");
+    setPayoutFilterState("ALL");
+    setPaymentFilterState("ALL");
+    setChannelFilterState("ALL");
+    setCityFilterState("ALL");
+    setDateFromState("");
+    setDateToState("");
+    setOrdersPage(1);
   };
 
   const [orderToDelete, setOrderToDelete] = useState(null);
@@ -389,7 +442,7 @@ export default function useOrdersPageController(preselectedCustomer) {
         );
       }
     } catch (err) {
-      let detail = err?.response?.data?.message || err?.message || "Ocurrió un error inesperado.";
+      const detail = err?.response?.data?.message || err?.message || "Ocurrió un error inesperado.";
       await loadData();
       setError(
         statusSaved
@@ -490,14 +543,31 @@ export default function useOrdersPageController(preselectedCustomer) {
     }
   };
 
+  function normalizePaymentMethod(value) {
+    return String(value || "")
+      .trim()
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+  }
+
   const pendingOrdersForGateway = useMemo(() => {
+    const normalizedGateway = normalizePaymentMethod(settleGateway);
+    const normalizedEpayco = EPAYCO_METHODS.map(normalizePaymentMethod);
+
     return orders.filter((o) => {
-      if (o.payout_status !== "Por cobrar" || isNonRevenueOrderStatus(o.status)) {
+      if (
+        o.deleted ||
+        o.cash_inflow_id ||
+        o.payout_status !== "Por cobrar" ||
+        isNonRevenueOrderStatus(o.status)
+      ) {
         return false;
       }
       if (settleGateway === "ALL") return true;
-      if (settleGateway === "ePayco") return EPAYCO_METHODS.includes(o.payment_method);
-      return o.payment_method === settleGateway;
+      const method = normalizePaymentMethod(o.payment_method);
+      if (settleGateway === "ePayco") return normalizedEpayco.includes(method);
+      return method === normalizedGateway;
     });
   }, [orders, settleGateway]);
 
@@ -530,7 +600,7 @@ export default function useOrdersPageController(preselectedCustomer) {
 
   const openSettleModal = () => {
     setSettleError("");
-    setSettleGateway("Sistecredito");
+    setSettleGateway("ALL");
     setSelectedOrderIdsToSettle([]);
     setSettleDate(new Date().toISOString().slice(0, 10));
     setSettleAmountOverride("");
@@ -648,7 +718,14 @@ export default function useOrdersPageController(preselectedCustomer) {
     setChannelFilter,
     cityFilter,
     setCityFilter,
-    ...orderCreation,
+    ordersPage,
+    setOrdersPage,
+    ordersPageSize,
+    setOrdersPageSize: changeOrdersPageSize,
+    changeOrdersPageSize,
+    totalOrderPages,
+    safeOrdersPage,
+    paginatedOrders,
     isSettleOpen,
     setIsSettleOpen,
     settleGateway,

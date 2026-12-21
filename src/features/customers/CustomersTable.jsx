@@ -1,8 +1,13 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { hasIncompleteCustomerData, isMissingValue } from "./customerHelpers";
 import GlowLoader from "../../components/ui/GlowLoader";
+import PaginationBar from "../../components/ui/PaginationBar";
+import { DEFAULT_PAGE_SIZE_OPTIONS } from "@/components/ui/hooks/usePagination";
 
 const REBUY_THRESHOLD_DAYS = 45;
+const MS_PER_DAY = 1000 * 60 * 60 * 24;
+const COPY_FEEDBACK_MS = 1600;
+const MISSING_TEXT_FALLBACK = "No proporciona";
 
 const formatCOP = (value) =>
   new Intl.NumberFormat("es-CO", {
@@ -11,7 +16,7 @@ const formatCOP = (value) =>
     maximumFractionDigits: 0,
   }).format(Number.isFinite(Number(value)) ? Number(value) : 0);
 
-function FieldText({ value, fallback = "No proporciona", className = "" }) {
+function FieldText({ value, fallback = MISSING_TEXT_FALLBACK, className = "" }) {
   if (isMissingValue(value)) {
     return <span className={`italic text-[#733a22]/50 ${className}`}>{fallback}</span>;
   }
@@ -29,7 +34,7 @@ function getRelationshipBadge(stats) {
   const count = Number(stats?.count ?? 0);
   const lastTs = stats?.lastOrderDate;
   const daysSinceLastOrder =
-    typeof lastTs === "number" ? Math.floor((Date.now() - lastTs) / (1000 * 60 * 60 * 24)) : null;
+    typeof lastTs === "number" ? Math.floor((Date.now() - lastTs) / MS_PER_DAY) : null;
 
   if (count >= 2 && daysSinceLastOrder !== null && daysSinceLastOrder > REBUY_THRESHOLD_DAYS) {
     return {
@@ -63,12 +68,25 @@ export default function CustomersTable({
   currentPage,
   totalPages,
   pageSize,
+  pageSizeOptions = DEFAULT_PAGE_SIZE_OPTIONS,
   onPageChange,
+  onPageSizeChange,
   onSelectCustomer,
   onEditCustomer,
+  onDeleteCustomer,
   onResetFilters,
 }) {
   const [copiedId, setCopiedId] = useState(null);
+  const copyTimeoutRef = useRef(null);
+  const rows = Array.isArray(customers) ? customers : [];
+
+  useEffect(() => {
+    return () => {
+      if (copyTimeoutRef.current) {
+        clearTimeout(copyTimeoutRef.current);
+      }
+    };
+  }, []);
 
   const handleCopyPhone = async (e, customer) => {
     e.stopPropagation();
@@ -77,7 +95,10 @@ export default function CustomersTable({
     try {
       await navigator.clipboard.writeText(String(customer.phone).trim());
       setCopiedId(customer.id);
-      setTimeout(() => setCopiedId(null), 1600);
+      if (copyTimeoutRef.current) {
+        clearTimeout(copyTimeoutRef.current);
+      }
+      copyTimeoutRef.current = setTimeout(() => setCopiedId(null), COPY_FEEDBACK_MS);
     } catch {
       // Silencioso si el navegador bloquea portapapeles
     }
@@ -123,9 +144,6 @@ export default function CustomersTable({
     );
   }
 
-  const startItem = (currentPage - 1) * pageSize + 1;
-  const endItem = Math.min(currentPage * pageSize, totalFiltered);
-
   return (
     <div className="relative">
       <GlowLoader
@@ -154,7 +172,7 @@ export default function CustomersTable({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#e2c6bc]/55">
-              {customers.map((customer) => {
+              {rows.map((customer) => {
                 const incomplete = hasIncompleteCustomerData(customer);
                 const notesPreview = formatNotesPreview(customer.notes);
                 const stats = orderStatsByCustomer[customer.id] || {
@@ -272,6 +290,15 @@ export default function CustomersTable({
                         >
                           Editar
                         </button>
+                        {typeof onDeleteCustomer === "function" && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteCustomer(customer)}
+                            className="cursor-pointer rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100"
+                          >
+                            Eliminar
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -283,7 +310,7 @@ export default function CustomersTable({
 
         {/* Vista Móvil / Tablet (Cards) */}
         <div className="divide-y divide-[#e2c6bc]/60 lg:hidden" data-list="customers-mobile">
-          {customers.map((customer) => {
+          {rows.map((customer) => {
             const incomplete = hasIncompleteCustomerData(customer);
             const notesPreview = formatNotesPreview(customer.notes);
             const stats = orderStatsByCustomer[customer.id] || {
@@ -326,16 +353,24 @@ export default function CustomersTable({
                     </p>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onEditCustomer(customer);
-                    }}
-                    className="cursor-pointer rounded-lg bg-[#a86d43] px-2.5 py-1 text-xs font-semibold text-[#ffffff]"
-                  >
-                    Editar
-                  </button>
+                  <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                    <button
+                      type="button"
+                      onClick={() => onEditCustomer(customer)}
+                      className="cursor-pointer rounded-lg bg-[#a86d43] px-2.5 py-1 text-xs font-semibold text-[#ffffff]"
+                    >
+                      Editar
+                    </button>
+                    {typeof onDeleteCustomer === "function" && (
+                      <button
+                        type="button"
+                        onClick={() => onDeleteCustomer(customer)}
+                        className="cursor-pointer rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700"
+                      >
+                        Eliminar
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#222222]">
@@ -359,39 +394,17 @@ export default function CustomersTable({
           })}
         </div>
 
-        {/* Pie de tabla / Paginación */}
-        <div
-          className="flex flex-col items-center justify-between gap-3 border-t border-[#e2c6bc] bg-[#f2f2f2]/55 px-4 py-3 text-xs text-[#733a22] sm:flex-row"
-          data-role="pagination"
-        >
-          <p>
-            Mostrando <span className="font-semibold text-[#222222]">{startItem}</span>–
-            <span className="font-semibold text-[#222222]">{endItem}</span> de{" "}
-            <span className="font-semibold text-[#222222]">{totalFiltered}</span> clientes
-          </p>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={currentPage <= 1}
-              onClick={() => onPageChange(currentPage - 1)}
-              className="cursor-pointer rounded-lg border border-[#e2c6bc] bg-[#ffffff] px-3 py-1.5 font-semibold text-[#733a22] transition hover:bg-[#e2c6bc]/30 disabled:cursor-not-allowed disabled:opacity-45"
-            >
-              Anterior
-            </button>
-            <span className="px-1 font-semibold text-[#222222]">
-              Página {currentPage} de {totalPages}
-            </span>
-            <button
-              type="button"
-              disabled={currentPage >= totalPages}
-              onClick={() => onPageChange(currentPage + 1)}
-              className="cursor-pointer rounded-lg border border-[#e2c6bc] bg-[#ffffff] px-3 py-1.5 font-semibold text-[#733a22] transition hover:bg-[#e2c6bc]/30 disabled:cursor-not-allowed disabled:opacity-45"
-            >
-              Siguiente
-            </button>
-          </div>
-        </div>
+        {/* Pie de tabla / Paginación única */}
+        <PaginationBar
+          currentPage={currentPage}
+          totalPages={totalPages}
+          totalItems={totalFiltered}
+          pageSize={pageSize}
+          pageSizeOptions={pageSizeOptions}
+          onPageChange={onPageChange}
+          onPageSizeChange={onPageSizeChange}
+          itemLabel="clientes"
+        />
       </div>
     </div>
   );
