@@ -249,13 +249,10 @@ export async function deleteOrder(id) {
   const orderId = toRequiredUuid(id, "El pedido");
   const { data } = await requestSupabase(
     () =>
-      supabaseRest.patch(
-        "/orders",
-        { deleted: true },
+      supabaseRest.post(
+        "/rpc/delete_order_atomic",
+        { p_order_id: orderId },
         {
-          params: {
-            id: `eq.${orderId}`,
-          },
           headers: {
             Prefer: "return=representation",
           },

@@ -298,14 +298,39 @@ test("createOrderWithItems normaliza números y rechaza ítems inválidos", asyn
   );
 });
 
+test("deleteOrder llama a /rpc/delete_order_atomic y valida UUID", async () => {
+  const orderId = "70000000-0000-4000-8000-000000000029";
+  let captured = null;
+
+  setMockRest({
+    async post(url, body, config) {
+      captured = { url, body, config };
+      return { data: [{ id: orderId, deleted: true }] };
+    },
+  });
+
+  const { deleteOrder } = await loadOrdersService();
+
+  await assert.rejects(() => deleteOrder("ord-9"), /UUID válido/);
+
+  const deleted = await deleteOrder(orderId);
+  assert.equal(captured.url, "/rpc/delete_order_atomic");
+  assert.deepEqual(captured.body, { p_order_id: orderId });
+  assert.match(captured.config.headers.Prefer, /return=representation/);
+  assert.equal(deleted.id, orderId);
+  assert.equal(deleted.deleted, true);
+});
+
 test("updateOrderStatus marca payout_status en 'No aplica' al cancelar", async () => {
   const orderId = "70000000-0000-4000-8000-000000000022";
   const deleteId = "70000000-0000-4000-8000-000000000029";
   const rpcCalls = [];
-  const patches = [];
   setMockRest({
     async post(url, body, config) {
       rpcCalls.push({ url, body, config });
+      if (url === "/rpc/delete_order_atomic") {
+        return { data: [{ id: body.p_order_id, deleted: true }] };
+      }
       return {
         data: [
           {
@@ -315,10 +340,6 @@ test("updateOrderStatus marca payout_status en 'No aplica' al cancelar", async (
           },
         ],
       };
-    },
-    async patch(url, body, config) {
-      patches.push({ url, body, config });
-      return { data: [{ id: deleteId, ...body }] };
     },
   });
 
@@ -377,8 +398,10 @@ test("updateOrderStatus marca payout_status en 'No aplica' al cancelar", async (
   assert.equal(reactivated.net_amount, 194000);
 
   const deleted = await deleteOrder(deleteId);
-  assert.deepEqual(patches[0].body, { deleted: true });
+  assert.equal(rpcCalls[3].url, "/rpc/delete_order_atomic");
+  assert.deepEqual(rpcCalls[3].body, { p_order_id: deleteId });
   assert.equal(deleted.id, deleteId);
+  assert.equal(deleted.deleted, true);
 });
 
 test("updateOrderStatus conserva el neto calculado al cancelar", async () => {
