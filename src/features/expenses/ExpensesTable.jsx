@@ -60,7 +60,8 @@ export default function ExpensesTable({ expenses, loading, formatCOP, onEdit, on
                         type="button"
                         onClick={() => onEdit(item)}
                         title="Editar gasto"
-                        className="p-1.5 rounded-lg border border-[#e2c6bc] text-[#733a22] hover:bg-[#e2c6bc]/35 transition cursor-pointer"
+                        aria-label={`Editar gasto ${item.reason || item.description || item.id}`}
+                        className="inline-flex cursor-pointer items-center justify-center rounded-lg bg-[#a86d43] p-1.5 text-white transition hover:bg-[#733a22]"
                       >
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
@@ -68,7 +69,8 @@ export default function ExpensesTable({ expenses, loading, formatCOP, onEdit, on
                         type="button"
                         onClick={() => onDelete(item)}
                         title="Eliminar gasto"
-                        className="p-1.5 rounded-lg border border-[#e2c6bc] text-[#733a22] hover:bg-rose-50 hover:text-rose-700 transition cursor-pointer"
+                        aria-label={`Eliminar gasto ${item.reason || item.description || item.id}`}
+                        className="inline-flex cursor-pointer items-center justify-center rounded-lg border border-rose-200 bg-rose-50 p-1.5 text-rose-700 transition hover:bg-rose-100"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>

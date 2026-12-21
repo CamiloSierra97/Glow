@@ -1,4 +1,4 @@
-import { Eye } from "lucide-react";
+import { Eye, Trash2 } from "lucide-react";
 import ConfirmDeleteModal from "../../../components/ConfirmDeleteModal";
 import PaginationBar from "../../../components/ui/PaginationBar";
 import { isNonRevenueOrderStatus } from "../../../lib/paymentRules";
@@ -500,10 +500,12 @@ export default function OrdersPageView({ page }) {
                               </button>
                               <button
                                 type="button"
-                                onClick={() => setOrderToDelete(order)}
-                                className="cursor-pointer rounded-lg border border-rose-200 bg-white px-2.5 py-1 text-xs font-semibold text-rose-700 transition hover:bg-rose-50"
+                                onClick={() => onRequestDelete(order)}
+                                title="Eliminar pedido"
+                                aria-label={`Eliminar pedido ${order.wc_order_number || order.id}`}
+                                className="inline-flex cursor-pointer items-center justify-center rounded-lg border border-rose-200 p-1.5 text-rose-700 transition hover:bg-rose-50"
                               >
-                                Eliminar
+                                <Trash2 className="h-4 w-4" />
                               </button>
                             </div>
                           </td>

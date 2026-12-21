@@ -1,3 +1,4 @@
+import { Eye, Pencil, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { hasIncompleteCustomerData, isMissingValue } from "./customerHelpers";
 import GlowLoader from "../../components/ui/GlowLoader";
@@ -279,24 +280,33 @@ export default function CustomersTable({
                         <button
                           type="button"
                           onClick={() => onSelectCustomer(customer)}
-                          className="cursor-pointer rounded-lg border border-[#e2c6bc] bg-[#ffffff] px-2.5 py-1.5 text-xs font-semibold text-[#733a22] transition hover:bg-[#e2c6bc]/30"
+                          title="Ver cliente"
+                          aria-label={`Ver ${customer.full_name ?? "cliente"}`}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#e2c6bc] bg-[#ffffff] px-2.5 py-1.5 text-xs font-semibold text-[#733a22] transition hover:bg-[#e2c6bc]/30"
                         >
+                          <Eye className="h-3.5 w-3.5" />
                           Ver
                         </button>
+
                         <button
                           type="button"
                           onClick={() => onEditCustomer(customer)}
-                          className="cursor-pointer rounded-lg bg-[#a86d43] px-2.5 py-1.5 text-xs font-semibold text-[#ffffff] transition hover:bg-[#733a22]"
+                          title="Editar cliente"
+                          aria-label={`Editar ${customer.full_name ?? "cliente"}`}
+                          className="inline-flex cursor-pointer items-center justify-center rounded-lg bg-[#a86d43] p-1.5 text-[#ffffff] transition hover:bg-[#733a22]"
                         >
-                          Editar
+                          <Pencil className="h-4 w-4" />
                         </button>
+
                         {typeof onDeleteCustomer === "function" && (
                           <button
                             type="button"
                             onClick={() => onDeleteCustomer(customer)}
-                            className="cursor-pointer rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100"
+                            title="Eliminar cliente"
+                            aria-label={`Eliminar ${customer.full_name ?? "cliente"}`}
+                            className="inline-flex cursor-pointer items-center justify-center rounded-lg border border-rose-200 bg-rose-50 p-1.5 text-rose-700 transition hover:bg-rose-100"
                           >
-                            Eliminar
+                            <Trash2 className="h-4 w-4" />
                           </button>
                         )}
                       </div>
