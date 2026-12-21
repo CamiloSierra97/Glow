@@ -500,7 +500,7 @@ export default function OrdersPageView({ page }) {
                               </button>
                               <button
                                 type="button"
-                                onClick={() => onRequestDelete(order)}
+                                onClick={() => setOrderToDelete(order)}
                                 title="Eliminar pedido"
                                 aria-label={`Eliminar pedido ${order.wc_order_number || order.id}`}
                                 className="inline-flex cursor-pointer items-center justify-center rounded-lg border border-rose-200 p-1.5 text-rose-700 transition hover:bg-rose-50"

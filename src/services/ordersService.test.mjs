@@ -4,10 +4,19 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-const paymentRulesUrl = pathToFileURL(path.resolve("src/lib/paymentRules.js")).href;
-const validationUrl = pathToFileURL(path.resolve("src/services/dataValidation.js")).href;
-const serviceErrorsUrl = pathToFileURL(path.resolve("src/services/serviceErrors.js")).href;
-const rawServiceCode = fs.readFileSync(path.resolve("src/services/ordersService.js"), "utf8");
+const paymentRulesUrl = pathToFileURL(
+  path.resolve("src/lib/paymentRules.js"),
+).href;
+const validationUrl = pathToFileURL(
+  path.resolve("src/services/dataValidation.js"),
+).href;
+const serviceErrorsUrl = pathToFileURL(
+  path.resolve("src/services/serviceErrors.js"),
+).href;
+const rawServiceCode = fs.readFileSync(
+  path.resolve("src/services/ordersService.js"),
+  "utf8",
+);
 
 function setMockRest(handler) {
   globalThis.__MOCK_REST_HANDLER__ = handler;
@@ -51,7 +60,10 @@ test("getOrders filtra no eliminados y ordena por fecha", async () => {
 
   assert.equal(captured.url, "/orders");
   assert.equal(captured.config.params.deleted, "eq.false");
-  assert.equal(captured.config.params.order, "order_date.desc,created_at.desc");
+  assert.equal(
+    captured.config.params.order,
+    "order_date.desc,created_at.desc",
+  );
   assert.equal(rows.length, 1);
   assert.equal(rows[0].id, "ord-1");
 });
@@ -61,7 +73,9 @@ test("getOrderItems carga datos de producto para el detalle de pedido", async ()
   setMockRest({
     async get(url, config) {
       captured = { url, config };
-      return { data: [{ id: "line-1", quantity: 2, products: { name: "Crema" } }] };
+      return {
+        data: [{ id: "line-1", quantity: 2, products: { name: "Crema" } }],
+      };
     },
   });
 
@@ -69,8 +83,14 @@ test("getOrderItems carga datos de producto para el detalle de pedido", async ()
   const items = await getOrderItems("70000000-0000-4000-8000-000000000022");
 
   assert.equal(captured.url, "/order_items");
-  assert.equal(captured.config.params.order_id, "eq.70000000-0000-4000-8000-000000000022");
-  assert.match(captured.config.params.select, /products\(id,name,variant_name,sku/);
+  assert.equal(
+    captured.config.params.order_id,
+    "eq.70000000-0000-4000-8000-000000000022",
+  );
+  assert.match(
+    captured.config.params.select,
+    /products\(id,name,variant_name,sku/,
+  );
   assert.equal(items[0].products.name, "Crema");
 });
 
@@ -99,11 +119,18 @@ test("createOrder calcula financieros y usa on_conflict cuando hay wc_order_numb
 
   assert.equal(calls[0].config.params.on_conflict, "wc_order_number");
   assert.equal(calls[0].body.wc_order_number, 1042);
-  assert.equal(calls[0].body.customer_id, "70000000-0000-4000-8000-000000000014");
-  assert.equal(calls[0].body.supplier_id, null);
+  assert.equal(
+    calls[0].body.customer_id,
+    "70000000-0000-4000-8000-000000000014",
+  );
+  assert.equal(calls[0].body.supplier_id, undefined);
+  assert.equal("supplier_id" in calls[0].body, false);
   assert.equal(calls[0].body.shipping_cost, 5000);
   assert.equal(calls[0].body.discount_amount, 2000);
-  assert.match(calls[0].config.headers.Prefer, /resolution=ignore-duplicates/);
+  assert.match(
+    calls[0].config.headers.Prefer,
+    /resolution=ignore-duplicates/,
+  );
   assert.equal(wcCreated.gateway_fee, 3330);
   assert.equal(wcCreated.net_amount, 96670);
   assert.equal(wcCreated.total_amount, 100000);
@@ -273,6 +300,7 @@ test("createOrderWithItems normaliza números y rechaza ítems inválidos", asyn
 
 test("updateOrderStatus marca payout_status en 'No aplica' al cancelar", async () => {
   const orderId = "70000000-0000-4000-8000-000000000022";
+  const deleteId = "70000000-0000-4000-8000-000000000029";
   const rpcCalls = [];
   const patches = [];
   setMockRest({
@@ -290,7 +318,7 @@ test("updateOrderStatus marca payout_status en 'No aplica' al cancelar", async (
     },
     async patch(url, body, config) {
       patches.push({ url, body, config });
-      return { data: [{ id: orderId, ...body }] };
+      return { data: [{ id: deleteId, ...body }] };
     },
   });
 
@@ -348,9 +376,9 @@ test("updateOrderStatus marca payout_status en 'No aplica' al cancelar", async (
   });
   assert.equal(reactivated.net_amount, 194000);
 
-  const deleted = await deleteOrder("ord-9");
+  const deleted = await deleteOrder(deleteId);
   assert.deepEqual(patches[0].body, { deleted: true });
-  assert.equal(deleted.id, orderId);
+  assert.equal(deleted.id, deleteId);
 });
 
 test("updateOrderStatus conserva el neto calculado al cancelar", async () => {
@@ -359,7 +387,13 @@ test("updateOrderStatus conserva el neto calculado al cancelar", async () => {
     async post(_url, body) {
       capturedRpc = body;
       return {
-        data: [{ id: body.p_order_id, status: body.p_status, ...body.p_financials }],
+        data: [
+          {
+            id: body.p_order_id,
+            status: body.p_status,
+            ...body.p_financials,
+          },
+        ],
       };
     },
   });
@@ -401,14 +435,18 @@ test("updateOrderStatus recalcula finanzas al reactivar una devolución como ent
   });
 
   const { updateOrderStatus } = await loadOrdersService();
-  const updated = await updateOrderStatus("70000000-0000-4000-8000-000000000022", "Entregado", {
-    status: "Devolución",
-    total_amount: 120000,
-    payment_method: "TarjetaCredito",
-    order_date: "2026-12-07",
-    payout_status: "No aplica",
-    payout_date: null,
-  });
+  const updated = await updateOrderStatus(
+    "70000000-0000-4000-8000-000000000022",
+    "Entregado",
+    {
+      status: "Devolución",
+      total_amount: 120000,
+      payment_method: "TarjetaCredito",
+      order_date: "2026-12-07",
+      payout_status: "No aplica",
+      payout_date: null,
+    },
+  );
 
   assert.equal(capturedRpc.url, "/rpc/update_order_status_atomic");
   assert.equal(capturedRpc.body.p_status, "Entregado");
@@ -440,14 +478,18 @@ test("updateOrderStatus recalcula finanzas al reactivar un pedido cancelado como
   });
 
   const { updateOrderStatus } = await loadOrdersService();
-  const updated = await updateOrderStatus("70000000-0000-4000-8000-000000000022", "Pagado", {
-    status: "Cancelado",
-    total_amount: 80000,
-    payment_method: "Nequi",
-    order_date: "2026-12-09",
-    payout_status: "No aplica",
-    payout_date: null,
-  });
+  const updated = await updateOrderStatus(
+    "70000000-0000-4000-8000-000000000022",
+    "Pagado",
+    {
+      status: "Cancelado",
+      total_amount: 80000,
+      payment_method: "Nequi",
+      order_date: "2026-12-09",
+      payout_status: "No aplica",
+      payout_date: null,
+    },
+  );
 
   assert.equal(capturedRpc.p_status, "Pagado");
   assert.deepEqual(capturedRpc.p_financials, {
@@ -478,14 +520,18 @@ test("updateOrderStatus conserva fecha de pago previa válida al reactivar un pe
   });
 
   const { updateOrderStatus } = await loadOrdersService();
-  await updateOrderStatus("70000000-0000-4000-8000-000000000022", "Pagado", {
-    status: "Cancelado",
-    total_amount: 50000,
-    payment_method: "Transferencia",
-    order_date: "2026-12-01",
-    payout_status: "Recibido",
-    payout_date: "2026-12-03",
-  });
+  await updateOrderStatus(
+    "70000000-0000-4000-8000-000000000022",
+    "Pagado",
+    {
+      status: "Cancelado",
+      total_amount: 50000,
+      payment_method: "Transferencia",
+      order_date: "2026-12-01",
+      payout_status: "Recibido",
+      payout_date: "2026-12-03",
+    },
+  );
 
   assert.equal(capturedRpc.p_financials.payout_date, "2026-12-03");
 });
@@ -572,7 +618,10 @@ test("updateOrderPaymentMethod recalcula neto y recaudo sin cambiar el estado de
   });
 
   const { updateOrderPaymentMethod } = await loadOrdersService();
-  const updated = await updateOrderPaymentMethod("70000000-0000-4000-8000-000000000022", "PSE");
+  const updated = await updateOrderPaymentMethod(
+    "70000000-0000-4000-8000-000000000022",
+    "PSE",
+  );
 
   assert.deepEqual(capturedPatch, {
     payment_method: "PSE",
@@ -623,14 +672,22 @@ test("updateOrderPaymentMethod pide confirmación si el recaudo ya figura como r
 
   const { updateOrderPaymentMethod } = await loadOrdersService();
   await assert.rejects(
-    () => updateOrderPaymentMethod("70000000-0000-4000-8000-000000000022", "Sistecredito"),
+    () =>
+      updateOrderPaymentMethod(
+        "70000000-0000-4000-8000-000000000022",
+        "Sistecredito",
+      ),
     /recaudo ya figura como recibido.*Confirma el cambio/,
   );
   assert.equal(patchCount, 0);
 
-  await updateOrderPaymentMethod("70000000-0000-4000-8000-000000000022", "Sistecredito", {
-    confirmReceivedChange: true,
-  });
+  await updateOrderPaymentMethod(
+    "70000000-0000-4000-8000-000000000022",
+    "Sistecredito",
+    {
+      confirmReceivedChange: true,
+    },
+  );
   assert.equal(patchCount, 1);
   assert.equal(capturedPatch.gateway_fee, 3000);
   assert.equal(capturedPatch.net_amount, 97000);
@@ -666,9 +723,13 @@ test("updateOrderPaymentMethod bloquea pedidos ya conciliados en caja", async ()
   const { updateOrderPaymentMethod } = await loadOrdersService();
   await assert.rejects(
     () =>
-      updateOrderPaymentMethod("70000000-0000-4000-8000-000000000022", "PSE", {
-        confirmReceivedChange: true,
-      }),
+      updateOrderPaymentMethod(
+        "70000000-0000-4000-8000-000000000022",
+        "PSE",
+        {
+          confirmReceivedChange: true,
+        },
+      ),
     /ya está conciliado en caja/,
   );
   assert.equal(patchCount, 0);
@@ -696,7 +757,8 @@ test("updateOrderStatus falla si Supabase no devuelve una fila actualizada", asy
 
   const { updateOrderStatus } = await loadOrdersService();
   await assert.rejects(
-    () => updateOrderStatus("70000000-0000-4000-8000-000000000022", "Enviado"),
+    () =>
+      updateOrderStatus("70000000-0000-4000-8000-000000000022", "Enviado"),
     /Supabase no confirmó el cambio de estado/,
   );
 });

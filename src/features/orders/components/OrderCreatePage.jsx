@@ -1,5 +1,17 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, Copy, MapPin, Minus, Plus, Search, X } from "lucide-react";
+import {
+  CheckCircle2,
+  ChevronDown,
+  Copy,
+  ExternalLink,
+  ListOrdered,
+  MapPin,
+  Minus,
+  Plus,
+  RotateCcw,
+  Search,
+  X,
+} from "lucide-react";
 import {
   CHANNELS,
   ORDER_STATUSES,
@@ -93,6 +105,9 @@ export default function OrderCreatePage({ form }) {
     setNotes,
     createdOrderReceipt,
     clearOrderReceipt,
+    onOpenCreatedOrder,
+    onCreateAnotherOrder,
+    onGoToOrders,
   } = form;
 
   const selectedProduct = useMemo(
@@ -184,45 +199,104 @@ export default function OrderCreatePage({ form }) {
     };
   }, [productOptionsOpen]);
 
+  const handleCloseReceipt = () => {
+    setCopiedReceipt(false);
+    clearOrderReceipt?.();
+  };
+
+  const handleGoToOrderDetail = () => {
+    const orderId = createdOrderReceipt?.order_id || createdOrderReceipt?.id;
+    handleCloseReceipt();
+    if (typeof onOpenCreatedOrder === "function" && orderId) {
+      onOpenCreatedOrder(orderId);
+      return;
+    }
+    if (orderId) {
+      window.location.hash = `orders/${encodeURIComponent(orderId)}`;
+    }
+    setIsCreateOpen(false);
+  };
+
+  const handleCreateAnother = () => {
+    handleCloseReceipt();
+    if (typeof onCreateAnotherOrder === "function") {
+      onCreateAnotherOrder();
+      return;
+    }
+    setIsCreateOpen(true);
+  };
+
+  const handleGoToOrdersList = () => {
+    handleCloseReceipt();
+    if (typeof onGoToOrders === "function") {
+      onGoToOrders();
+      return;
+    }
+    setIsCreateOpen(false);
+  };
+
   const receiptModal = createdOrderReceipt ? (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#222222]/55 p-4 backdrop-blur-[1px]"
       data-component="order-receipt-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="order-receipt-title"
     >
-      <div className="w-full max-w-md space-y-4 rounded-2xl border border-[#e2c6bc] bg-white p-5 text-[#222222] shadow-xl">
-        <div className="flex items-start justify-between border-b border-[#e2c6bc]/70 pb-3">
-          <div>
-            <h3 className="text-base font-bold text-[#222222]">Resumen del pedido</h3>
-            <p className="text-xs text-[#733a22]/80">
-              Fecha: {createdOrderReceipt.order_date} · {createdOrderReceipt.payment_method}
-            </p>
+      <div className="w-full max-w-md space-y-4 rounded-2xl border border-[#e2c6bc] bg-white p-5 text-[#222222] shadow-2xl">
+        <div className="flex items-start justify-between gap-3 border-b border-[#e2c6bc]/70 pb-3">
+          <div className="flex items-start gap-2.5">
+            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 id="order-receipt-title" className="text-base font-bold text-[#222222]">
+                  Pedido creado
+                </h3>
+                {(createdOrderReceipt.order_number || createdOrderReceipt.order_id) && (
+                  <span className="rounded-full bg-[#e2c6bc]/50 px-2 py-0.5 text-[11px] font-semibold text-[#733a22]">
+                    #{createdOrderReceipt.order_number || String(createdOrderReceipt.order_id).slice(0, 8)}
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-[#733a22]/80">
+                {createdOrderReceipt.order_date} · {createdOrderReceipt.payment_method}
+                {createdOrderReceipt.channel ? ` · ${createdOrderReceipt.channel}` : ""}
+              </p>
+            </div>
           </div>
           <button
             type="button"
-            onClick={() => {
-              setCopiedReceipt(false);
-              clearOrderReceipt?.();
-            }}
-            className="cursor-pointer rounded-lg px-2 py-1 text-xs font-semibold text-[#733a22] hover:bg-[#e2c6bc]/20"
+            onClick={handleCloseReceipt}
+            aria-label="Cerrar resumen"
+            className="cursor-pointer rounded-lg p-1 text-[#733a22] hover:bg-[#e2c6bc]/20"
           >
-            Cerrar
+            <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="space-y-0.5 text-xs">
+        <div className="space-y-0.5 rounded-xl bg-[#f2f2f2]/55 px-3 py-2 text-xs">
           <p className="font-semibold text-[#222222]">{createdOrderReceipt.customer_name}</p>
-          {(createdOrderReceipt.customer_phone || createdOrderReceipt.customer_city) && (
-            <p className="text-[#733a22]/80">
-              {[createdOrderReceipt.customer_phone, createdOrderReceipt.customer_city]
-                .filter(Boolean)
-                .join(" · ")}
-            </p>
-          )}
+          {(createdOrderReceipt.customer_phone ||
+            createdOrderReceipt.customer_city ||
+            createdOrderReceipt.customer_address) && (
+              <p className="text-[#733a22]/85">
+                {[
+                  createdOrderReceipt.customer_phone,
+                  createdOrderReceipt.customer_city,
+                  createdOrderReceipt.customer_address,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            )}
         </div>
 
-        <div className="divide-y divide-[#e2c6bc]/60 rounded-xl border border-[#e2c6bc]/70 bg-[#f2f2f2]/40 px-3 text-xs">
-          {createdOrderReceipt.items.map((item, idx) => (
-            <div key={idx} className="flex items-center justify-between gap-2 py-2">
+        <div className="max-h-56 divide-y divide-[#e2c6bc]/60 overflow-y-auto rounded-xl border border-[#e2c6bc]/70 bg-[#f2f2f2]/35 px-3 text-xs">
+          {(createdOrderReceipt.items || []).map((item, idx) => (
+            <div
+              key={item.id || item.product_id || `${item.label}-${idx}`}
+              className="flex items-center justify-between gap-2 py-2"
+            >
               <span className="font-medium text-[#222222]">
                 {item.quantity}× {item.label}
               </span>
@@ -233,19 +307,42 @@ export default function OrderCreatePage({ form }) {
           ))}
         </div>
 
-        <div className="flex items-center justify-between border-t border-[#e2c6bc] pt-3 text-sm font-bold text-[#222222]">
-          <span>Total</span>
-          <span>{formatCOP(createdOrderReceipt.total_amount)}</span>
+        <div className="space-y-1 border-t border-[#e2c6bc] pt-3 text-xs">
+          <div className="flex items-center justify-between text-sm font-bold text-[#222222]">
+            <span>Total a cobrar</span>
+            <span>{formatCOP(createdOrderReceipt.total_amount)}</span>
+          </div>
+          {createdOrderReceipt.net_amount !== undefined && (
+            <div className="flex items-center justify-between text-[11px] text-[#733a22]/80">
+              <span>Neto estimado</span>
+              <span className="font-semibold text-emerald-800">
+                {formatCOP(createdOrderReceipt.net_amount)}
+              </span>
+            </div>
+          )}
         </div>
 
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
           <button
             type="button"
             onClick={async () => {
               const lines = [
-                `Pedido (${createdOrderReceipt.order_date})`,
+                `Pedido creado (${createdOrderReceipt.order_date})`,
                 `Cliente: ${createdOrderReceipt.customer_name}`,
-                ...createdOrderReceipt.items.map(
+                ...(createdOrderReceipt.customer_phone
+                  ? [`Tel: ${createdOrderReceipt.customer_phone}`]
+                  : []),
+                ...(createdOrderReceipt.customer_city || createdOrderReceipt.customer_address
+                  ? [
+                    `Entrega: ${[
+                      createdOrderReceipt.customer_city,
+                      createdOrderReceipt.customer_address,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}`,
+                  ]
+                  : []),
+                ...(createdOrderReceipt.items || []).map(
                   (i) => `- ${i.quantity}× ${i.label}: ${formatCOP(i.subtotal)}`,
                 ),
                 `Total: ${formatCOP(createdOrderReceipt.total_amount)}`,
@@ -257,20 +354,38 @@ export default function OrderCreatePage({ form }) {
                 setCopiedReceipt(false);
               }
             }}
-            className="cursor-pointer rounded-xl border border-[#e2c6bc] px-3.5 py-2 text-xs font-semibold text-[#733a22] hover:bg-[#e2c6bc]/20"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#e2c6bc] px-3 py-2 text-xs font-semibold text-[#733a22] hover:bg-[#e2c6bc]/20"
           >
+            <Copy className="h-3.5 w-3.5" />
             {copiedReceipt ? "Copiado" : "Copiar texto"}
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              setCopiedReceipt(false);
-              clearOrderReceipt?.();
-            }}
-            className="cursor-pointer rounded-xl bg-[#a86d43] px-4 py-2 text-xs font-semibold text-white hover:bg-[#733a22]"
-          >
-            Listo
-          </button>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleCreateAnother}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#e2c6bc] bg-white px-3 py-2 text-xs font-semibold text-[#733a22] hover:bg-[#e2c6bc]/20"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Otro pedido
+            </button>
+            <button
+              type="button"
+              onClick={handleGoToOrdersList}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/70 px-3 py-2 text-xs font-semibold text-[#222222] hover:bg-[#e2c6bc]/35"
+            >
+              <ListOrdered className="h-3.5 w-3.5" />
+              Pedidos
+            </button>
+            <button
+              type="button"
+              onClick={handleGoToOrderDetail}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-linear-to-r from-[#a86d43] to-[#733a22] px-3.5 py-2 text-xs font-semibold text-white hover:opacity-95"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              Ver pedido
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -395,7 +510,6 @@ export default function OrderCreatePage({ form }) {
     return details.length > 0 ? details.join(" · ") : `Registro ${String(customer.id).slice(0, 8)}`;
   };
 
-
   return (
     <>
       {receiptModal}
@@ -449,8 +563,8 @@ export default function OrderCreatePage({ form }) {
                       if (customerMode !== "search") startCustomerSearch();
                     }}
                     className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition ${customerMode === "search"
-                      ? "bg-white text-[#733a22] shadow-sm"
-                      : "text-[#733a22]/75 hover:text-[#733a22]"
+                        ? "bg-white text-[#733a22] shadow-sm"
+                        : "text-[#733a22]/75 hover:text-[#733a22]"
                       }`}
                   >
                     Buscar cliente
@@ -465,8 +579,8 @@ export default function OrderCreatePage({ form }) {
                       }
                     }}
                     className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition ${customerMode === "new"
-                      ? "bg-white text-[#733a22] shadow-sm"
-                      : "text-[#733a22]/75 hover:text-[#733a22]"
+                        ? "bg-white text-[#733a22] shadow-sm"
+                        : "text-[#733a22]/75 hover:text-[#733a22]"
                       }`}
                   >
                     + Nuevo cliente
@@ -719,8 +833,8 @@ export default function OrderCreatePage({ form }) {
                       setProductOptionsOpen(true);
                     }}
                     className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${selectedBrandFilter === "TODAS"
-                      ? "bg-[#733a22] text-white"
-                      : "border border-[#e2c6bc] bg-white text-[#733a22] hover:bg-[#e2c6bc]/25"
+                        ? "bg-[#733a22] text-white"
+                        : "border border-[#e2c6bc] bg-white text-[#733a22] hover:bg-[#e2c6bc]/25"
                       }`}
                   >
                     Todas ({products.length})
@@ -735,8 +849,8 @@ export default function OrderCreatePage({ form }) {
                         setProductOptionsOpen(true);
                       }}
                       className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${selectedBrandFilter === b.name
-                        ? "bg-[#733a22] text-white"
-                        : "border border-[#e2c6bc] bg-white text-[#733a22] hover:bg-[#e2c6bc]/25"
+                          ? "bg-[#733a22] text-white"
+                          : "border border-[#e2c6bc] bg-white text-[#733a22] hover:bg-[#e2c6bc]/25"
                         }`}
                     >
                       {b.name} ({b.count})
@@ -838,10 +952,10 @@ export default function OrderCreatePage({ form }) {
                                 onMouseEnter={() => setActiveProductIndex(index)}
                                 onClick={() => chooseProduct(product)}
                                 className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-xs transition ${product.id === selectedProductId
-                                  ? "bg-[#e2c6bc]/45 text-[#222222]"
-                                  : activeProductIndex === index
-                                    ? "bg-[#e2c6bc]/35 text-[#222222]"
-                                    : "text-[#222222] hover:bg-[#e2c6bc]/25"
+                                    ? "bg-[#e2c6bc]/45 text-[#222222]"
+                                    : activeProductIndex === index
+                                      ? "bg-[#e2c6bc]/35 text-[#222222]"
+                                      : "text-[#222222] hover:bg-[#e2c6bc]/25"
                                   }`}
                               >
                                 <span className="min-w-0">
@@ -962,7 +1076,8 @@ export default function OrderCreatePage({ form }) {
                       const totalInDraft = orderItemsDraft
                         .filter((row) => row.product_id === item.product_id)
                         .reduce((acc, row) => acc + Number(row.quantity || 0), 0);
-                      const atStockLimit = hasKnownStock && (productStock <= 0 || totalInDraft >= productStock);
+                      const atStockLimit =
+                        hasKnownStock && (productStock <= 0 || totalInDraft >= productStock);
 
                       return (
                         <div
@@ -1184,7 +1299,7 @@ export default function OrderCreatePage({ form }) {
                   <button
                     type="button"
                     onClick={() => setIsCreateOpen(false)}
-                    className="cursor-pointer rounded-xl border border-[#e2c6bc] px-4 py-2 teñxt-xs font-semibold text-[#733a22]"
+                    className="cursor-pointer rounded-xl border border-[#e2c6bc] px-4 py-2 text-xs font-semibold text-[#733a22]"
                   >
                     Cancelar
                   </button>

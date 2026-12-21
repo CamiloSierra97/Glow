@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { createOrder } from "../../../services/ordersService";
+import { createOrderWithItems } from "../../../services/ordersService";
 import { createCustomer } from "../../../services/customersService";
 import { toFiniteNumber } from "../../../services/dataValidation";
 import {
@@ -36,6 +36,26 @@ function createDraftRow(product, quantity = 1) {
       field: "El costo unitario",
     }),
   };
+}
+
+function extractSubmissionError(err, fallback = "No se pudo guardar el pedido.") {
+  const details =
+    err?.details ||
+    err?.response?.data?.details ||
+    err?.cause?.response?.data?.details ||
+    "";
+  const hint =
+    err?.hint ||
+    err?.response?.data?.hint ||
+    err?.cause?.response?.data?.hint ||
+    "";
+  const baseMessage =
+    err?.response?.data?.message ||
+    err?.message ||
+    fallback;
+
+  const extras = [details, hint].filter(Boolean).join(" — ");
+  return extras ? `${baseMessage} (${extras})` : baseMessage;
 }
 
 export default function useOrderCreation({
@@ -171,7 +191,7 @@ export default function useOrderCreation({
         .filter((row) => row.product_id === item.product_id)
         .reduce((acc, row) => acc + Number(row.quantity || 0), 0);
 
-      if (Number.isFinite(stock) && stock <= 0 || totalInDraft + 1 > stock) {
+      if ((Number.isFinite(stock) && stock <= 0) || totalInDraft + 1 > stock) {
         setFormError(
           stock <= 0
             ? `No puedes duplicar ${item.label}: no tiene stock disponible (Stock: 0).`
@@ -220,7 +240,7 @@ export default function useOrderCreation({
         )
         .reduce((acc, row) => acc + Number(row.quantity || 0), 0);
 
-      if (Number.isFinite(stock) && stock <= 0 || otherRowsQty + normalizedQty > stock) {
+      if ((Number.isFinite(stock) && stock <= 0) || otherRowsQty + normalizedQty > stock) {
         setFormError(
           stock <= 0
             ? `No puedes actualizar la cantidad de ${item.label}: no tiene stock disponible (Stock: 0).`
@@ -320,25 +340,12 @@ export default function useOrderCreation({
       return;
     }
 
-    let resolvedCustomer = selectedCustomer;
-    const cleanCity = customerCity.trim() || null;
-    const cleanAddress = customerAddress.trim() || null;
+    if (customerMode === "new" && !newCustomerName.trim()) {
+      setFormError("Ingresa el nombre completo del nuevo cliente.");
+      return;
+    }
 
-    if (customerMode === "new") {
-      const cleanName = newCustomerName.trim();
-      if (!cleanName) {
-        setFormError("Ingresa el nombre completo del nuevo cliente.");
-        return;
-      }
-      resolvedCustomer = await createCustomer({
-        full_name: cleanName,
-        document_id: newCustomerDoc.trim() || null,
-        phone: newCustomerPhone.trim() || null,
-        email: newCustomerEmail.trim() || null,
-        city: cleanCity,
-        address: cleanAddress,
-      });
-    } else if (!resolvedCustomer?.id) {
+    if (customerMode !== "new" && !selectedCustomer?.id) {
       setFormError("Selecciona un cliente existente o cambia a '+ Nuevo cliente'.");
       return;
     }
@@ -360,33 +367,50 @@ export default function useOrderCreation({
     }
     const consolidatedItems = Array.from(consolidatedMap.values());
 
+    const cleanCity = customerCity.trim() || null;
+    const cleanAddress = customerAddress.trim() || null;
     const autoNotes =
       notes.trim() ||
       consolidatedItems.map((i) => `${i.quantity}× ${i.label}`).join(", ");
 
     setSaving(true);
     try {
-      const created = await createOrder({
+      let resolvedCustomer = selectedCustomer;
+
+      if (customerMode === "new") {
+        resolvedCustomer = await createCustomer({
+          full_name: newCustomerName.trim(),
+          document_id: newCustomerDoc.trim() || null,
+          phone: newCustomerPhone.trim() || null,
+          email: newCustomerEmail.trim() || null,
+          city: cleanCity,
+          address: cleanAddress,
+        });
+      }
+
+      const orderPayload = {
         customer_id: resolvedCustomer.id,
         order_date: orderDate,
         channel,
         status,
         payment_method: paymentMethod,
         total_amount: effectiveTotal,
-        customer_city: cleanCity,
-        customer_address: cleanAddress,
-        customer_location: customerLocation,
         notes: autoNotes,
-        items: consolidatedItems.map(({ product_id, quantity, unit_price, unit_cost }) => ({
+      };
+
+      const orderItems = consolidatedItems.map(
+        ({ product_id, quantity, unit_price, unit_cost }) => ({
           product_id,
           quantity,
           unit_price,
           unit_cost,
-        })),
-      });
+        }),
+      );
+
+      const created = await createOrderWithItems(orderPayload, orderItems);
 
       setCreatedOrderReceipt({
-        id: created?.id,
+        id: created?.id ?? created?.order_id ?? null,
         order_date: orderDate,
         payment_method: paymentMethod,
         customer_name: resolvedCustomer.full_name,
@@ -402,11 +426,14 @@ export default function useOrderCreation({
 
       resetForm();
       setIsCreateOpen(false);
-      await loadData();
+
+      try {
+        await loadData();
+      } catch (refreshErr) {
+        console.warn("[useOrderCreation] Pedido guardado, pero falló recargar lista:", refreshErr);
+      }
     } catch (err) {
-      setFormError(
-        err?.response?.data?.message || err?.message || "No se pudo guardar el pedido.",
-      );
+      setFormError(extractSubmissionError(err));
     } finally {
       setSaving(false);
     }

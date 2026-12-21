@@ -8,13 +8,77 @@ import {
   toFiniteInteger,
   toFiniteNumber,
   toIsoDateOrNull,
-  toNullableInteger,
   toNullableUuid,
   toRequiredUuid,
 } from "./dataValidation";
 import { requestSupabase } from "./serviceErrors";
 
-function prepareOrderPayload(payload) {
+const ALLOWED_ORDER_COLUMNS = new Set([
+  "customer_id",
+  "order_date",
+  "channel",
+  "payment_method",
+  "shipping_company",
+  "tracking_number",
+  "shipping_cost",
+  "discount_amount",
+  "total_amount",
+  "status",
+  "notes",
+  "created_by",
+  "wc_order_number",
+  "external_ref",
+  "gateway_fee",
+  "net_amount",
+  "payout_status",
+  "payout_date",
+  "cash_inflow_id",
+  "expected_payout_date",
+  "deleted",
+]);
+
+function toNullableWcOrderNumber(value) {
+  if (value === null || value === undefined || value === "") return null;
+  if (typeof value === "number") {
+    if (!Number.isInteger(value) || value < 0) {
+      throw new TypeError(
+        "El número de pedido de WooCommerce debe ser un entero válido.",
+      );
+    }
+    return value;
+  }
+  const trimmed = String(value).trim();
+  if (!/^\d+$/.test(trimmed)) {
+    throw new TypeError(
+      "El número de pedido de WooCommerce debe ser un entero válido.",
+    );
+  }
+  const parsed = Number.parseInt(trimmed, 10);
+  if (!Number.isSafeInteger(parsed)) {
+    throw new TypeError(
+      "El número de pedido de WooCommerce debe ser un entero válido.",
+    );
+  }
+  return parsed;
+}
+
+function toNullableText(value) {
+  if (value === null || value === undefined) return null;
+  const trimmed = String(value).trim();
+  return trimmed ? trimmed : null;
+}
+
+function pickAllowedOrderColumns(order) {
+  const clean = {};
+  for (const [key, value] of Object.entries(order)) {
+    if (ALLOWED_ORDER_COLUMNS.has(key) && value !== undefined) {
+      clean[key] = value;
+    }
+  }
+  return clean;
+}
+
+function prepareOrderPayload(payload = {}) {
   const normalizedPayload = { ...payload };
   const uuidFields = {
     customer_id: "El cliente",
@@ -32,7 +96,9 @@ function prepareOrderPayload(payload) {
     min: 0,
     field: "El total del pedido",
   });
-  const orderDate = toIsoDateOrNull(payload.order_date) || new Date().toISOString().slice(0, 10);
+  const orderDate =
+    toIsoDateOrNull(payload.order_date) ||
+    new Date().toISOString().slice(0, 10);
   const financials = calculateOrderFinancials({
     totalAmount,
     paymentMethod: payload.payment_method,
@@ -42,24 +108,29 @@ function prepareOrderPayload(payload) {
   const isNonRevenue = isNonRevenueOrderStatus(payload.status);
   const gatewayFeeValue =
     isNonRevenue ||
-    payload.gateway_fee === undefined ||
-    payload.gateway_fee === null ||
-    payload.gateway_fee === ""
+      payload.gateway_fee === undefined ||
+      payload.gateway_fee === null ||
+      payload.gateway_fee === ""
       ? financials.gateway_fee
       : payload.gateway_fee;
   const hasNetAmount =
-    payload.net_amount !== undefined && payload.net_amount !== null && payload.net_amount !== "";
+    payload.net_amount !== undefined &&
+    payload.net_amount !== null &&
+    payload.net_amount !== "";
   const netAmountValue =
-    isNonRevenue || !hasNetAmount || (Number(payload.net_amount) === 0 && financials.net_amount > 0)
+    isNonRevenue ||
+      !hasNetAmount ||
+      (Number(payload.net_amount) === 0 && financials.net_amount > 0)
       ? financials.net_amount
       : payload.net_amount;
 
-  return {
+  const prepared = {
     ...normalizedPayload,
-    wc_order_number: toNullableInteger(payload.wc_order_number, {
-      min: 0,
-      field: "El número de pedido WC",
-    }),
+    wc_order_number: toNullableWcOrderNumber(payload.wc_order_number),
+    external_ref: toNullableText(payload.external_ref),
+    shipping_company: toNullableText(payload.shipping_company),
+    tracking_number: toNullableText(payload.tracking_number),
+    notes: toNullableText(payload.notes),
     total_amount: totalAmount,
     shipping_cost: toFiniteNumber(payload.shipping_cost, 0, {
       field: "El costo de envío",
@@ -82,16 +153,20 @@ function prepareOrderPayload(payload) {
     expected_payout_date: isNonRevenue
       ? null
       : toIsoDateOrNull(
-          payload.expected_payout_date !== undefined
-            ? payload.expected_payout_date
-            : financials.expected_payout_date,
-        ),
+        payload.expected_payout_date !== undefined
+          ? payload.expected_payout_date
+          : financials.expected_payout_date,
+      ),
     payout_date: isNonRevenue
       ? null
       : toIsoDateOrNull(
-          payload.payout_date !== undefined ? payload.payout_date : financials.payout_date,
-        ),
+        payload.payout_date !== undefined
+          ? payload.payout_date
+          : financials.payout_date,
+      ),
   };
+
+  return pickAllowedOrderColumns(prepared);
 }
 
 function normalizeOrderItem(item, index, { requireProductId = false } = {}) {
@@ -100,9 +175,8 @@ function normalizeOrderItem(item, index, { requireProductId = false } = {}) {
   }
 
   const normalized = {
-    ...item,
     quantity: toFiniteInteger(item.quantity, 0, {
-      min: 0,
+      min: 1,
       field: `La cantidad del producto ${index + 1}`,
     }),
     unit_price: toFiniteNumber(item.unit_price, 0, {
@@ -116,10 +190,16 @@ function normalizeOrderItem(item, index, { requireProductId = false } = {}) {
   };
 
   if (requireProductId || Object.hasOwn(item, "product_id")) {
-    normalized.product_id = toRequiredUuid(item.product_id, `El producto ${index + 1}`);
+    normalized.product_id = toRequiredUuid(
+      item.product_id,
+      `El producto ${index + 1}`,
+    );
   }
   if (Object.hasOwn(item, "order_id")) {
-    normalized.order_id = toRequiredUuid(item.order_id, `El pedido del producto ${index + 1}`);
+    normalized.order_id = toRequiredUuid(
+      item.order_id,
+      `El pedido del producto ${index + 1}`,
+    );
   }
 
   return normalized;
@@ -137,7 +217,8 @@ export async function getOrders() {
     () =>
       supabaseRest.get("/orders", {
         params: {
-          select: "*,customers(id,full_name,document_id,phone,email,city,address,notes)",
+          select:
+            "*,customers(id,full_name,document_id,phone,email,city,address,notes)",
           deleted: "eq.false",
           order: "order_date.desc,created_at.desc",
         },
@@ -165,6 +246,7 @@ export async function getOrderItems(orderId) {
 }
 
 export async function deleteOrder(id) {
+  const orderId = toRequiredUuid(id, "El pedido");
   const { data } = await requestSupabase(
     () =>
       supabaseRest.patch(
@@ -172,7 +254,7 @@ export async function deleteOrder(id) {
         { deleted: true },
         {
           params: {
-            id: `eq.${id}`,
+            id: `eq.${orderId}`,
           },
           headers: {
             Prefer: "return=representation",
@@ -187,7 +269,8 @@ export async function deleteOrder(id) {
 
 export async function createOrder(payload) {
   const body = prepareOrderPayload(payload);
-  const hasWcNumber = body.wc_order_number !== null;
+  const hasWcNumber =
+    body.wc_order_number !== null && body.wc_order_number !== undefined;
 
   const { data } = await requestSupabase(
     () =>
@@ -214,7 +297,8 @@ export async function updateOrderStatus(id, status, currentOrder = null) {
       () =>
         supabaseRest.get("/orders", {
           params: {
-            select: "id,status,total_amount,payment_method,order_date,payout_status,payout_date",
+            select:
+              "id,status,total_amount,payment_method,order_date,payout_status,payout_date",
             id: `eq.${orderId}`,
             limit: 1,
           },
@@ -223,7 +307,9 @@ export async function updateOrderStatus(id, status, currentOrder = null) {
     );
     orderForUpdate = Array.isArray(data) ? data[0] : data;
     if (!orderForUpdate?.id) {
-      throw new Error("No se encontró el pedido para recalcular sus valores financieros.");
+      throw new Error(
+        "No se encontró el pedido para recalcular sus valores financieros.",
+      );
     }
   }
 
@@ -257,7 +343,10 @@ export async function updateOrderStatus(id, status, currentOrder = null) {
     let payoutDate = financials.payout_date;
     if (isReactivating) {
       payoutDate = null;
-      if (orderForUpdate.payout_status === "Recibido" && orderForUpdate.payout_date) {
+      if (
+        orderForUpdate.payout_status === "Recibido" &&
+        orderForUpdate.payout_date
+      ) {
         try {
           payoutDate = toIsoDateOrNull(orderForUpdate.payout_date);
         } catch {
@@ -341,7 +430,9 @@ export async function updateOrderPaymentMethod(
   );
   const order = Array.isArray(orderData) ? orderData[0] : orderData;
   if (!order?.id) {
-    throw new Error("No se encontró el pedido para actualizar su método de pago.");
+    throw new Error(
+      "No se encontró el pedido para actualizar su método de pago.",
+    );
   }
   if (order.payment_method === nextPaymentMethod) return order;
   if (order.cash_inflow_id) {
@@ -407,7 +498,9 @@ export async function updateOrderPaymentMethod(
 
 export async function createOrderItems(orderId, items) {
   const normalizedOrderId = toRequiredUuid(orderId, "El pedido");
-  const normalizedItems = normalizeOrderItems(items, { requireProductId: true }).map((item) => ({
+  const normalizedItems = normalizeOrderItems(items, {
+    requireProductId: true,
+  }).map((item) => ({
     ...item,
     order_id: normalizedOrderId,
   }));
@@ -425,7 +518,9 @@ export async function createOrderItems(orderId, items) {
 
 export async function createOrderWithItems(payload, items = []) {
   const orderPayload = prepareOrderPayload(payload);
-  const normalizedItems = normalizeOrderItems(items, { requireProductId: true });
+  const normalizedItems = normalizeOrderItems(items, {
+    requireProductId: true,
+  });
 
   const { data } = await requestSupabase(
     () =>
