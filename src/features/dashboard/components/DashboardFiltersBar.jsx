@@ -38,7 +38,7 @@ export default function DashboardFiltersBar({
   resetLayout,
   loading,
   onRefresh,
-  onExportCsv,
+  onExportBackup,
   exportDisabled = false,
 }) {
   return (
@@ -46,10 +46,10 @@ export default function DashboardFiltersBar({
       className="rounded-2xl border border-[#e2c6bc] bg-white p-4 shadow-xs space-y-3"
       data-component="dashboard-filters"
     >
-      <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
-        {/* Selector de periodo temporal */}
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1 text-xs font-bold text-[#733a22] mr-1">
+      <div className="flex flex-col gap-3">
+        {/* Fila 1: Periodo */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="inline-flex items-center gap-1 text-xs font-bold text-[#733a22] mr-1 shrink-0">
             <Calendar className="w-3.5 h-3.5 text-[#a86d43]" />
             Periodo:
           </span>
@@ -67,7 +67,7 @@ export default function DashboardFiltersBar({
               data-period={key.toLowerCase()}
               type="button"
               onClick={() => setPeriodType(key)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
+              className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
                 periodType === key
                   ? "bg-[#733a22] text-white"
                   : "border border-[#e2c6bc] text-[#733a22] hover:bg-[#e2c6bc]/25"
@@ -143,73 +143,77 @@ export default function DashboardFiltersBar({
           )}
         </div>
 
-        {/* Filtros de marca, estado y acciones */}
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={selectedBrand}
-            data-filter="brand"
-            onChange={(e) => setSelectedBrand(e.target.value)}
-            className="border border-[#e2c6bc] rounded-xl px-3 py-1.5 text-xs font-medium text-[#222222] bg-white"
-          >
-            <option value="TODAS">Todas las marcas</option>
-            {availableBrands.map((b) => (
-              <option key={b} value={b}>
-                {b}
-              </option>
-            ))}
-          </select>
+        {/* Fila 2: Filtros secundarios + Acciones alineadas */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#e2c6bc]/40">
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={selectedBrand}
+              data-filter="brand"
+              onChange={(e) => setSelectedBrand(e.target.value)}
+              className="border border-[#e2c6bc] rounded-xl px-3 py-1.5 text-xs font-medium text-[#222222] bg-white"
+            >
+              <option value="TODAS">Todas las marcas</option>
+              {availableBrands.map((b) => (
+                <option key={b} value={b}>
+                  {b}
+                </option>
+              ))}
+            </select>
 
-          <select
-            value={selectedStatus}
-            data-filter="order-status"
-            onChange={(e) => setSelectedStatus(e.target.value)}
-            className="border border-[#e2c6bc] rounded-xl px-3 py-1.5 text-xs font-medium text-[#222222] bg-white"
-          >
-            <option value="TODOS">Todos los estados</option>
-            <option value="Pendiente">Pendiente</option>
-            <option value="Pagado">Pagado</option>
-            <option value="Enviado">Enviado</option>
-            <option value="Entregado">Entregado</option>
-            <option value="Cancelado">Cancelado</option>
-            <option value="Devolución">Devolución</option>
-          </select>
+            <select
+              value={selectedStatus}
+              data-filter="order-status"
+              onChange={(e) => setSelectedStatus(e.target.value)}
+              className="border border-[#e2c6bc] rounded-xl px-3 py-1.5 text-xs font-medium text-[#222222] bg-white"
+            >
+              <option value="TODOS">Todos los estados</option>
+              <option value="Pendiente">Pendiente</option>
+              <option value="Pagado">Pagado</option>
+              <option value="Enviado">Enviado</option>
+              <option value="Entregado">Entregado</option>
+              <option value="Cancelado">Cancelado</option>
+              <option value="Devolución">Devolución</option>
+            </select>
+          </div>
 
-          <button
-            data-role="export-dashboard-csv"
-            type="button"
-            disabled={exportDisabled || !onExportCsv}
-            onClick={onExportCsv}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#e2c6bc] text-[#733a22] hover:bg-[#e2c6bc]/25 text-xs font-semibold transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Exportar CSV
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              data-role="export-dashboard-backup"
+              type="button"
+              disabled={exportDisabled || !onExportBackup}
+              onClick={onExportBackup}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#e2c6bc] text-[#733a22] hover:bg-[#e2c6bc]/25 text-xs font-semibold transition cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Exportar BD (.xlsx)
+            </button>
 
-          <button
-            data-role="toggle-dashboard-edit"
-            type="button"
-            onClick={() => setEditMode((v) => !v)}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
-              editMode
-                ? "bg-[#a86d43] text-white"
-                : "border border-[#e2c6bc] text-[#733a22] hover:bg-[#e2c6bc]/25"
-            }`}
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-            {editMode ? "Listo (Editar cajas)" : "Editar / Ordenar"}
-          </button>
+            <button
+              data-role="toggle-dashboard-edit"
+              type="button"
+              onClick={() => setEditMode((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                editMode
+                  ? "bg-[#a86d43] text-white"
+                  : "border border-[#e2c6bc] text-[#733a22] hover:bg-[#e2c6bc]/25"
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              {editMode ? "Listo (Editar cajas)" : "Editar / Ordenar"}
+            </button>
 
-          <button
-            data-role="refresh-dashboard"
-            type="button"
-            onClick={onRefresh}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#733a22] hover:bg-[#5c2d19] text-white text-xs font-semibold cursor-pointer"
-          >
-            <RefreshCw
-              className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`}
-            />
-            Actualizar
-          </button>
+            <button
+              data-role="refresh-dashboard"
+              type="button"
+              onClick={onRefresh}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#733a22] hover:bg-[#5c2d19] text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`}
+              />
+              Actualizar
+            </button>
+          </div>
         </div>
       </div>
 

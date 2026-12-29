@@ -1,4 +1,11 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { GripVertical } from "lucide-react";
 import { supabaseRest } from "../../../lib/supabaseApi";
 import { getOrders } from "../../../services/ordersService";
@@ -18,6 +25,7 @@ import {
   matchesDateFilter,
   readStoredJSON,
 } from "../components/dashboardHelpers";
+import { exportFullDatabaseWorkbook } from "../components/dashboardExport";
 import DashboardFiltersBar from "../components/DashboardFiltersBar";
 import {
   DashboardDiscountsAndProfitKpis,
@@ -28,36 +36,44 @@ import DashboardRankingsSection from "../components/DashboardRankingsSection";
 import DashboardJoinsAndUtilsSection from "../components/DashboardJoinsAndUtilsSection";
 import GlowLoader from "../../../components/ui/GlowLoader";
 
-const DashboardChartsSection = lazy(() => import("../components/DashboardChartsSection"));
+const DashboardChartsSection = lazy(
+  () => import("../components/DashboardChartsSection"),
+);
 
 async function fetchDashboardDatasets() {
-  const [ordersData, productsData, expensesData, inflowsData, itemsRes, customersRes] =
-    await Promise.all([
-      getOrders(),
-      getProducts(),
-      getExpenses(),
-      getCashInflows(),
-      requestSupabase(
-        () =>
-          supabaseRest.get("/order_items", {
-            params: {
-              select:
-                "id,order_id,product_id,quantity,unit_price,unit_cost,products(id,name,variant_name,unit_price,unit_cost,brand_id,brands(id,name))",
-            },
-          }),
-        "No se pudieron cargar los productos de los pedidos.",
-      ),
-      requestSupabase(
-        () =>
-          supabaseRest.get("/customers", {
-            params: {
-              select: "id,full_name,phone,city",
-              deleted: "eq.false",
-            },
-          }),
-        "No se pudieron cargar los clientes.",
-      ),
-    ]);
+  const [
+    ordersData,
+    productsData,
+    expensesData,
+    inflowsData,
+    itemsRes,
+    customersRes,
+  ] = await Promise.all([
+    getOrders(),
+    getProducts(),
+    getExpenses(),
+    getCashInflows(),
+    requestSupabase(
+      () =>
+        supabaseRest.get("/order_items", {
+          params: {
+            select:
+              "id,order_id,product_id,quantity,unit_price,unit_cost,products(id,name,variant_name,unit_price,unit_cost,brand_id,brands(id,name))",
+          },
+        }),
+      "No se pudieron cargar los productos de los pedidos.",
+    ),
+    requestSupabase(
+      () =>
+        supabaseRest.get("/customers", {
+          params: {
+            select: "id,full_name,phone,city",
+            deleted: "eq.false",
+          },
+        }),
+      "No se pudieron cargar los clientes.",
+    ),
+  ]);
 
   return {
     orders: Array.isArray(ordersData) ? ordersData : [],
@@ -82,6 +98,7 @@ export default function DashboardPage({
   const [hasLoaded, setHasLoaded] = useState(false);
   const [dashboardVisible, setDashboardVisible] = useState(false);
   const [error, setError] = useState("");
+  const [exporting, setExporting] = useState(false);
 
   const [orders, setOrders] = useState([]);
   const [orderItems, setOrderItems] = useState([]);
@@ -140,7 +157,10 @@ export default function DashboardPage({
   }, [sectionOrder]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_VISIBILITY_KEY, JSON.stringify(visibleSections));
+    localStorage.setItem(
+      STORAGE_VISIBILITY_KEY,
+      JSON.stringify(visibleSections),
+    );
   }, [visibleSections]);
 
   useEffect(() => {
@@ -212,6 +232,38 @@ export default function DashboardPage({
     return () => cancelAnimationFrame(frame);
   }, [hasLoaded]);
 
+  const handleExportBackup = useCallback(() => {
+    if (exporting || !hasLoaded) return;
+    setExporting(true);
+    setError("");
+    try {
+      exportFullDatabaseWorkbook({
+        orders,
+        orderItems,
+        customers,
+        products,
+        expenses,
+        cashInflows,
+      });
+    } catch (err) {
+      console.error("Error exportando respaldo:", err);
+      setError(
+        err?.message || "No se pudo generar el archivo de respaldo (.xlsx).",
+      );
+    } finally {
+      setExporting(false);
+    }
+  }, [
+    exporting,
+    hasLoaded,
+    orders,
+    orderItems,
+    customers,
+    products,
+    expenses,
+    cashInflows,
+  ]);
+
   const availableYears = useMemo(() => {
     const years = new Set([todayISO.slice(0, 4)]);
     for (const o of orders) {
@@ -270,7 +322,15 @@ export default function DashboardPage({
       rangeFrom,
       rangeTo,
     }),
-    [periodType, dayValue, weekValue, monthValue, yearValue, rangeFrom, rangeTo],
+    [
+      periodType,
+      dayValue,
+      weekValue,
+      monthValue,
+      yearValue,
+      rangeFrom,
+      rangeTo,
+    ],
   );
 
   const filteredOrders = useMemo(() => {
@@ -280,7 +340,8 @@ export default function DashboardPage({
 
       const matchesStatus =
         selectedStatus === "TODOS" ||
-        String(order.status || "").toLowerCase() === selectedStatus.toLowerCase();
+        String(order.status || "").toLowerCase() ===
+          selectedStatus.toLowerCase();
       if (!matchesStatus) return false;
 
       if (selectedBrand === "TODAS") return true;
@@ -292,7 +353,14 @@ export default function DashboardPage({
         return bName === selectedBrand;
       });
     });
-  }, [orders, dateFilterConfig, selectedStatus, selectedBrand, itemsByOrder, productMap]);
+  }, [
+    orders,
+    dateFilterConfig,
+    selectedStatus,
+    selectedBrand,
+    itemsByOrder,
+    productMap,
+  ]);
 
   const metrics = useMemo(
     () =>
@@ -454,6 +522,8 @@ export default function DashboardPage({
         resetLayout={resetLayout}
         loading={loading}
         onRefresh={loadDashboardData}
+        onExportBackup={handleExportBackup}
+        exportDisabled={loading || !hasLoaded || exporting}
       />
 
       {error && hasLoaded && (
@@ -494,7 +564,9 @@ export default function DashboardPage({
         ) : (
           <div
             className={`space-y-6 motion-safe:transition-[opacity,transform] motion-safe:duration-300 motion-safe:ease-out ${
-              dashboardVisible ? "translate-y-0 opacity-100" : "translate-y-1 opacity-0"
+              dashboardVisible
+                ? "translate-y-0 opacity-100"
+                : "translate-y-1 opacity-0"
             }`}
             data-role="dashboard-sections"
           >
@@ -512,7 +584,9 @@ export default function DashboardPage({
                   onDrop={(e) => handleDrop(e, sectionId)}
                   onDragEnd={handleDragEnd}
                   className={`transition-all rounded-2xl ${
-                    isDragOver ? "ring-2 ring-[#a86d43] ring-offset-2 bg-[#e2c6bc]/15" : ""
+                    isDragOver
+                      ? "ring-2 ring-[#a86d43] ring-offset-2 bg-[#e2c6bc]/15"
+                      : ""
                   }`}
                 >
                   {editMode && (
