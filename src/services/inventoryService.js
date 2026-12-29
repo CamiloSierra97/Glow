@@ -1,5 +1,10 @@
 import { supabaseRest } from "../lib/supabaseApi";
-import { toCleanText, toFiniteInteger, toFiniteNumber, toRequiredUuid } from "./dataValidation";
+import {
+  toCleanText,
+  toFiniteInteger,
+  toFiniteNumber,
+  toRequiredUuid,
+} from "./dataValidation";
 import { requestSupabase } from "./serviceErrors";
 
 export function buildDuplicateProductDraft(product) {
@@ -31,35 +36,37 @@ export async function getProducts({ activeOnly = false } = {}) {
 
   return Array.isArray(data)
     ? data.map((product) => ({
-      ...product,
-      stock_qty: toFiniteInteger(product.stock_qty, 0, {
-        min: 0,
-        field: "El inventario",
-      }),
-      unit_cost: toFiniteNumber(product.unit_cost, 0, {
-        min: 0,
-        field: "El costo unitario",
-      }),
-      unit_price: toFiniteNumber(product.unit_price, 0, {
-        min: 0,
-        field: "El precio unitario",
-      }),
-    }))
+        ...product,
+        stock_qty: toFiniteInteger(product.stock_qty, 0, {
+          min: 0,
+          field: "El inventario",
+        }),
+        unit_cost: toFiniteNumber(product.unit_cost, 0, {
+          min: 0,
+          field: "El costo unitario",
+        }),
+        unit_price: toFiniteNumber(product.unit_price, 0, {
+          min: 0,
+          field: "El precio unitario",
+        }),
+      }))
     : [];
 }
 
 export async function updateProductStock(id, stock_qty) {
+  const productId = toRequiredUuid(id, "El identificador del producto");
   const normalizedStock = toFiniteInteger(stock_qty, 0, {
     min: 0,
     field: "El inventario",
   });
+
   const response = await requestSupabase(
     () =>
       supabaseRest.patch(
         "/products",
         { stock_qty: normalizedStock },
         {
-          params: { id: `eq.${id}` },
+          params: { id: `eq.${productId}` },
           headers: {
             Prefer: "return=representation",
           },
@@ -68,13 +75,22 @@ export async function updateProductStock(id, stock_qty) {
     "No se pudo actualizar el inventario.",
   );
 
-  const updatedProduct = Array.isArray(response.data) ? response.data[0] : response.data;
+  const updatedProduct = Array.isArray(response.data)
+    ? response.data[0]
+    : response.data;
   if (!updatedProduct?.id) {
     throw new Error(
       "Supabase no confirmó la actualización del inventario. Verifica los permisos y que el producto exista.",
     );
   }
-  return updatedProduct;
+
+  return {
+    ...updatedProduct,
+    stock_qty: toFiniteInteger(updatedProduct.stock_qty, normalizedStock, {
+      min: 0,
+      field: "El inventario",
+    }),
+  };
 }
 
 async function getOrCreateBrandId(brandName) {
@@ -185,6 +201,7 @@ export async function createProduct(payload) {
 }
 
 export async function updateProduct(id, payload) {
+  const productId = toRequiredUuid(id, "El identificador del producto");
   const product = normalizeProductPayload(payload);
   const brand = await getOrCreateBrandId(product.brandName);
   const body = createProductBody(product, brand);
@@ -192,7 +209,7 @@ export async function updateProduct(id, payload) {
   const { data } = await requestSupabase(
     () =>
       supabaseRest.patch("/products", body, {
-        params: { id: `eq.${id}` },
+        params: { id: `eq.${productId}` },
         headers: {
           Prefer: "return=representation",
         },
@@ -209,6 +226,7 @@ export async function updateProduct(id, payload) {
 }
 
 export async function deleteProduct(id) {
+  const productId = toRequiredUuid(id, "El identificador del producto");
   const { data } = await requestSupabase(
     () =>
       supabaseRest.patch(
@@ -216,7 +234,7 @@ export async function deleteProduct(id) {
         { deleted: true },
         {
           params: {
-            id: `eq.${id}`,
+            id: `eq.${productId}`,
           },
           headers: {
             Prefer: "return=representation",
