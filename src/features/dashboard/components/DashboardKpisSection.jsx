@@ -9,7 +9,13 @@ import {
 } from "lucide-react";
 import { formatCOP, formatNumber } from "./dashboardHelpers";
 
-export function KpiCard({ title, value, subtitle, icon: Icon, valueTone = "default" }) {
+export function KpiCard({
+  title,
+  value,
+  subtitle,
+  icon: Icon,
+  valueTone = "default",
+}) {
   const toneClass =
     valueTone === "positive"
       ? "text-emerald-700"
@@ -23,7 +29,9 @@ export function KpiCard({ title, value, subtitle, icon: Icon, valueTone = "defau
       data-component="dashboard-kpi"
     >
       <div className="flex items-center justify-between text-[#733a22]">
-        <span className="text-xs font-semibold uppercase tracking-wide">{title}</span>
+        <span className="text-xs font-semibold uppercase tracking-wide">
+          {title}
+        </span>
         <div className="p-2 rounded-lg bg-[#e2c6bc]/35 text-[#a86d43]">
           <Icon className="w-4 h-4" />
         </div>
@@ -50,7 +58,9 @@ export function DashboardMainKpis({ metrics }) {
         title="Pedidos"
         value={formatNumber(metrics.totalOrders)}
         subtitle={
-          metrics.statusBreakdown.map(([st, cnt]) => `${st}: ${cnt}`).join(" • ") || "Sin pedidos"
+          metrics.statusBreakdown
+            .map(([st, cnt]) => `${st}: ${cnt}`)
+            .join(" • ") || "Sin pedidos"
         }
         icon={ShoppingBag}
       />
@@ -64,7 +74,9 @@ export function DashboardMainKpis({ metrics }) {
         title="Devoluciones / Cancel."
         value={formatCOP(metrics.returnedOrCancelledAmount)}
         subtitle={`${formatNumber(metrics.returnedOrCancelledCount)} pedidos cancelados/devueltos`}
-        valueTone={metrics.returnedOrCancelledAmount > 0 ? "negative" : "default"}
+        valueTone={
+          metrics.returnedOrCancelledAmount > 0 ? "negative" : "default"
+        }
         icon={RotateCcw}
       />
     </div>
@@ -73,7 +85,11 @@ export function DashboardMainKpis({ metrics }) {
 
 export function DashboardDiscountsAndProfitKpis({ metrics }) {
   const grossTone =
-    metrics.grossProfitEst > 0 ? "positive" : metrics.grossProfitEst < 0 ? "negative" : "default";
+    metrics.grossProfitEst > 0
+      ? "positive"
+      : metrics.grossProfitEst < 0
+        ? "negative"
+        : "default";
 
   const operatingTone =
     metrics.operatingProfitEst > 0
@@ -81,6 +97,20 @@ export function DashboardDiscountsAndProfitKpis({ metrics }) {
       : metrics.operatingProfitEst < 0
         ? "negative"
         : "default";
+
+  const expensesSubtitleParts = [
+    `Entradas caja: ${formatCOP(metrics.totalInflows)}`,
+  ];
+  if (metrics.totalInventoryPurchases > 0) {
+    expensesSubtitleParts.push(
+      `Inv.: ${formatCOP(metrics.totalInventoryPurchases)}`,
+    );
+  }
+  if (metrics.totalExpenses !== metrics.totalOperatingExpenses) {
+    expensesSubtitleParts.push(
+      `Salida total: ${formatCOP(metrics.totalExpenses)}`,
+    );
+  }
 
   return (
     <div
@@ -94,14 +124,10 @@ export function DashboardDiscountsAndProfitKpis({ metrics }) {
         icon={Percent}
       />
       <KpiCard
-        title="Gastos del Periodo"
-        value={formatCOP(metrics.totalExpenses)}
-        subtitle={
-          metrics.totalInventoryPurchases > 0
-            ? `Entradas caja: ${formatCOP(metrics.totalInflows)} • Inv.: ${formatCOP(metrics.totalInventoryPurchases)}`
-            : `Entradas caja: ${formatCOP(metrics.totalInflows)}`
-        }
-        valueTone={metrics.totalExpenses > 0 ? "negative" : "default"}
+        title="Gastos Operativos"
+        value={formatCOP(metrics.totalOperatingExpenses)}
+        subtitle={expensesSubtitleParts.join(" • ")}
+        valueTone={metrics.totalOperatingExpenses > 0 ? "negative" : "default"}
         icon={Receipt}
       />
       <KpiCard
@@ -118,7 +144,7 @@ export function DashboardDiscountsAndProfitKpis({ metrics }) {
       <KpiCard
         title="Utilidad Operativa Est."
         value={formatCOP(metrics.operatingProfitEst)}
-        subtitle={`${metrics.recurringCustomersCount} clientes recurrentes • Op. gastos: ${formatCOP(metrics.totalOperatingExpenses)}`}
+        subtitle={`${metrics.recurringCustomersCount} clientes recurrentes • Inv. stock: ${formatCOP(metrics.totalInventoryPurchases)}`}
         valueTone={operatingTone}
         icon={Users}
       />

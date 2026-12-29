@@ -16,9 +16,16 @@ export const ORDER_STATUSES = [
   { value: "Entregado", label: "Entregado" },
   { value: "Cancelado", label: "Cancelado" },
   { value: "Devolución", label: "Devolución" },
+  { value: "Anulado / Reembolsado", label: "Anulado / Reembolsado" },
 ];
 
-export const CHANNELS = ["WhatsApp", "Instagram", "Facebook", "TikTok", "Página Web"];
+export const CHANNELS = [
+  "WhatsApp",
+  "Instagram",
+  "Facebook",
+  "TikTok",
+  "Página Web",
+];
 
 export { PAYMENT_METHODS };
 

@@ -43,7 +43,6 @@ function getBrandName(product) {
 export default function OrderCreatePage({ form }) {
   const [productSearch, setProductSearch] = useState("");
   const [selectedBrandFilter, setSelectedBrandFilter] = useState("TODAS");
-  const [selectedProductGroup, setSelectedProductGroup] = useState("TODOS");
   const [productOptionsOpen, setProductOptionsOpen] = useState(false);
   const [activeProductIndex, setActiveProductIndex] = useState(-1);
   const [productDropdownPosition, setProductDropdownPosition] = useState({
@@ -152,32 +151,13 @@ export default function OrderCreatePage({ form }) {
       .map(([name, count]) => ({ name, count }));
   }, [products]);
 
-  const productNameOptions = useMemo(() => {
-    const source =
-      selectedBrandFilter === "TODAS"
-        ? products
-        : products.filter((p) => getBrandName(p) === selectedBrandFilter);
-    const names = new Set();
-    for (const p of source) {
-      const cleanName = String(p.name || "").trim();
-      if (cleanName) names.add(cleanName);
-    }
-    return Array.from(names).sort((a, b) => a.localeCompare(b, "es"));
-  }, [products, selectedBrandFilter]);
-
   const matchingProducts = useMemo(() => {
     const byBrand =
       selectedBrandFilter === "TODAS"
         ? products
         : products.filter((p) => getBrandName(p) === selectedBrandFilter);
-    const byName =
-      selectedProductGroup === "TODOS"
-        ? byBrand
-        : byBrand.filter(
-            (p) => String(p.name || "").trim() === selectedProductGroup,
-          );
-    return filterOrderProducts(byName, productSearch).slice(0, 20);
-  }, [products, selectedBrandFilter, selectedProductGroup, productSearch]);
+    return filterOrderProducts(byBrand, productSearch).slice(0, 20);
+  }, [products, selectedBrandFilter, productSearch]);
 
   const siblingVariants = useMemo(() => {
     if (!selectedProduct) return [];
@@ -507,7 +487,6 @@ export default function OrderCreatePage({ form }) {
     const sourceProduct = products.find((p) => p.id === item.product_id);
     if (sourceProduct) {
       setSelectedBrandFilter(getBrandName(sourceProduct));
-      setSelectedProductGroup(String(sourceProduct.name || "TODOS"));
       setProductSearch("");
       setSelectedProductId("");
       setProductOptionsOpen(true);
@@ -970,13 +949,11 @@ export default function OrderCreatePage({ form }) {
                         : "+ Kit / promo"}
                     </button>
                     {(selectedBrandFilter !== "TODAS" ||
-                      selectedProductGroup !== "TODOS" ||
                       productSearch.trim()) && (
                       <button
                         type="button"
                         onClick={() => {
                           setSelectedBrandFilter("TODAS");
-                          setSelectedProductGroup("TODOS");
                           setProductSearch("");
                         }}
                         className="cursor-pointer text-[11px] font-semibold text-[#733a22] underline"
@@ -1091,7 +1068,6 @@ export default function OrderCreatePage({ form }) {
                     type="button"
                     onClick={() => {
                       setSelectedBrandFilter("TODAS");
-                      setSelectedProductGroup("TODOS");
                       setProductOptionsOpen(true);
                     }}
                     className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
@@ -1108,7 +1084,6 @@ export default function OrderCreatePage({ form }) {
                       type="button"
                       onClick={() => {
                         setSelectedBrandFilter(b.name);
-                        setSelectedProductGroup("TODOS");
                         setProductOptionsOpen(true);
                       }}
                       className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
@@ -1122,146 +1097,128 @@ export default function OrderCreatePage({ form }) {
                   ))}
                 </div>
 
-                {/* Filtro por producto base + buscador */}
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <select
-                    aria-label="Filtrar por producto"
-                    value={selectedProductGroup}
-                    onChange={(e) => {
-                      setSelectedProductGroup(e.target.value);
+                {/* Buscador de producto / variante / SKU */}
+                <div
+                  className="relative"
+                  onBlur={(event) => {
+                    if (!event.currentTarget.contains(event.relatedTarget)) {
+                      setProductOptionsOpen(false);
+                    }
+                  }}
+                >
+                  <Search
+                    aria-hidden="true"
+                    className="absolute left-3 top-2.5 z-10 h-3.5 w-3.5 text-[#733a22]/70"
+                  />
+                  <input
+                    ref={productSearchInputRef}
+                    type="search"
+                    role="combobox"
+                    aria-label="Buscar producto o variante"
+                    aria-autocomplete="list"
+                    aria-expanded={productOptionsOpen}
+                    aria-controls={
+                      productOptionsOpen ? "order-product-options" : undefined
+                    }
+                    aria-activedescendant={
+                      productOptionsOpen &&
+                      activeProductIndex >= 0 &&
+                      matchingProducts[activeProductIndex]
+                        ? `order-product-option-${matchingProducts[activeProductIndex].id}`
+                        : undefined
+                    }
+                    value={productSearch}
+                    onFocus={() => setProductOptionsOpen(true)}
+                    onChange={(event) => {
+                      setProductSearch(event.target.value);
+                      setActiveProductIndex(-1);
                       setProductOptionsOpen(true);
                     }}
-                    className="h-9 rounded-xl border border-[#e2c6bc] bg-white px-2.5 text-xs text-[#222222] outline-none focus:border-[#a86d43]"
-                  >
-                    <option value="TODOS">
-                      Todos los productos de la marca
-                    </option>
-                    {productNameOptions.map((name) => (
-                      <option key={name} value={name}>
-                        {name}
-                      </option>
-                    ))}
-                  </select>
+                    onKeyDown={handleProductSearchKeyDown}
+                    placeholder="Filtrar tono, variante o SKU..."
+                    className="h-9 w-full rounded-xl border border-[#e2c6bc] bg-white pl-8 pr-7 text-xs outline-none transition focus:border-[#a86d43] focus:ring-2 focus:ring-[#e2c6bc]/50"
+                  />
+                  {productSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setProductSearch("")}
+                      aria-label="Limpiar búsqueda"
+                      className="absolute right-2 top-2 cursor-pointer text-[#733a22]/70 hover:text-[#222222]"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  )}
 
-                  <div
-                    className="relative"
-                    onBlur={(event) => {
-                      if (!event.currentTarget.contains(event.relatedTarget)) {
-                        setProductOptionsOpen(false);
-                      }
-                    }}
-                  >
-                    <Search
-                      aria-hidden="true"
-                      className="absolute left-3 top-2.5 z-10 h-3.5 w-3.5 text-[#733a22]/70"
-                    />
-                    <input
-                      ref={productSearchInputRef}
-                      type="search"
-                      role="combobox"
-                      aria-label="Buscar producto o variante"
-                      aria-autocomplete="list"
-                      aria-expanded={productOptionsOpen}
-                      aria-controls={
-                        productOptionsOpen ? "order-product-options" : undefined
-                      }
-                      aria-activedescendant={
-                        productOptionsOpen &&
-                        activeProductIndex >= 0 &&
-                        matchingProducts[activeProductIndex]
-                          ? `order-product-option-${matchingProducts[activeProductIndex].id}`
-                          : undefined
-                      }
-                      value={productSearch}
-                      onFocus={() => setProductOptionsOpen(true)}
-                      onChange={(event) => {
-                        setProductSearch(event.target.value);
-                        setActiveProductIndex(-1);
-                        setProductOptionsOpen(true);
+                  {productOptionsOpen && (
+                    <div
+                      id="order-product-options"
+                      role="listbox"
+                      className="absolute left-0 right-0 z-30 overflow-y-auto overscroll-contain rounded-xl border border-[#e2c6bc] bg-white p-1 shadow-lg"
+                      style={{
+                        maxHeight: `${productDropdownPosition.maxHeight}px`,
+                        ...(productDropdownPosition.placement === "above"
+                          ? { bottom: "calc(100% + 0.25rem)" }
+                          : { top: "calc(100% + 0.25rem)" }),
                       }}
-                      onKeyDown={handleProductSearchKeyDown}
-                      placeholder="Filtrar tono, variante o SKU..."
-                      className="h-9 w-full rounded-xl border border-[#e2c6bc] bg-white pl-8 pr-7 text-xs outline-none transition focus:border-[#a86d43] focus:ring-2 focus:ring-[#e2c6bc]/50"
-                    />
-                    {productSearch && (
-                      <button
-                        type="button"
-                        onClick={() => setProductSearch("")}
-                        aria-label="Limpiar búsqueda"
-                        className="absolute right-2 top-2 cursor-pointer text-[#733a22]/70 hover:text-[#222222]"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
-                    )}
-
-                    {productOptionsOpen && (
-                      <div
-                        id="order-product-options"
-                        role="listbox"
-                        className="absolute left-0 right-0 z-30 overflow-y-auto overscroll-contain rounded-xl border border-[#e2c6bc] bg-white p-1 shadow-lg"
-                        style={{
-                          maxHeight: `${productDropdownPosition.maxHeight}px`,
-                          ...(productDropdownPosition.placement === "above"
-                            ? { bottom: "calc(100% + 0.25rem)" }
-                            : { top: "calc(100% + 0.25rem)" }),
-                        }}
-                      >
-                        {matchingProducts.length > 0 ? (
-                          matchingProducts.map((product, index) => {
-                            const stock = Number(product.stock_qty ?? 0);
-                            return (
-                              <button
-                                id={`order-product-option-${product.id}`}
-                                key={product.id}
-                                type="button"
-                                role="option"
-                                aria-selected={product.id === selectedProductId}
-                                onMouseDown={(event) => event.preventDefault()}
-                                onMouseEnter={() =>
-                                  setActiveProductIndex(index)
-                                }
-                                onClick={() => chooseProduct(product)}
-                                className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-xs transition ${
-                                  product.id === selectedProductId
-                                    ? "bg-[#e2c6bc]/45 text-[#222222]"
-                                    : activeProductIndex === index
-                                      ? "bg-[#e2c6bc]/35 text-[#222222]"
-                                      : "text-[#222222] hover:bg-[#e2c6bc]/25"
-                                }`}
-                              >
-                                <span className="min-w-0">
-                                  <span className="block whitespace-normal wrap-break-word font-semibold">
-                                    {product.name || "Producto"}
-                                  </span>
-                                  <span className="mt-0.5 block whitespace-normal wrap-break-word text-[11px] font-medium text-[#a86d43]">
-                                    {getBrandName(product)}
-                                  </span>
-                                  <span className="mt-0.5 block whitespace-normal wrap-break-word text-[11px] text-[#733a22]/75">
-                                    {product.variant_name
-                                      ? `Tono / variante: ${product.variant_name}`
-                                      : "Sin tono o variante"}
-                                  </span>
-                                  <span className="mt-0.5 block truncate text-[10px] text-[#733a22]/65">
-                                    {product.sku
-                                      ? `SKU: ${product.sku} · `
-                                      : ""}
+                    >
+                      {matchingProducts.length > 0 ? (
+                        matchingProducts.map((product, index) => {
+                          const stock = Number(product.stock_qty ?? 0);
+                          return (
+                            <button
+                              id={`order-product-option-${product.id}`}
+                              key={product.id}
+                              type="button"
+                              role="option"
+                              aria-selected={product.id === selectedProductId}
+                              onMouseDown={(event) => event.preventDefault()}
+                              onMouseEnter={() => setActiveProductIndex(index)}
+                              onClick={() => chooseProduct(product)}
+                              className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-xs transition ${
+                                product.id === selectedProductId
+                                  ? "bg-[#e2c6bc]/45 text-[#222222]"
+                                  : activeProductIndex === index
+                                    ? "bg-[#e2c6bc]/35 text-[#222222]"
+                                    : "text-[#222222] hover:bg-[#e2c6bc]/25"
+                              }`}
+                            >
+                              <span className="min-w-0">
+                                <span className="block whitespace-normal wrap-break-word font-semibold">
+                                  {product.name || "Producto"}
+                                </span>
+                                <span className="mt-0.5 block whitespace-normal wrap-break-word text-[11px] font-medium text-[#a86d43]">
+                                  {getBrandName(product)}
+                                </span>
+                                <span className="mt-0.5 block whitespace-normal wrap-break-word text-[11px] text-[#733a22]/75">
+                                  {product.variant_name
+                                    ? `Tono / variante: ${product.variant_name}`
+                                    : "Sin tono o variante"}
+                                </span>
+                                <span className="mt-0.5 flex items-center gap-2 text-[11px]">
+                                  <span
+                                    className={`rounded-full px-1.5 py-0.5 font-semibold ${
+                                      stock > 0
+                                        ? "bg-emerald-50 text-emerald-800"
+                                        : "bg-rose-50 text-rose-700"
+                                    }`}
+                                  >
                                     Stock: {stock}
                                   </span>
                                 </span>
-                                <span className="shrink-0 font-semibold text-[#733a22]">
-                                  {formatCOP(product.unit_price)}
-                                </span>
-                              </button>
-                            );
-                          })
-                        ) : (
-                          <p className="px-3 py-4 text-center text-xs text-[#733a22]/80">
-                            No hay productos que coincidan con el filtro.
-                          </p>
-                        )}
-                      </div>
-                    )}
-                  </div>
+                              </span>
+                              <span className="shrink-0 font-semibold text-[#733a22]">
+                                {formatCOP(product.unit_price)}
+                              </span>
+                            </button>
+                          );
+                        })
+                      ) : (
+                        <p className="px-3 py-4 text-center text-xs text-[#733a22]/80">
+                          No hay productos que coincidan con el filtro.
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* Cantidad + Agregar */}
@@ -1308,7 +1265,6 @@ export default function OrderCreatePage({ form }) {
                       type="button"
                       onClick={() => {
                         setSelectedBrandFilter(getBrandName(selectedProduct));
-                        setSelectedProductGroup("TODOS");
                         setProductSearch("");
                         setSelectedProductId("");
                         setProductOptionsOpen(true);
@@ -1323,10 +1279,7 @@ export default function OrderCreatePage({ form }) {
                         type="button"
                         onClick={() => {
                           setSelectedBrandFilter(getBrandName(selectedProduct));
-                          setSelectedProductGroup(
-                            String(selectedProduct.name || "TODOS"),
-                          );
-                          setProductSearch("");
+                          setProductSearch(String(selectedProduct.name || ""));
                           setProductOptionsOpen(true);
                           productSearchInputRef.current?.focus();
                         }}
