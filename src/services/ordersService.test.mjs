@@ -60,10 +60,7 @@ test("getOrders filtra no eliminados y ordena por fecha", async () => {
 
   assert.equal(captured.url, "/orders");
   assert.equal(captured.config.params.deleted, "eq.false");
-  assert.equal(
-    captured.config.params.order,
-    "order_date.desc,created_at.desc",
-  );
+  assert.equal(captured.config.params.order, "order_date.desc,created_at.desc");
   assert.equal(rows.length, 1);
   assert.equal(rows[0].id, "ord-1");
 });
@@ -127,10 +124,7 @@ test("createOrder calcula financieros y usa on_conflict cuando hay wc_order_numb
   assert.equal("supplier_id" in calls[0].body, false);
   assert.equal(calls[0].body.shipping_cost, 5000);
   assert.equal(calls[0].body.discount_amount, 2000);
-  assert.match(
-    calls[0].config.headers.Prefer,
-    /resolution=ignore-duplicates/,
-  );
+  assert.match(calls[0].config.headers.Prefer, /resolution=ignore-duplicates/);
   assert.equal(wcCreated.gateway_fee, 3330);
   assert.equal(wcCreated.net_amount, 96670);
   assert.equal(wcCreated.total_amount, 100000);
@@ -543,18 +537,14 @@ test("updateOrderStatus conserva fecha de pago previa válida al reactivar un pe
   });
 
   const { updateOrderStatus } = await loadOrdersService();
-  await updateOrderStatus(
-    "70000000-0000-4000-8000-000000000022",
-    "Pagado",
-    {
-      status: "Cancelado",
-      total_amount: 50000,
-      payment_method: "Transferencia",
-      order_date: "2026-12-01",
-      payout_status: "Recibido",
-      payout_date: "2026-12-03",
-    },
-  );
+  await updateOrderStatus("70000000-0000-4000-8000-000000000022", "Pagado", {
+    status: "Cancelado",
+    total_amount: 50000,
+    payment_method: "Transferencia",
+    order_date: "2026-12-01",
+    payout_status: "Recibido",
+    payout_date: "2026-12-03",
+  });
 
   assert.equal(capturedRpc.p_financials.payout_date, "2026-12-03");
 });
@@ -746,14 +736,146 @@ test("updateOrderPaymentMethod bloquea pedidos ya conciliados en caja", async ()
   const { updateOrderPaymentMethod } = await loadOrdersService();
   await assert.rejects(
     () =>
-      updateOrderPaymentMethod(
-        "70000000-0000-4000-8000-000000000022",
-        "PSE",
-        {
-          confirmReceivedChange: true,
-        },
-      ),
+      updateOrderPaymentMethod("70000000-0000-4000-8000-000000000022", "PSE", {
+        confirmReceivedChange: true,
+      }),
     /ya está conciliado en caja/,
+  );
+  assert.equal(patchCount, 0);
+});
+
+test("updateOrder actualiza datos operativos y recalcula financieros", async () => {
+  let capturedPatch = null;
+  let capturedConfig = null;
+  setMockRest({
+    async get() {
+      return {
+        data: [
+          {
+            id: "70000000-0000-4000-8000-000000000022",
+            status: "Pagado",
+            order_date: "2026-12-07",
+            channel: "WhatsApp",
+            payment_method: "Transferencia",
+            shipping_company: null,
+            tracking_number: null,
+            shipping_cost: 0,
+            shipping_cost_actual: 0,
+            discount_amount: 0,
+            total_amount: 100000,
+            notes: "Nota inicial",
+            payout_status: "Recibido",
+            payout_date: "2026-12-07",
+            expected_payout_date: "2026-12-07",
+            cash_inflow_id: null,
+          },
+        ],
+      };
+    },
+    async patch(_url, body, config) {
+      capturedPatch = body;
+      capturedConfig = config;
+      return {
+        data: [
+          {
+            id: "70000000-0000-4000-8000-000000000022",
+            status: "Pagado",
+            ...body,
+          },
+        ],
+      };
+    },
+  });
+
+  const { updateOrder } = await loadOrdersService();
+  const updated = await updateOrder("70000000-0000-4000-8000-000000000022", {
+    order_date: "2026-12-08",
+    channel: "Instagram",
+    payment_method: "PSE",
+    shipping_cost: 8000,
+    discount_amount: 5000,
+    total_amount: 103000,
+    notes: "Guía actualizada",
+  });
+
+  assert.equal(
+    capturedConfig.params.id,
+    "eq.70000000-0000-4000-8000-000000000022",
+  );
+  assert.equal(capturedConfig.params.cash_inflow_id, "is.null");
+  assert.equal(capturedPatch.order_date, "2026-12-08");
+  assert.equal(capturedPatch.channel, "Instagram");
+  assert.equal(capturedPatch.payment_method, "PSE");
+  assert.equal(capturedPatch.shipping_cost, 8000);
+  assert.equal(capturedPatch.discount_amount, 5000);
+  assert.equal(capturedPatch.total_amount, 103000);
+  assert.equal(capturedPatch.notes, "Guía actualizada");
+  assert.equal(capturedPatch.payout_status, "Por cobrar");
+  assert.equal(updated.payment_method, "PSE");
+  assert.equal(updated.total_amount, 103000);
+});
+
+test("updateOrder bloquea pedidos ya conciliados y rechaza montos negativos", async () => {
+  let patchCount = 0;
+  setMockRest({
+    async get() {
+      return {
+        data: [
+          {
+            id: "70000000-0000-4000-8000-000000000022",
+            status: "Pagado",
+            payment_method: "Transferencia",
+            total_amount: 100000,
+            order_date: "2026-12-07",
+            payout_status: "Recibido",
+            payout_date: "2026-12-08",
+            cash_inflow_id: "70000000-0000-4000-8000-000000000024",
+          },
+        ],
+      };
+    },
+    async patch() {
+      patchCount += 1;
+      return { data: [] };
+    },
+  });
+
+  const { updateOrder } = await loadOrdersService();
+  await assert.rejects(
+    () =>
+      updateOrder("70000000-0000-4000-8000-000000000022", {
+        notes: "Intento en pedido conciliado",
+      }),
+    /ya está conciliado en caja/,
+  );
+
+  setMockRest({
+    async get() {
+      return {
+        data: [
+          {
+            id: "70000000-0000-4000-8000-000000000022",
+            status: "Pagado",
+            payment_method: "Transferencia",
+            total_amount: 100000,
+            order_date: "2026-12-07",
+            payout_status: "Recibido",
+            payout_date: "2026-12-08",
+            cash_inflow_id: null,
+          },
+        ],
+      };
+    },
+    async patch() {
+      patchCount += 1;
+      return { data: [] };
+    },
+  });
+
+  await assert.rejects(() =>
+    updateOrder("70000000-0000-4000-8000-000000000022", {
+      total_amount: -500,
+    }),
   );
   assert.equal(patchCount, 0);
 });
@@ -780,8 +902,7 @@ test("updateOrderStatus falla si Supabase no devuelve una fila actualizada", asy
 
   const { updateOrderStatus } = await loadOrdersService();
   await assert.rejects(
-    () =>
-      updateOrderStatus("70000000-0000-4000-8000-000000000022", "Enviado"),
+    () => updateOrderStatus("70000000-0000-4000-8000-000000000022", "Enviado"),
     /Supabase no confirmó el cambio de estado/,
   );
 });
