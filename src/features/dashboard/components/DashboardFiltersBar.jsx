@@ -1,4 +1,4 @@
-import { Calendar, RefreshCw, SlidersHorizontal } from "lucide-react";
+import { Calendar, Download, RefreshCw, SlidersHorizontal } from "lucide-react";
 import { DEFAULT_SECTION_ORDER } from "./dashboardHelpers";
 
 const SHORT_SECTION_LABELS = {
@@ -38,6 +38,8 @@ export default function DashboardFiltersBar({
   resetLayout,
   loading,
   onRefresh,
+  onExportCsv,
+  exportDisabled = false,
 }) {
   return (
     <div
@@ -173,6 +175,17 @@ export default function DashboardFiltersBar({
           </select>
 
           <button
+            data-role="export-dashboard-csv"
+            type="button"
+            disabled={exportDisabled || !onExportCsv}
+            onClick={onExportCsv}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#e2c6bc] text-[#733a22] hover:bg-[#e2c6bc]/25 text-xs font-semibold transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Exportar CSV
+          </button>
+
+          <button
             data-role="toggle-dashboard-edit"
             type="button"
             onClick={() => setEditMode((v) => !v)}
@@ -192,7 +205,9 @@ export default function DashboardFiltersBar({
             onClick={onRefresh}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#733a22] hover:bg-[#5c2d19] text-white text-xs font-semibold cursor-pointer"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+            <RefreshCw
+              className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`}
+            />
             Actualizar
           </button>
         </div>
@@ -205,10 +220,14 @@ export default function DashboardFiltersBar({
             data-role="dashboard-section-visibility"
           >
             <span className="font-semibold">
-              Arrastra cada bloque desde su barra superior para reordenarlo o activa/desactiva:
+              Arrastra cada bloque desde su barra superior para reordenarlo o
+              activa/desactiva:
             </span>
             {DEFAULT_SECTION_ORDER.map((key) => (
-              <label key={key} className="inline-flex items-center gap-1.5 cursor-pointer">
+              <label
+                key={key}
+                className="inline-flex items-center gap-1.5 cursor-pointer"
+              >
                 <input
                   type="checkbox"
                   checked={visibleSections[key]}
