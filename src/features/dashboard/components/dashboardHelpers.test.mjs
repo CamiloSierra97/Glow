@@ -377,9 +377,6 @@ export function calculateDashboardMetrics({
     .sort((a, b) => a.label.localeCompare(b.label))
     .slice(-14);
 
-  const activeProducts = products.filter(
-    (product) => product.active !== false && product.deleted !== true,
-  );
   const stockValueCost = activeProducts.reduce((sum, product) => {
     const qty = Math.max(0, Number(product.stock_qty ?? 0));
     const cost = Math.max(0, Number(product.unit_cost ?? 0));
