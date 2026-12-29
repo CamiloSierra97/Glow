@@ -7,6 +7,7 @@ import {
   ListOrdered,
   MapPin,
   Minus,
+  PackagePlus,
   Plus,
   RotateCcw,
   Search,
@@ -32,7 +33,11 @@ function toEditableCustomerValue(value) {
 }
 
 function getBrandName(product) {
-  return String(product?.brands?.name || product?.brand_name || "Sin marca").trim() || "Sin marca";
+  return (
+    String(
+      product?.brands?.name || product?.brand_name || "Sin marca",
+    ).trim() || "Sin marca"
+  );
 }
 
 export default function OrderCreatePage({ form }) {
@@ -46,6 +51,12 @@ export default function OrderCreatePage({ form }) {
     maxHeight: 384,
   });
   const [isLocationMapOpen, setIsLocationMapOpen] = useState(false);
+  const [isKitBuilderOpen, setIsKitBuilderOpen] = useState(false);
+  const [kitName, setKitName] = useState("Kit / Promo");
+  const [kitBundlePrice, setKitBundlePrice] = useState("");
+  const [kitComponentId, setKitComponentId] = useState("");
+  const [kitComponentQty, setKitComponentQty] = useState(1);
+  const [kitDraftEntries, setKitDraftEntries] = useState([]);
   const [customerSearchOpen, setCustomerSearchOpen] = useState(false);
   const [copiedReceipt, setCopiedReceipt] = useState(false);
   const productSearchInputRef = useRef(null);
@@ -82,6 +93,7 @@ export default function OrderCreatePage({ form }) {
     itemQty,
     setItemQty,
     handleAddItem,
+    handleAddKitDraft,
     orderItemsDraft,
     setOrderItemsDraft,
     handleRemoveItem,
@@ -95,9 +107,21 @@ export default function OrderCreatePage({ form }) {
     setStatus,
     paymentMethod,
     setPaymentMethod,
+    shippingCost,
+    setShippingCost,
+    shippingCostActual,
+    setShippingCostActual,
+    discountType,
+    setDiscountType,
+    discountInput,
+    setDiscountInput,
+    discountAmount,
+    shippingCharged,
+    shippingActual,
     totalOverride,
     setTotalOverride,
     itemsSubtotal,
+    calculatedTotal,
     draftFinancials,
     effectiveTotal,
     saving,
@@ -149,19 +173,25 @@ export default function OrderCreatePage({ form }) {
     const byName =
       selectedProductGroup === "TODOS"
         ? byBrand
-        : byBrand.filter((p) => String(p.name || "").trim() === selectedProductGroup);
+        : byBrand.filter(
+            (p) => String(p.name || "").trim() === selectedProductGroup,
+          );
     return filterOrderProducts(byName, productSearch).slice(0, 20);
   }, [products, selectedBrandFilter, selectedProductGroup, productSearch]);
 
   const siblingVariants = useMemo(() => {
     if (!selectedProduct) return [];
-    const baseName = String(selectedProduct.name || "").trim().toLowerCase();
+    const baseName = String(selectedProduct.name || "")
+      .trim()
+      .toLowerCase();
     const baseBrand = getBrandName(selectedProduct).toLowerCase();
     return products.filter(
       (p) =>
         p.id !== selectedProduct.id &&
         getBrandName(p).toLowerCase() === baseBrand &&
-        String(p.name || "").trim().toLowerCase() === baseName,
+        String(p.name || "")
+          .trim()
+          .toLowerCase() === baseName,
     );
   }, [products, selectedProduct]);
 
@@ -173,10 +203,12 @@ export default function OrderCreatePage({ form }) {
       if (!input) return;
 
       const bounds = input.getBoundingClientRect();
-      const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
+      const viewportHeight =
+        window.visualViewport?.height ?? window.innerHeight;
       const spaceAbove = Math.max(0, bounds.top - 8);
       const spaceBelow = Math.max(0, viewportHeight - bounds.bottom - 8);
-      const placement = spaceBelow < 240 && spaceAbove > spaceBelow ? "above" : "below";
+      const placement =
+        spaceBelow < 240 && spaceAbove > spaceBelow ? "above" : "below";
       const availableSpace = placement === "above" ? spaceAbove : spaceBelow;
 
       setProductDropdownPosition({
@@ -194,8 +226,14 @@ export default function OrderCreatePage({ form }) {
     return () => {
       window.removeEventListener("resize", updateDropdownPosition);
       window.removeEventListener("scroll", updateDropdownPosition, true);
-      window.visualViewport?.removeEventListener("resize", updateDropdownPosition);
-      window.visualViewport?.removeEventListener("scroll", updateDropdownPosition);
+      window.visualViewport?.removeEventListener(
+        "resize",
+        updateDropdownPosition,
+      );
+      window.visualViewport?.removeEventListener(
+        "scroll",
+        updateDropdownPosition,
+      );
     };
   }, [productOptionsOpen]);
 
@@ -235,6 +273,33 @@ export default function OrderCreatePage({ form }) {
     setIsCreateOpen(false);
   };
 
+  const handleAddKitComponentRow = () => {
+    if (!kitComponentId) return;
+    const qty = Math.max(1, Math.floor(Number(kitComponentQty || 1)));
+    setKitDraftEntries((prev) => {
+      const idx = prev.findIndex((r) => r.product_id === kitComponentId);
+      if (idx !== -1) {
+        return prev.map((r, i) =>
+          i === idx ? { ...r, quantity: r.quantity + qty } : r,
+        );
+      }
+      return [...prev, { product_id: kitComponentId, quantity: qty }];
+    });
+    setKitComponentQty(1);
+  };
+
+  const handleInsertKitToOrder = () => {
+    if (typeof handleAddKitDraft !== "function") return;
+    handleAddKitDraft({
+      kitName,
+      entries: kitDraftEntries,
+      bundlePrice: kitBundlePrice === "" ? null : Number(kitBundlePrice),
+    });
+    setKitDraftEntries([]);
+    setKitBundlePrice("");
+    setIsKitBuilderOpen(false);
+  };
+
   const receiptModal = createdOrderReceipt ? (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-[#222222]/55 p-4 backdrop-blur-[1px]"
@@ -249,18 +314,27 @@ export default function OrderCreatePage({ form }) {
             <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h3 id="order-receipt-title" className="text-base font-bold text-[#222222]">
+                <h3
+                  id="order-receipt-title"
+                  className="text-base font-bold text-[#222222]"
+                >
                   Pedido creado
                 </h3>
-                {(createdOrderReceipt.order_number || createdOrderReceipt.order_id) && (
+                {(createdOrderReceipt.order_number ||
+                  createdOrderReceipt.order_id) && (
                   <span className="rounded-full bg-[#e2c6bc]/50 px-2 py-0.5 text-[11px] font-semibold text-[#733a22]">
-                    #{createdOrderReceipt.order_number || String(createdOrderReceipt.order_id).slice(0, 8)}
+                    #
+                    {createdOrderReceipt.order_number ||
+                      String(createdOrderReceipt.order_id).slice(0, 8)}
                   </span>
                 )}
               </div>
               <p className="text-xs text-[#733a22]/80">
-                {createdOrderReceipt.order_date} · {createdOrderReceipt.payment_method}
-                {createdOrderReceipt.channel ? ` · ${createdOrderReceipt.channel}` : ""}
+                {createdOrderReceipt.order_date} ·{" "}
+                {createdOrderReceipt.payment_method}
+                {createdOrderReceipt.channel
+                  ? ` · ${createdOrderReceipt.channel}`
+                  : ""}
               </p>
             </div>
           </div>
@@ -275,20 +349,22 @@ export default function OrderCreatePage({ form }) {
         </div>
 
         <div className="space-y-0.5 rounded-xl bg-[#f2f2f2]/55 px-3 py-2 text-xs">
-          <p className="font-semibold text-[#222222]">{createdOrderReceipt.customer_name}</p>
+          <p className="font-semibold text-[#222222]">
+            {createdOrderReceipt.customer_name}
+          </p>
           {(createdOrderReceipt.customer_phone ||
             createdOrderReceipt.customer_city ||
             createdOrderReceipt.customer_address) && (
-              <p className="text-[#733a22]/85">
-                {[
-                  createdOrderReceipt.customer_phone,
-                  createdOrderReceipt.customer_city,
-                  createdOrderReceipt.customer_address,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </p>
-            )}
+            <p className="text-[#733a22]/85">
+              {[
+                createdOrderReceipt.customer_phone,
+                createdOrderReceipt.customer_city,
+                createdOrderReceipt.customer_address,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          )}
         </div>
 
         <div className="max-h-56 divide-y divide-[#e2c6bc]/60 overflow-y-auto rounded-xl border border-[#e2c6bc]/70 bg-[#f2f2f2]/35 px-3 text-xs">
@@ -308,6 +384,18 @@ export default function OrderCreatePage({ form }) {
         </div>
 
         <div className="space-y-1 border-t border-[#e2c6bc] pt-3 text-xs">
+          {Number(createdOrderReceipt.discount_amount || 0) > 0 && (
+            <div className="flex items-center justify-between text-[#733a22]/80">
+              <span>Descuento</span>
+              <span>-{formatCOP(createdOrderReceipt.discount_amount)}</span>
+            </div>
+          )}
+          {Number(createdOrderReceipt.shipping_cost || 0) > 0 && (
+            <div className="flex items-center justify-between text-[#733a22]/80">
+              <span>Envío cobrado</span>
+              <span>{formatCOP(createdOrderReceipt.shipping_cost)}</span>
+            </div>
+          )}
           <div className="flex items-center justify-between text-sm font-bold text-[#222222]">
             <span>Total a cobrar</span>
             <span>{formatCOP(createdOrderReceipt.total_amount)}</span>
@@ -332,19 +420,31 @@ export default function OrderCreatePage({ form }) {
                 ...(createdOrderReceipt.customer_phone
                   ? [`Tel: ${createdOrderReceipt.customer_phone}`]
                   : []),
-                ...(createdOrderReceipt.customer_city || createdOrderReceipt.customer_address
+                ...(createdOrderReceipt.customer_city ||
+                createdOrderReceipt.customer_address
                   ? [
-                    `Entrega: ${[
-                      createdOrderReceipt.customer_city,
-                      createdOrderReceipt.customer_address,
+                      `Entrega: ${[
+                        createdOrderReceipt.customer_city,
+                        createdOrderReceipt.customer_address,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}`,
                     ]
-                      .filter(Boolean)
-                      .join(" · ")}`,
-                  ]
                   : []),
                 ...(createdOrderReceipt.items || []).map(
-                  (i) => `- ${i.quantity}× ${i.label}: ${formatCOP(i.subtotal)}`,
+                  (i) =>
+                    `- ${i.quantity}× ${i.label}: ${formatCOP(i.subtotal)}`,
                 ),
+                ...(Number(createdOrderReceipt.discount_amount || 0) > 0
+                  ? [
+                      `Descuento: -${formatCOP(createdOrderReceipt.discount_amount)}`,
+                    ]
+                  : []),
+                ...(Number(createdOrderReceipt.shipping_cost || 0) > 0
+                  ? [
+                      `Envío cobrado: ${formatCOP(createdOrderReceipt.shipping_cost)}`,
+                    ]
+                  : []),
                 `Total: ${formatCOP(createdOrderReceipt.total_amount)}`,
               ];
               try {
@@ -416,7 +516,10 @@ export default function OrderCreatePage({ form }) {
     if (typeof setOrderItemsDraft === "function") {
       setOrderItemsDraft((prev) => {
         const idx = prev.findIndex((row) => row === item);
-        const clone = { ...item, _dupKey: `${item.product_id}-dup-${Date.now()}` };
+        const clone = {
+          ...item,
+          _dupKey: `${item.product_id}-dup-${Date.now()}`,
+        };
         if (idx === -1) return [...prev, clone];
         return [...prev.slice(0, idx + 1), clone, ...prev.slice(idx + 1)];
       });
@@ -445,16 +548,24 @@ export default function OrderCreatePage({ form }) {
     if (event.key === "ArrowDown" && matchingProducts.length > 0) {
       event.preventDefault();
       setProductOptionsOpen(true);
-      setActiveProductIndex((index) => Math.min(index + 1, matchingProducts.length - 1));
+      setActiveProductIndex((index) =>
+        Math.min(index + 1, matchingProducts.length - 1),
+      );
     } else if (event.key === "ArrowUp" && matchingProducts.length > 0) {
       event.preventDefault();
       setProductOptionsOpen(true);
       setActiveProductIndex((index) =>
         index < 0 ? matchingProducts.length - 1 : Math.max(index - 1, 0),
       );
-    } else if (event.key === "Enter" && productOptionsOpen && matchingProducts.length > 0) {
+    } else if (
+      event.key === "Enter" &&
+      productOptionsOpen &&
+      matchingProducts.length > 0
+    ) {
       event.preventDefault();
-      chooseProduct(matchingProducts[activeProductIndex] || matchingProducts[0]);
+      chooseProduct(
+        matchingProducts[activeProductIndex] || matchingProducts[0],
+      );
     }
   };
 
@@ -505,9 +616,15 @@ export default function OrderCreatePage({ form }) {
     const phone = toEditableCustomerValue(customer.phone);
     const document = toEditableCustomerValue(customer.document_id);
     const city = toEditableCustomerValue(customer.city);
-    const details = [phone && `Cel. ${phone}`, document && `CC ${document}`, city].filter(Boolean);
+    const details = [
+      phone && `Cel. ${phone}`,
+      document && `CC ${document}`,
+      city,
+    ].filter(Boolean);
 
-    return details.length > 0 ? details.join(" · ") : `Registro ${String(customer.id).slice(0, 8)}`;
+    return details.length > 0
+      ? details.join(" · ")
+      : `Registro ${String(customer.id).slice(0, 8)}`;
   };
 
   return (
@@ -519,7 +636,9 @@ export default function OrderCreatePage({ form }) {
       >
         <header className="flex flex-col gap-3 border-b border-[#e2c6bc] pb-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="text-xl font-bold text-[#222222]">Registrar pedido</h1>
+            <h1 className="text-xl font-bold text-[#222222]">
+              Registrar pedido
+            </h1>
             <p className="text-sm text-[#733a22]/80">
               Calcula automáticamente comisión, neto y plazo de liquidación.
             </p>
@@ -533,7 +652,11 @@ export default function OrderCreatePage({ form }) {
           </button>
         </header>
 
-        <form onSubmit={handleSubmitOrder} className="space-y-5" data-role="order-form">
+        <form
+          onSubmit={handleSubmitOrder}
+          className="space-y-5"
+          data-role="order-form"
+        >
           {formError && (
             <div
               className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700"
@@ -562,10 +685,11 @@ export default function OrderCreatePage({ form }) {
                     onClick={() => {
                       if (customerMode !== "search") startCustomerSearch();
                     }}
-                    className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition ${customerMode === "search"
+                    className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                      customerMode === "search"
                         ? "bg-white text-[#733a22] shadow-sm"
                         : "text-[#733a22]/75 hover:text-[#733a22]"
-                      }`}
+                    }`}
                   >
                     Buscar cliente
                   </button>
@@ -575,13 +699,16 @@ export default function OrderCreatePage({ form }) {
                     aria-selected={customerMode === "new"}
                     onClick={() => {
                       if (customerMode !== "new") {
-                        startNewCustomer(selectedCustomer ? "" : customerInput.trim());
+                        startNewCustomer(
+                          selectedCustomer ? "" : customerInput.trim(),
+                        );
                       }
                     }}
-                    className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition ${customerMode === "new"
+                    className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                      customerMode === "new"
                         ? "bg-white text-[#733a22] shadow-sm"
                         : "text-[#733a22]/75 hover:text-[#733a22]"
-                      }`}
+                    }`}
                   >
                     + Nuevo cliente
                   </button>
@@ -616,12 +743,17 @@ export default function OrderCreatePage({ form }) {
                     <div
                       className="relative"
                       onBlur={(event) => {
-                        if (!event.currentTarget.contains(event.relatedTarget)) {
+                        if (
+                          !event.currentTarget.contains(event.relatedTarget)
+                        ) {
                           setCustomerSearchOpen(false);
                         }
                       }}
                     >
-                      <label className="sr-only" htmlFor="order-customer-search">
+                      <label
+                        className="sr-only"
+                        htmlFor="order-customer-search"
+                      >
                         Buscar cliente
                       </label>
                       <input
@@ -630,7 +762,11 @@ export default function OrderCreatePage({ form }) {
                         role="combobox"
                         aria-autocomplete="list"
                         aria-expanded={customerSearchOpen}
-                        aria-controls={customerSearchOpen ? "order-customer-results" : undefined}
+                        aria-controls={
+                          customerSearchOpen
+                            ? "order-customer-results"
+                            : undefined
+                        }
                         value={customerInput}
                         onFocus={() => setCustomerSearchOpen(true)}
                         onChange={(event) => {
@@ -676,10 +812,13 @@ export default function OrderCreatePage({ form }) {
                               role="option"
                               aria-selected={false}
                               onMouseDown={(event) => event.preventDefault()}
-                              onClick={() => startNewCustomer(customerInput.trim())}
+                              onClick={() =>
+                                startNewCustomer(customerInput.trim())
+                              }
                               className="mt-1 w-full cursor-pointer border-t border-[#e2c6bc]/70 px-3 py-2.5 text-left text-xs font-semibold text-[#733a22] hover:bg-[#e2c6bc]/20"
                             >
-                              + Crear nuevo cliente con &ldquo;{customerInput.trim()}&rdquo;
+                              + Crear nuevo cliente con &ldquo;
+                              {customerInput.trim()}&rdquo;
                             </button>
                           )}
                         </div>
@@ -694,14 +833,17 @@ export default function OrderCreatePage({ form }) {
                           htmlFor="order-new-customer-name"
                           className="mb-1 block text-xs font-semibold text-[#733a22]"
                         >
-                          Nombre completo <span className="text-[#a86d43]">*</span>
+                          Nombre completo{" "}
+                          <span className="text-[#a86d43]">*</span>
                         </label>
                         <input
                           id="order-new-customer-name"
                           type="text"
                           autoComplete="name"
                           value={newCustomerName}
-                          onChange={(event) => setNewCustomerName(event.target.value)}
+                          onChange={(event) =>
+                            setNewCustomerName(event.target.value)
+                          }
                           placeholder="Nombre y apellido"
                           className="h-10 w-full rounded-xl border border-[#e2c6bc] bg-white px-3 text-sm text-[#222222] outline-none transition focus:border-[#a86d43] focus:ring-2 focus:ring-[#e2c6bc]/40"
                         />
@@ -718,7 +860,9 @@ export default function OrderCreatePage({ form }) {
                           type="tel"
                           autoComplete="tel"
                           value={newCustomerPhone}
-                          onChange={(event) => setNewCustomerPhone(event.target.value)}
+                          onChange={(event) =>
+                            setNewCustomerPhone(event.target.value)
+                          }
                           placeholder="Número de contacto (opcional)"
                           className="h-10 w-full rounded-xl border border-[#e2c6bc] bg-white px-3 text-sm text-[#222222] outline-none transition focus:border-[#a86d43] focus:ring-2 focus:ring-[#e2c6bc]/40"
                         />
@@ -732,7 +876,9 @@ export default function OrderCreatePage({ form }) {
                         <input
                           type="text"
                           value={newCustomerDoc}
-                          onChange={(event) => setNewCustomerDoc(event.target.value)}
+                          onChange={(event) =>
+                            setNewCustomerDoc(event.target.value)
+                          }
                           placeholder="Cédula"
                           aria-label="Cédula del cliente (opcional)"
                           className="h-9 w-full rounded-lg border border-[#e2c6bc] bg-white px-2.5 text-xs"
@@ -740,7 +886,9 @@ export default function OrderCreatePage({ form }) {
                         <input
                           type="email"
                           value={newCustomerEmail}
-                          onChange={(event) => setNewCustomerEmail(event.target.value)}
+                          onChange={(event) =>
+                            setNewCustomerEmail(event.target.value)
+                          }
                           placeholder="Correo electrónico"
                           aria-label="Correo electrónico del cliente (opcional)"
                           className="h-9 w-full rounded-lg border border-[#e2c6bc] bg-white px-2.5 text-xs"
@@ -753,7 +901,9 @@ export default function OrderCreatePage({ form }) {
 
               {/* 2. Ubicación del cliente */}
               <section className="rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/45 p-3.5">
-                <h2 className="mb-2 text-xs font-semibold text-[#733a22]">Datos de ubicación</h2>
+                <h2 className="mb-2 text-xs font-semibold text-[#733a22]">
+                  Datos de ubicación
+                </h2>
                 <div className="grid grid-cols-1 items-start gap-2.5 sm:grid-cols-2">
                   <div>
                     <label
@@ -795,20 +945,33 @@ export default function OrderCreatePage({ form }) {
                 </div>
                 {!mapsConfigured && (
                   <p className="mt-1.5 text-[11px] text-[#733a22]/70">
-                    Ubicación manual activa — se guardará al registrar el pedido.
+                    Ubicación manual activa — se guardará al registrar el
+                    pedido.
                   </p>
                 )}
               </section>
 
-              {/* 3. Ítems del pedido con filtros en cascada y duplicación */}
+              {/* 3. Ítems del pedido + Kits / Promos */}
               <div className="space-y-3 rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/45 p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className="block text-xs font-semibold text-[#222222]">
-                    Productos del pedido (order_items) <span className="text-[#a86d43]">*</span>
+                    Productos del pedido (order_items){" "}
+                    <span className="text-[#a86d43]">*</span>
                   </label>
-                  {(selectedBrandFilter !== "TODAS" ||
-                    selectedProductGroup !== "TODOS" ||
-                    productSearch.trim()) && (
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setIsKitBuilderOpen((v) => !v)}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#a86d43]/50 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#733a22] hover:bg-[#e2c6bc]/25"
+                    >
+                      <PackagePlus className="h-3.5 w-3.5" />
+                      {isKitBuilderOpen
+                        ? "Cerrar kit / promo"
+                        : "+ Kit / promo"}
+                    </button>
+                    {(selectedBrandFilter !== "TODAS" ||
+                      selectedProductGroup !== "TODOS" ||
+                      productSearch.trim()) && (
                       <button
                         type="button"
                         onClick={() => {
@@ -818,10 +981,109 @@ export default function OrderCreatePage({ form }) {
                         }}
                         className="cursor-pointer text-[11px] font-semibold text-[#733a22] underline"
                       >
-                        Limpiar filtros de catálogo
+                        Limpiar filtros
                       </button>
                     )}
+                  </div>
                 </div>
+
+                {isKitBuilderOpen && (
+                  <div className="space-y-2.5 rounded-xl border border-[#a86d43]/40 bg-white p-3 text-xs">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <input
+                        type="text"
+                        value={kitName}
+                        onChange={(e) => setKitName(e.target.value)}
+                        placeholder="Nombre del kit (ej. Dúo Reset 2027)"
+                        className="h-9 rounded-lg border border-[#e2c6bc] px-2.5 text-xs"
+                      />
+                      <input
+                        type="number"
+                        min="0"
+                        value={kitBundlePrice}
+                        onChange={(e) => setKitBundlePrice(e.target.value)}
+                        placeholder="Precio combo total (opcional)"
+                        className="h-9 rounded-lg border border-[#e2c6bc] px-2.5 text-xs"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                      <select
+                        value={kitComponentId}
+                        onChange={(e) => setKitComponentId(e.target.value)}
+                        className="h-9 min-w-0 flex-1 rounded-lg border border-[#e2c6bc] bg-white px-2.5 text-xs"
+                      >
+                        <option value="">
+                          Selecciona componente del kit...
+                        </option>
+                        {products.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {formatProductLabel(p)} (Stock:{" "}
+                            {Number(p.stock_qty ?? 0)})
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="number"
+                        min="1"
+                        value={kitComponentQty}
+                        onChange={(e) => setKitComponentQty(e.target.value)}
+                        aria-label="Cantidad del componente"
+                        className="h-9 w-20 rounded-lg border border-[#e2c6bc] px-2.5 text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddKitComponentRow}
+                        className="h-9 cursor-pointer rounded-lg border border-[#a86d43] px-3 font-semibold text-[#733a22] hover:bg-[#e2c6bc]/20"
+                      >
+                        + Componente
+                      </button>
+                    </div>
+                    {kitDraftEntries.length > 0 && (
+                      <div className="space-y-1.5 border-t border-[#e2c6bc]/60 pt-2">
+                        {kitDraftEntries.map((entry) => {
+                          const prod = products.find(
+                            (p) => p.id === entry.product_id,
+                          );
+                          return (
+                            <div
+                              key={entry.product_id}
+                              className="flex items-center justify-between text-[11px]"
+                            >
+                              <span>
+                                {entry.quantity}×{" "}
+                                {prod
+                                  ? formatProductLabel(prod)
+                                  : entry.product_id}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setKitDraftEntries((prev) =>
+                                    prev.filter(
+                                      (r) => r.product_id !== entry.product_id,
+                                    ),
+                                  )
+                                }
+                                className="cursor-pointer text-red-600 hover:underline"
+                              >
+                                Quitar
+                              </button>
+                            </div>
+                          );
+                        })}
+                        <div className="flex justify-end pt-1">
+                          <button
+                            type="button"
+                            onClick={handleInsertKitToOrder}
+                            className="cursor-pointer rounded-lg bg-[#733a22] px-3 py-1.5 font-semibold text-white"
+                          >
+                            Insertar kit al pedido
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* Chips rápidos de marca */}
                 <div className="flex flex-wrap gap-1.5">
@@ -832,10 +1094,11 @@ export default function OrderCreatePage({ form }) {
                       setSelectedProductGroup("TODOS");
                       setProductOptionsOpen(true);
                     }}
-                    className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${selectedBrandFilter === "TODAS"
+                    className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                      selectedBrandFilter === "TODAS"
                         ? "bg-[#733a22] text-white"
                         : "border border-[#e2c6bc] bg-white text-[#733a22] hover:bg-[#e2c6bc]/25"
-                      }`}
+                    }`}
                   >
                     Todas ({products.length})
                   </button>
@@ -848,10 +1111,11 @@ export default function OrderCreatePage({ form }) {
                         setSelectedProductGroup("TODOS");
                         setProductOptionsOpen(true);
                       }}
-                      className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${selectedBrandFilter === b.name
+                      className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                        selectedBrandFilter === b.name
                           ? "bg-[#733a22] text-white"
                           : "border border-[#e2c6bc] bg-white text-[#733a22] hover:bg-[#e2c6bc]/25"
-                        }`}
+                      }`}
                     >
                       {b.name} ({b.count})
                     </button>
@@ -869,7 +1133,9 @@ export default function OrderCreatePage({ form }) {
                     }}
                     className="h-9 rounded-xl border border-[#e2c6bc] bg-white px-2.5 text-xs text-[#222222] outline-none focus:border-[#a86d43]"
                   >
-                    <option value="TODOS">Todos los productos de la marca</option>
+                    <option value="TODOS">
+                      Todos los productos de la marca
+                    </option>
                     {productNameOptions.map((name) => (
                       <option key={name} value={name}>
                         {name}
@@ -896,11 +1162,13 @@ export default function OrderCreatePage({ form }) {
                       aria-label="Buscar producto o variante"
                       aria-autocomplete="list"
                       aria-expanded={productOptionsOpen}
-                      aria-controls={productOptionsOpen ? "order-product-options" : undefined}
+                      aria-controls={
+                        productOptionsOpen ? "order-product-options" : undefined
+                      }
                       aria-activedescendant={
                         productOptionsOpen &&
-                          activeProductIndex >= 0 &&
-                          matchingProducts[activeProductIndex]
+                        activeProductIndex >= 0 &&
+                        matchingProducts[activeProductIndex]
                           ? `order-product-option-${matchingProducts[activeProductIndex].id}`
                           : undefined
                       }
@@ -949,14 +1217,17 @@ export default function OrderCreatePage({ form }) {
                                 role="option"
                                 aria-selected={product.id === selectedProductId}
                                 onMouseDown={(event) => event.preventDefault()}
-                                onMouseEnter={() => setActiveProductIndex(index)}
+                                onMouseEnter={() =>
+                                  setActiveProductIndex(index)
+                                }
                                 onClick={() => chooseProduct(product)}
-                                className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-xs transition ${product.id === selectedProductId
+                                className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-xs transition ${
+                                  product.id === selectedProductId
                                     ? "bg-[#e2c6bc]/45 text-[#222222]"
                                     : activeProductIndex === index
                                       ? "bg-[#e2c6bc]/35 text-[#222222]"
                                       : "text-[#222222] hover:bg-[#e2c6bc]/25"
-                                  }`}
+                                }`}
                               >
                                 <span className="min-w-0">
                                   <span className="block whitespace-normal wrap-break-word font-semibold">
@@ -971,7 +1242,9 @@ export default function OrderCreatePage({ form }) {
                                       : "Sin tono o variante"}
                                   </span>
                                   <span className="mt-0.5 block truncate text-[10px] text-[#733a22]/65">
-                                    {product.sku ? `SKU: ${product.sku} · ` : ""}
+                                    {product.sku
+                                      ? `SKU: ${product.sku} · `
+                                      : ""}
                                     Stock: {stock}
                                   </span>
                                 </span>
@@ -1050,14 +1323,17 @@ export default function OrderCreatePage({ form }) {
                         type="button"
                         onClick={() => {
                           setSelectedBrandFilter(getBrandName(selectedProduct));
-                          setSelectedProductGroup(String(selectedProduct.name || "TODOS"));
+                          setSelectedProductGroup(
+                            String(selectedProduct.name || "TODOS"),
+                          );
                           setProductSearch("");
                           setProductOptionsOpen(true);
                           productSearchInputRef.current?.focus();
                         }}
                         className="cursor-pointer rounded-lg border border-[#e2c6bc] bg-white px-2.5 py-1 font-semibold text-[#733a22] hover:bg-[#e2c6bc]/25"
                       >
-                        Ver {siblingVariants.length} variante(s) más de {selectedProduct.name}
+                        Ver {siblingVariants.length} variante(s) más de{" "}
+                        {selectedProduct.name}
                       </button>
                     )}
                   </div>
@@ -1065,23 +1341,36 @@ export default function OrderCreatePage({ form }) {
 
                 {orderItemsDraft.length === 0 ? (
                   <p className="text-xs text-[#733a22]/80">
-                    Aún no has agregado productos. Agrega al menos uno para guardar.
+                    Aún no has agregado productos. Agrega al menos uno para
+                    guardar.
                   </p>
                 ) : (
                   <div className="divide-y divide-[#e2c6bc]/60 rounded-xl border border-[#e2c6bc] bg-white">
                     {orderItemsDraft.map((item, idx) => {
-                      const catalogProduct = products.find((p) => p.id === item.product_id);
+                      const catalogProduct = products.find(
+                        (p) => p.id === item.product_id,
+                      );
                       const hasKnownStock = catalogProduct !== undefined;
-                      const productStock = Number(catalogProduct?.stock_qty ?? 0);
+                      const productStock = Number(
+                        catalogProduct?.stock_qty ?? 0,
+                      );
                       const totalInDraft = orderItemsDraft
                         .filter((row) => row.product_id === item.product_id)
-                        .reduce((acc, row) => acc + Number(row.quantity || 0), 0);
+                        .reduce(
+                          (acc, row) => acc + Number(row.quantity || 0),
+                          0,
+                        );
                       const atStockLimit =
-                        hasKnownStock && (productStock <= 0 || totalInDraft >= productStock);
+                        hasKnownStock &&
+                        (productStock <= 0 || totalInDraft >= productStock);
 
                       return (
                         <div
-                          key={item._dupKey || `${item.product_id}-${idx}`}
+                          key={
+                            item.draft_id ||
+                            item._dupKey ||
+                            `${item.product_id}-${idx}`
+                          }
                           className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
                         >
                           <div className="min-w-0">
@@ -1156,7 +1445,8 @@ export default function OrderCreatePage({ form }) {
                         Seleccionar ubicación en el mapa
                       </span>
                       <span className="mt-0.5 block text-xs text-[#733a22]/75">
-                        Haz clic o arrastra el pin para completar dirección y ciudad.
+                        Haz clic o arrastra el pin para completar dirección y
+                        ciudad.
                       </span>
                     </span>
                   </span>
@@ -1169,7 +1459,10 @@ export default function OrderCreatePage({ form }) {
                   </span>
                 </button>
                 {isLocationMapOpen && (
-                  <div id="order-location-map-panel" className="border-t border-[#e2c6bc] p-3">
+                  <div
+                    id="order-location-map-panel"
+                    className="border-t border-[#e2c6bc] p-3"
+                  >
                     <GoogleMapPreview
                       location={customerLocation}
                       onLocationSelect={({ location, address, city }) => {
@@ -1187,7 +1480,9 @@ export default function OrderCreatePage({ form }) {
               {/* 4. Datos del pedido */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>
-                  <label className="mb-1 block text-xs font-semibold">Fecha</label>
+                  <label className="mb-1 block text-xs font-semibold">
+                    Fecha
+                  </label>
                   <input
                     type="date"
                     value={orderDate}
@@ -1196,7 +1491,9 @@ export default function OrderCreatePage({ form }) {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-semibold">Canal</label>
+                  <label className="mb-1 block text-xs font-semibold">
+                    Canal
+                  </label>
                   <select
                     value={channel}
                     onChange={(e) => setChannel(e.target.value)}
@@ -1210,7 +1507,9 @@ export default function OrderCreatePage({ form }) {
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-semibold">Estado</label>
+                  <label className="mb-1 block text-xs font-semibold">
+                    Estado
+                  </label>
                   <select
                     value={status}
                     onChange={(e) => setStatus(e.target.value)}
@@ -1225,9 +1524,66 @@ export default function OrderCreatePage({ form }) {
                 </div>
               </div>
 
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold">
+                    Envío cobrado
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={shippingCost}
+                    onChange={(e) => setShippingCost(e.target.value)}
+                    placeholder="0"
+                    className="w-full rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/60 px-3 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold">
+                    Costo real envío
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={shippingCostActual}
+                    onChange={(e) => setShippingCostActual(e.target.value)}
+                    placeholder="0"
+                    className="w-full rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/60 px-3 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold">
+                    Descuento ({discountType === "percent" ? "%" : "$"}: -
+                    {formatCOP(discountAmount)})
+                  </label>
+                  <div className="flex gap-1.5">
+                    <select
+                      aria-label="Tipo de descuento"
+                      value={discountType}
+                      onChange={(e) => setDiscountType(e.target.value)}
+                      className="rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/60 px-2 py-2 text-xs font-semibold text-[#733a22]"
+                    >
+                      <option value="amount">$</option>
+                      <option value="percent">%</option>
+                    </select>
+                    <input
+                      type="number"
+                      min="0"
+                      max={discountType === "percent" ? "100" : undefined}
+                      value={discountInput}
+                      onChange={(e) => setDiscountInput(e.target.value)}
+                      placeholder="0"
+                      className="w-full rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/60 px-3 py-2 text-xs"
+                    />
+                  </div>
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs font-semibold">Método de pago</label>
+                  <label className="mb-1 block text-xs font-semibold">
+                    Método de pago
+                  </label>
                   <select
                     value={paymentMethod}
                     onChange={(e) => setPaymentMethod(e.target.value)}
@@ -1242,35 +1598,55 @@ export default function OrderCreatePage({ form }) {
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-semibold">
-                    Total a cobrar (subtotal ítems: {formatCOP(itemsSubtotal)})
+                    Total a cobrar (calc: {formatCOP(calculatedTotal)})
                   </label>
                   <input
                     type="number"
                     min="0"
                     value={totalOverride}
                     onChange={(e) => setTotalOverride(e.target.value)}
-                    placeholder={String(itemsSubtotal)}
+                    placeholder={String(calculatedTotal)}
                     className="w-full rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/60 px-3 py-2 text-xs"
                   />
                 </div>
               </div>
 
+              {/* Desglose rápido */}
+              <div className="rounded-xl border border-[#e2c6bc]/70 bg-[#f2f2f2]/45 px-3 py-2 text-[11px] text-[#733a22]">
+                Subtotal ítems: <strong>{formatCOP(itemsSubtotal)}</strong>
+                {" · "}Descuento: <strong>-{formatCOP(discountAmount)}</strong>
+                {" · "}Envío cobrado:{" "}
+                <strong>+{formatCOP(shippingCharged)}</strong>
+                {shippingActual > 0 && (
+                  <>
+                    {" · "}Costo real flete:{" "}
+                    <strong>{formatCOP(shippingActual)}</strong>
+                  </>
+                )}
+              </div>
+
               {/* Vista previa de comisión y recaudo */}
               <div className="grid grid-cols-3 gap-2 rounded-xl border border-[#e2c6bc] bg-[#e2c6bc]/20 p-3 text-xs">
                 <div>
-                  <span className="block text-[#733a22]/80">Comisión pasarela</span>
+                  <span className="block text-[#733a22]/80">
+                    Comisión pasarela
+                  </span>
                   <strong className="text-[#a86d43]">
                     -{formatCOP(draftFinancials.gateway_fee)}
                   </strong>
                 </div>
                 <div>
-                  <span className="block text-[#733a22]/80">Neto real Glow</span>
+                  <span className="block text-[#733a22]/80">
+                    Neto real Glow
+                  </span>
                   <strong className="text-emerald-800">
                     {formatCOP(draftFinancials.net_amount)}
                   </strong>
                 </div>
                 <div>
-                  <span className="block text-[#733a22]/80">Recaudo previsto</span>
+                  <span className="block text-[#733a22]/80">
+                    Recaudo previsto
+                  </span>
                   <strong className="text-[#222222]">
                     {draftFinancials.payout_status === "Recibido"
                       ? "Inmediata"
@@ -1280,7 +1656,9 @@ export default function OrderCreatePage({ form }) {
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-semibold">Notas (opcional)</label>
+                <label className="mb-1 block text-xs font-semibold">
+                  Notas (opcional)
+                </label>
                 <textarea
                   rows={2}
                   value={notes}

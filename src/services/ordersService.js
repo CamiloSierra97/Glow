@@ -21,6 +21,7 @@ const ALLOWED_ORDER_COLUMNS = new Set([
   "shipping_company",
   "tracking_number",
   "shipping_cost",
+  "shipping_cost_actual",
   "discount_amount",
   "total_amount",
   "status",
@@ -108,9 +109,9 @@ function prepareOrderPayload(payload = {}) {
   const isNonRevenue = isNonRevenueOrderStatus(payload.status);
   const gatewayFeeValue =
     isNonRevenue ||
-      payload.gateway_fee === undefined ||
-      payload.gateway_fee === null ||
-      payload.gateway_fee === ""
+    payload.gateway_fee === undefined ||
+    payload.gateway_fee === null ||
+    payload.gateway_fee === ""
       ? financials.gateway_fee
       : payload.gateway_fee;
   const hasNetAmount =
@@ -119,8 +120,8 @@ function prepareOrderPayload(payload = {}) {
     payload.net_amount !== "";
   const netAmountValue =
     isNonRevenue ||
-      !hasNetAmount ||
-      (Number(payload.net_amount) === 0 && financials.net_amount > 0)
+    !hasNetAmount ||
+    (Number(payload.net_amount) === 0 && financials.net_amount > 0)
       ? financials.net_amount
       : payload.net_amount;
 
@@ -133,9 +134,15 @@ function prepareOrderPayload(payload = {}) {
     notes: toNullableText(payload.notes),
     total_amount: totalAmount,
     shipping_cost: toFiniteNumber(payload.shipping_cost, 0, {
+      min: 0,
       field: "El costo de envío",
     }),
+    shipping_cost_actual: toFiniteNumber(payload.shipping_cost_actual, 0, {
+      min: 0,
+      field: "El costo real del envío",
+    }),
     discount_amount: toFiniteNumber(payload.discount_amount, 0, {
+      min: 0,
       field: "El descuento",
     }),
     order_date: orderDate,
@@ -153,17 +160,17 @@ function prepareOrderPayload(payload = {}) {
     expected_payout_date: isNonRevenue
       ? null
       : toIsoDateOrNull(
-        payload.expected_payout_date !== undefined
-          ? payload.expected_payout_date
-          : financials.expected_payout_date,
-      ),
+          payload.expected_payout_date !== undefined
+            ? payload.expected_payout_date
+            : financials.expected_payout_date,
+        ),
     payout_date: isNonRevenue
       ? null
       : toIsoDateOrNull(
-        payload.payout_date !== undefined
-          ? payload.payout_date
-          : financials.payout_date,
-      ),
+          payload.payout_date !== undefined
+            ? payload.payout_date
+            : financials.payout_date,
+        ),
   };
 
   return pickAllowedOrderColumns(prepared);
