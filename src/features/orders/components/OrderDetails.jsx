@@ -413,7 +413,7 @@ export function OrderDetailView({
       nextItems = [
         ...orderEditorState.draftItems,
         {
-          key: `new-${product.id}-${Date.now()}`,
+          key: `new-${product.id}`,
           id: null,
           product_id: product.id,
           quantity: qty,
