@@ -1,4 +1,4 @@
-import { Eye, Trash2 } from "lucide-react";
+import { Eye, Pencil, Trash2 } from "lucide-react";
 import ConfirmDeleteModal from "../../../components/ConfirmDeleteModal";
 import PaginationBar from "../../../components/ui/PaginationBar";
 import { isNonRevenueOrderStatus } from "../../../lib/paymentRules";
@@ -89,8 +89,10 @@ export default function OrdersPageView({ page }) {
     selectedOrder,
     handleStatusChange,
     handleUpdatePaymentMethod,
+    handleUpdateOrder,
     handleConfirmStatusChange,
     openOrderDetail,
+    openEditOrder,
     closeOrderDetail,
     handleAskAssistant,
     handleConfirmDeleteOrder,
@@ -104,6 +106,14 @@ export default function OrdersPageView({ page }) {
     if (!Number.isFinite(parsed) || parsed <= 0) return;
     setOrdersPageSize?.(Math.floor(parsed));
     setOrdersPage?.(1);
+  };
+
+  const handleEditOrderClick = (order) => {
+    if (typeof openEditOrder === "function") {
+      openEditOrder(order);
+      return;
+    }
+    openOrderDetail(order.id);
   };
 
   const isSistecreditoRefundFilterActive =
@@ -125,6 +135,9 @@ export default function OrdersPageView({ page }) {
           onBack={closeOrderDetail}
           onStatusChange={handleStatusChange}
           onUpdatePaymentMethod={handleUpdatePaymentMethod}
+          onUpdateOrder={handleUpdateOrder}
+          onEditOrder={handleEditOrderClick}
+          canEditOrder
           onAskAssistant={handleAskAssistant}
         />
         <OrderStatusConfirmationModal
@@ -456,12 +469,12 @@ export default function OrdersPageView({ page }) {
                 >
                   <colgroup>
                     <col className="w-[10%]" />
-                    <col className="w-[20%]" />
-                    <col className="w-[16%]" />
+                    <col className="w-[19%]" />
+                    <col className="w-[15%]" />
                     <col className="w-[14%]" />
                     <col className="w-[12%]" />
-                    <col className="w-[13%]" />
-                    <col className="w-[15%]" />
+                    <col className="w-[12%]" />
+                    <col className="w-[18%]" />
                   </colgroup>
                   <thead>
                     <tr className="border-b border-[#e2c6bc] bg-[#f2f2f2]/75 text-xs font-semibold tracking-wide text-[#733a22] uppercase">
@@ -584,6 +597,15 @@ export default function OrdersPageView({ page }) {
                           </td>
                           <td className="px-3.5 py-3.5 text-right whitespace-nowrap">
                             <div className="inline-flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => handleEditOrderClick(order)}
+                                title="Editar pedido"
+                                aria-label={`Editar pedido ${order.wc_order_number || order.id}`}
+                                className="inline-flex cursor-pointer items-center justify-center rounded-lg border border-[#e2c6bc] bg-white p-1.5 text-[#733a22] transition hover:bg-[#e2c6bc]/25"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => openOrderDetail(order.id)}
