@@ -21,6 +21,8 @@ export default function GlowAssistantModal() {
     },
   ]);
 
+
+  
   const handleSend = async (customText) => {
     const question = String(customText ?? input).trim();
     if (!question || loading) return;
