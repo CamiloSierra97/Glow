@@ -1,261 +1,248 @@
-import test, { after } from "node:test";
-import assert from "node:assert/strict";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { supabaseRest } from "../lib/supabaseApi";
+import {
+  toCleanText,
+  toFiniteInteger,
+  toFiniteNumber,
+  toRequiredUuid,
+} from "./dataValidation";
+import { requestSupabase } from "./serviceErrors";
 
-const servicePath = path.resolve("src/services/inventoryService.js");
-const rawServiceCode = fs.readFileSync(servicePath, "utf8");
-
-const PROD_1_ID = "80000000-0000-4000-8000-000000000001";
-const PROD_88_ID = "80000000-0000-4000-8000-000000000088";
-
-function setMockRest(handler) {
-  globalThis.__MOCK_REST_HANDLER__ = handler;
+export function buildDuplicateProductDraft(product) {
+  return {
+    brand_name: product?.brands?.name || product?.brand_name || "Sin marca",
+    name: product?.name || "",
+    variant_name: "",
+    sku: "",
+    stock_qty: 0,
+    unit_cost: product?.unit_cost ?? 0,
+    unit_price: product?.unit_price ?? 0,
+  };
 }
 
-const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "glow-inv-test-"));
-const mockSupabasePath = path.join(tempDir, "supabaseApi.mjs");
-fs.writeFileSync(
-  mockSupabasePath,
-  `export const supabaseRest = {
-  get: (...args) => globalThis.__MOCK_REST_HANDLER__.get(...args),
-  post: (...args) => globalThis.__MOCK_REST_HANDLER__.post(...args),
-  patch: (...args) => globalThis.__MOCK_REST_HANDLER__.patch(...args),
-};
-`,
-  "utf8",
-);
+export async function getProducts({ activeOnly = false } = {}) {
+  const { data } = await requestSupabase(
+    () =>
+      supabaseRest.get("/products", {
+        params: {
+          select:
+            "id,name,variant_name,sku,stock_qty,unit_cost,unit_price,active,deleted,brand_id,brands(id,name)",
+          active: activeOnly ? "eq.true" : undefined,
+          deleted: "eq.false",
+          order: "name.asc",
+        },
+      }),
+    "No se pudieron cargar los productos.",
+  );
 
-const mockSupabaseUrl = pathToFileURL(mockSupabasePath).href;
-const validationUrl = pathToFileURL(
-  path.resolve("src/services/dataValidation.js"),
-).href;
-const serviceErrorsUrl = pathToFileURL(
-  path.resolve("src/services/serviceErrors.js"),
-).href;
-
-const patchedServiceCode = rawServiceCode
-  .replaceAll("../lib/supabaseApi", mockSupabaseUrl)
-  .replaceAll("./dataValidation", validationUrl)
-  .replaceAll("./serviceErrors", serviceErrorsUrl);
-
-const patchedServicePath = path.join(tempDir, "inventoryService.patched.mjs");
-fs.writeFileSync(patchedServicePath, patchedServiceCode, "utf8");
-
-after(() => {
-  fs.rmSync(tempDir, { recursive: true, force: true });
-});
-
-let counter = 0;
-async function loadInventoryService() {
-  counter += 1;
-  return import(`${pathToFileURL(patchedServicePath).href}?v=${counter}`);
+  return Array.isArray(data)
+    ? data.map((product) => ({
+        ...product,
+        stock_qty: toFiniteInteger(product.stock_qty, 0, {
+          min: 0,
+          field: "El inventario",
+        }),
+        unit_cost: toFiniteNumber(product.unit_cost, 0, {
+          min: 0,
+          field: "El costo unitario",
+        }),
+        unit_price: toFiniteNumber(product.unit_price, 0, {
+          min: 0,
+          field: "El precio unitario",
+        }),
+      }))
+    : [];
 }
 
-test("getProducts consulta productos activos ordenados por nombre", async () => {
-  let captured = null;
-  setMockRest({
-    async get(url, config) {
-      captured = { url, config };
-      return {
-        data: [
-          {
-            id: PROD_1_ID,
-            name: "Conjunto Encaje",
-            stock_qty: "12",
-            unit_cost: "25000",
-            unit_price: "55000",
-          },
-        ],
-      };
-    },
+export async function updateProductStock(id, stock_qty) {
+  const productId = toRequiredUuid(id, "El identificador del producto");
+  const normalizedStock = toFiniteInteger(stock_qty, 0, {
+    min: 0,
+    field: "El inventario",
   });
 
-  const { getProducts } = await loadInventoryService();
-  const list = await getProducts({ activeOnly: true });
-
-  assert.equal(captured.url, "/products");
-  assert.equal(captured.config.params.active, "eq.true");
-  assert.equal(captured.config.params.deleted, "eq.false");
-  assert.equal(captured.config.params.order, "name.asc");
-  assert.equal(list.length, 1);
-  assert.equal(list[0].id, PROD_1_ID);
-  assert.equal(list[0].stock_qty, 12);
-  assert.equal(list[0].unit_cost, 25000);
-  assert.equal(list[0].unit_price, 55000);
-});
-
-test("getProducts rechaza valores numéricos inválidos recibidos de Supabase", async () => {
-  setMockRest({
-    async get() {
-      return {
-        data: [
-          {
-            id: PROD_1_ID,
-            stock_qty: "NaN",
-            unit_cost: "100",
-            unit_price: "200",
+  const response = await requestSupabase(
+    () =>
+      supabaseRest.patch(
+        "/products",
+        { stock_qty: normalizedStock },
+        {
+          params: { id: `eq.${productId}` },
+          headers: {
+            Prefer: "return=representation",
           },
-        ],
-      };
-    },
-  });
-
-  const { getProducts } = await loadInventoryService();
-  await assert.rejects(
-    () => getProducts(),
-    /inventario debe ser un número finito/i,
+        },
+      ),
+    "No se pudo actualizar el inventario.",
   );
-});
 
-test("updateProductStock valida UUID y stock no negativo, y envía PATCH correcto", async () => {
-  const patches = [];
-  setMockRest({
-    async patch(url, body, config) {
-      patches.push({ url, body, config });
-      return { data: [{ id: PROD_1_ID, stock_qty: String(body.stock_qty) }] };
-    },
-  });
+  const updatedProduct = Array.isArray(response.data)
+    ? response.data[0]
+    : response.data;
+  if (!updatedProduct?.id) {
+    throw new Error(
+      "Supabase no confirmó la actualización del inventario. Verifica los permisos y que el producto exista.",
+    );
+  }
 
-  const { updateProductStock } = await loadInventoryService();
-  await assert.rejects(() => updateProductStock("prod-1", 5), /UUID válido/i);
-  await assert.rejects(() => updateProductStock(PROD_1_ID, -5));
-  await assert.rejects(() => updateProductStock(PROD_1_ID, Number.NaN));
-  assert.equal(patches.length, 0);
-
-  const updated = await updateProductStock(PROD_1_ID, "5");
-
-  assert.equal(patches[0].url, "/products");
-  assert.equal(patches[0].config.params.id, `eq.${PROD_1_ID}`);
-  assert.equal(patches[0].body.stock_qty, 5);
-  assert.equal(updated.stock_qty, 5);
-});
-
-test("createProduct reutiliza marca existente y normaliza campos", async () => {
-  const calls = [];
-  setMockRest({
-    async get(url, config) {
-      calls.push({ method: "get", url, config });
-      return {
-        data: [
-          {
-            id: "70000000-0000-4000-8000-000000000001",
-            name: "Tracy Store",
-          },
-        ],
-      };
-    },
-    async post(url, body, config) {
-      calls.push({ method: "post", url, body, config });
-      return { data: [{ id: PROD_88_ID, ...body }] };
-    },
-  });
-
-  const { createProduct } = await loadInventoryService();
-  const created = await createProduct({
-    brand_name: "  tracy   store  ",
-    name: "  Body   Tanga  ",
-    variant_name: " Negro / M ",
-    sku: " TS-001 ",
-    stock_qty: 10,
-    unit_cost: "20000",
-    unit_price: 65000,
-  });
-
-  assert.equal(
-    calls.filter((c) => c.method === "post" && c.url === "/brands").length,
-    0,
-  );
-  assert.equal(created.brand_id, "70000000-0000-4000-8000-000000000001");
-  assert.equal(created.name, "Body Tanga");
-  assert.equal(created.variant_name, "Negro / M");
-  assert.equal(created.sku, "TS-001");
-  assert.equal(created.unit_cost, 20000);
-  assert.equal(created.unit_price, 65000);
-  assert.equal(created.brands.name, "Tracy Store");
-});
-
-test("createProduct y updateProduct rechazan datos numéricos inválidos antes de REST", async () => {
-  let restCalls = 0;
-  setMockRest({
-    async get() {
-      restCalls += 1;
-      return { data: [] };
-    },
-    async post() {
-      restCalls += 1;
-      return { data: [] };
-    },
-    async patch() {
-      restCalls += 1;
-      return { data: [] };
-    },
-  });
-
-  const { createProduct, updateProduct } = await loadInventoryService();
-  await assert.rejects(() =>
-    createProduct({
-      brand_name: "Marca",
-      name: "Producto",
-      stock_qty: Number.NaN,
-      unit_cost: 100,
-      unit_price: 100,
+  return {
+    ...updatedProduct,
+    stock_qty: toFiniteInteger(updatedProduct.stock_qty, normalizedStock, {
+      min: 0,
+      field: "El inventario",
     }),
+  };
+}
+
+async function getOrCreateBrandId(brandName) {
+  const cleanName = toCleanText(brandName) || "Sin marca";
+
+  const { data: existing } = await requestSupabase(
+    () =>
+      supabaseRest.get("/brands", {
+        params: {
+          select: "id,name",
+          name: `ilike.${cleanName}`,
+          limit: 1,
+        },
+      }),
+    "No se pudo consultar la marca del producto.",
   );
-  await assert.rejects(() =>
-    updateProduct(PROD_1_ID, {
-      brand_name: "Marca",
-      name: "Producto",
-      stock_qty: 1,
-      unit_cost: -1,
-      unit_price: 100,
+
+  if (Array.isArray(existing) && existing.length > 0) {
+    const id = toRequiredUuid(existing[0].id, "El identificador de la marca");
+    return { id, name: toCleanText(existing[0].name) || cleanName };
+  }
+
+  const { data: createdBrand } = await requestSupabase(
+    () =>
+      supabaseRest.post(
+        "/brands",
+        { name: cleanName, active: true },
+        {
+          headers: {
+            Prefer: "return=representation",
+          },
+        },
+      ),
+    "No se pudo crear la marca del producto.",
+  );
+
+  const brandObj = Array.isArray(createdBrand) ? createdBrand[0] : createdBrand;
+  if (!brandObj?.id) {
+    throw new Error("No se pudo resolver la marca del producto.");
+  }
+
+  const id = toRequiredUuid(brandObj.id, "El identificador de la marca");
+  return { id, name: toCleanText(brandObj.name) || cleanName };
+}
+
+function normalizeProductPayload(payload) {
+  const name = toCleanText(payload.name);
+  if (!name) {
+    throw new Error("El nombre del producto es obligatorio.");
+  }
+
+  return {
+    brandName: toCleanText(payload.brand_name) || "Sin marca",
+    name,
+    variant_name: toCleanText(payload.variant_name) || null,
+    sku: toCleanText(payload.sku) || null,
+    stock_qty: toFiniteInteger(payload.stock_qty, 0, {
+      min: 0,
+      field: "El inventario",
     }),
+    unit_cost: toFiniteNumber(payload.unit_cost, 0, {
+      min: 0,
+      field: "El costo unitario",
+    }),
+    unit_price: toFiniteNumber(payload.unit_price, 0, {
+      min: 0,
+      field: "El precio unitario",
+    }),
+  };
+}
+
+function createProductBody(product, brand) {
+  return {
+    brand_id: toRequiredUuid(brand.id, "El identificador de la marca"),
+    name: product.name,
+    variant_name: product.variant_name,
+    sku: product.sku,
+    stock_qty: product.stock_qty,
+    unit_cost: product.unit_cost,
+    unit_price: product.unit_price,
+  };
+}
+
+export async function createProduct(payload) {
+  const product = normalizeProductPayload(payload);
+  const brand = await getOrCreateBrandId(product.brandName);
+  const body = {
+    ...createProductBody(product, brand),
+    active: true,
+  };
+
+  const { data } = await requestSupabase(
+    () =>
+      supabaseRest.post("/products", body, {
+        headers: {
+          Prefer: "return=representation",
+        },
+      }),
+    "No se pudo crear el producto.",
   );
-  assert.equal(restCalls, 0);
-});
 
-test("createProduct crea marca nueva si no existe y deleteProduct aplica soft delete", async () => {
-  const calls = [];
-  setMockRest({
-    async get() {
-      return { data: [] };
-    },
-    async post(url, body) {
-      calls.push({ method: "post", url, body });
-      if (url === "/brands") {
-        return {
-          data: [
-            {
-              id: "70000000-0000-4000-8000-000000000002",
-              name: body.name,
-            },
-          ],
-        };
-      }
-      return { data: [{ id: PROD_88_ID, ...body }] };
-    },
-    async patch(url, body, config) {
-      calls.push({ method: "patch", url, body, config });
-      return { data: [{ id: PROD_88_ID, ...body }] };
-    },
-  });
+  const created = Array.isArray(data) ? data[0] : data;
 
-  const { createProduct, deleteProduct } = await loadInventoryService();
+  return {
+    ...created,
+    brands: created?.brands ?? { id: brand.id, name: brand.name, active: true },
+  };
+}
 
-  const created = await createProduct({
-    brand_name: "Tuanny",
-    name: "Brasier Encaje",
-    stock_qty: 4,
-    unit_cost: 25000,
-    unit_price: 55000,
-  });
+export async function updateProduct(id, payload) {
+  const productId = toRequiredUuid(id, "El identificador del producto");
+  const product = normalizeProductPayload(payload);
+  const brand = await getOrCreateBrandId(product.brandName);
+  const body = createProductBody(product, brand);
 
-  assert.equal(created.brand_id, "70000000-0000-4000-8000-000000000002");
-  assert.equal(created.brands.id, "70000000-0000-4000-8000-000000000002");
+  const { data } = await requestSupabase(
+    () =>
+      supabaseRest.patch("/products", body, {
+        params: { id: `eq.${productId}` },
+        headers: {
+          Prefer: "return=representation",
+        },
+      }),
+    "No se pudo actualizar el producto.",
+  );
 
-  const deleted = await deleteProduct(PROD_88_ID);
-  assert.deepEqual(deleted, { id: PROD_88_ID, deleted: true });
-  assert.equal(calls.at(-1).config.params.id, `eq.${PROD_88_ID}`);
-});
+  const updated = Array.isArray(data) ? data[0] : data;
+
+  return {
+    ...updated,
+    brands: updated?.brands ?? { id: brand.id, name: brand.name, active: true },
+  };
+}
+
+export async function deleteProduct(id) {
+  const productId = toRequiredUuid(id, "El identificador del producto");
+  const { data } = await requestSupabase(
+    () =>
+      supabaseRest.patch(
+        "/products",
+        { deleted: true },
+        {
+          params: {
+            id: `eq.${productId}`,
+          },
+          headers: {
+            Prefer: "return=representation",
+          },
+        },
+      ),
+    "No se pudo eliminar el producto.",
+  );
+
+  return Array.isArray(data) ? data[0] : data;
+}

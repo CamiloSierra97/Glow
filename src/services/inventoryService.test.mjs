@@ -1,10 +1,12 @@
-import test from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-const rawServiceCode = fs.readFileSync(path.resolve("src/services/inventoryService.js"), "utf8");
+const servicePath = path.resolve("src/services/inventoryService.js");
+const rawServiceCode = fs.readFileSync(servicePath, "utf8");
 
 const PROD_1_ID = "80000000-0000-4000-8000-000000000001";
 const PROD_88_ID = "80000000-0000-4000-8000-000000000088";
@@ -13,29 +15,43 @@ function setMockRest(handler) {
   globalThis.__MOCK_REST_HANDLER__ = handler;
 }
 
-const mockSupabaseModuleCode = `
-export const supabaseRest = {
+const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "glow-inv-test-"));
+const mockSupabasePath = path.join(tempDir, "supabaseApi.mjs");
+fs.writeFileSync(
+  mockSupabasePath,
+  `export const supabaseRest = {
   get: (...args) => globalThis.__MOCK_REST_HANDLER__.get(...args),
   post: (...args) => globalThis.__MOCK_REST_HANDLER__.post(...args),
   patch: (...args) => globalThis.__MOCK_REST_HANDLER__.patch(...args),
 };
-`;
+`,
+  "utf8",
+);
 
-const mockSupabaseUrl = `data:text/javascript,${encodeURIComponent(mockSupabaseModuleCode)}`;
-const validationUrl = pathToFileURL(path.resolve("src/services/dataValidation.js")).href;
-const serviceErrorsUrl = pathToFileURL(path.resolve("src/services/serviceErrors.js")).href;
+const mockSupabaseUrl = pathToFileURL(mockSupabasePath).href;
+const validationUrl = pathToFileURL(
+  path.resolve("src/services/dataValidation.js"),
+).href;
+const serviceErrorsUrl = pathToFileURL(
+  path.resolve("src/services/serviceErrors.js"),
+).href;
+
 const patchedServiceCode = rawServiceCode
-  .replace("../lib/supabaseApi", mockSupabaseUrl)
-  .replace("./dataValidation", validationUrl)
-  .replace("./serviceErrors", serviceErrorsUrl);
+  .replaceAll("../lib/supabaseApi", mockSupabaseUrl)
+  .replaceAll("./dataValidation", validationUrl)
+  .replaceAll("./serviceErrors", serviceErrorsUrl);
 
-let counter = 0;
+const patchedServicePath = path.join(tempDir, "inventoryService.patched.mjs");
+fs.writeFileSync(patchedServicePath, patchedServiceCode, "utf8");
+
+const serviceModulePromise = import(pathToFileURL(patchedServicePath).href);
+
+after(() => {
+  fs.rmSync(tempDir, { recursive: true, force: true });
+});
+
 async function loadInventoryService() {
-  counter += 1;
-  const serviceUrl = `data:text/javascript,${encodeURIComponent(
-    `${patchedServiceCode}\nexport const __testId = ${counter};`,
-  )}`;
-  return import(serviceUrl);
+  return serviceModulePromise;
 }
 
 test("getProducts consulta productos activos ordenados por nombre", async () => {
@@ -88,7 +104,10 @@ test("getProducts rechaza valores numéricos inválidos recibidos de Supabase", 
   });
 
   const { getProducts } = await loadInventoryService();
-  await assert.rejects(() => getProducts(), /inventario debe ser un número finito/i);
+  await assert.rejects(
+    () => getProducts(),
+    /inventario debe ser un número finito/i,
+  );
 });
 
 test("updateProductStock valida UUID y stock no negativo, y envía PATCH correcto", async () => {
@@ -145,7 +164,10 @@ test("createProduct reutiliza marca existente y normaliza campos", async () => {
     unit_price: 65000,
   });
 
-  assert.equal(calls.filter((c) => c.method === "post" && c.url === "/brands").length, 0);
+  assert.equal(
+    calls.filter((c) => c.method === "post" && c.url === "/brands").length,
+    0,
+  );
   assert.equal(created.brand_id, "70000000-0000-4000-8000-000000000001");
   assert.equal(created.name, "Body Tanga");
   assert.equal(created.variant_name, "Negro / M");
