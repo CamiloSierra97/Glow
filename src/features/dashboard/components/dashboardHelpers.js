@@ -4,7 +4,14 @@ export const STORAGE_LAYOUT_KEY = "glow_dashboard_layout_v2";
 export const STORAGE_CHARTS_KEY = "glow_dashboard_charts_v2";
 export const STORAGE_VISIBILITY_KEY = "glow_dashboard_visibility_v2";
 
-export const DEFAULT_SECTION_ORDER = ["kpis", "discounts", "alerts", "charts", "rankings", "joins"];
+export const DEFAULT_SECTION_ORDER = [
+  "kpis",
+  "discounts",
+  "alerts",
+  "charts",
+  "rankings",
+  "joins",
+];
 
 export const SECTION_LABELS = {
   kpis: "KPIs principales (Ventas, Pedidos, Ticket, Devoluciones)",
@@ -28,7 +35,8 @@ export const formatNumber = (value) =>
   }).format(Number.isFinite(Number(value)) ? Number(value) : 0);
 
 export function parseDiscountAmount(order) {
-  const raw = order?.discount_amount ?? order?.discount ?? order?.total_discount ?? 0;
+  const raw =
+    order?.discount_amount ?? order?.discount ?? order?.total_discount ?? 0;
   const num = Number(raw);
   return Number.isFinite(num) && num > 0 ? num : 0;
 }
@@ -50,8 +58,15 @@ export function getISOWeekString(dateStr) {
 
 export function matchesDateFilter(dateStr, filterConfig) {
   const clean = getDateOnly(dateStr);
-  const { periodType, dayValue, weekValue, monthValue, yearValue, rangeFrom, rangeTo } =
-    filterConfig;
+  const {
+    periodType,
+    dayValue,
+    weekValue,
+    monthValue,
+    yearValue,
+    rangeFrom,
+    rangeTo,
+  } = filterConfig;
 
   if (periodType === "ALL") return true;
   if (!clean) return false;
@@ -93,6 +108,25 @@ export function sortDashboardCustomers(customers, sortBy = "totalSpent") {
   );
 }
 
+function normalizeText(value) {
+  return String(value || "")
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .trim()
+    .toLowerCase();
+}
+
+export function isInventoryPurchaseExpense(expense) {
+  const normalizedCategory = normalizeText(expense?.category);
+  return [
+    "inventario / mercancia",
+    "inventario",
+    "compra inventario",
+    "mercancia",
+    "compra mercancia",
+  ].includes(normalizedCategory);
+}
+
 export function calculateDashboardMetrics({
   filteredOrders = [],
   orders = [],
@@ -109,15 +143,7 @@ export function calculateDashboardMetrics({
   const isCancelled = (status) =>
     isNonRevenueOrderStatus(status) ||
     ["cancelada", "devuelto", "devuelta", "anulado"].includes(
-      String(status || "")
-        .trim()
-        .toLowerCase(),
-    );
-  const isInventoryPurchase = (category) =>
-    ["inventario / mercancía", "inventario", "compra inventario", "mercancía"].includes(
-      String(category || "")
-        .trim()
-        .toLowerCase(),
+      normalizeText(status),
     );
 
   let grossSales = 0;
@@ -159,6 +185,7 @@ export function calculateDashboardMetrics({
         label: bucketKey,
         ventasNetas: 0,
         gastos: 0,
+        comprasInventario: 0,
       });
     }
 
@@ -198,7 +225,8 @@ export function calculateDashboardMetrics({
       const product = item.products || productMap.get(item.product_id);
       const quantity = Number(item.quantity ?? 0);
       const rawUnitPrice = Number(item.unit_price ?? 0);
-      const unitPrice = rawUnitPrice > 0 ? rawUnitPrice : Number(product?.unit_price ?? 0);
+      const unitPrice =
+        rawUnitPrice > 0 ? rawUnitPrice : Number(product?.unit_price ?? 0);
       return sum + quantity * unitPrice;
     }, 0);
 
@@ -218,7 +246,8 @@ export function calculateDashboardMetrics({
       const rawUnitCost = Number(item.unit_cost ?? 0);
       const fallbackUnitCost = Number(product?.unit_cost ?? 0);
       const unitCost = rawUnitCost > 0 ? rawUnitCost : fallbackUnitCost;
-      const brandName = product?.brands?.name || product?.brand_name || "Sin marca";
+      const brandName =
+        product?.brands?.name || product?.brand_name || "Sin marca";
       const itemName = product
         ? `${product.name}${product.variant_name ? ` (${product.variant_name})` : ""}`
         : `Producto #${String(item.product_id || "").slice(0, 6)}`;
@@ -260,7 +289,8 @@ export function calculateDashboardMetrics({
         customerId: customerId || null,
         productId: item.product_id || product?.id || null,
         date: dateStr || "—",
-        orderNumber: order.wc_order_number || String(order.id || "").slice(0, 8),
+        orderNumber:
+          order.wc_order_number || String(order.id || "").slice(0, 8),
         customerName,
         brandName,
         productName: itemName,
@@ -272,17 +302,20 @@ export function calculateDashboardMetrics({
   }
 
   const filteredExpenses = expenses.filter((expense) =>
-    matchesDateFilter(expense.expense_date || expense.created_at, dateFilterConfig),
+    matchesDateFilter(
+      expense.expense_date || expense.created_at,
+      dateFilterConfig,
+    ),
   );
   const totalExpenses = filteredExpenses.reduce(
     (total, expense) => total + Number(expense.amount ?? 0),
     0,
   );
   const totalInventoryPurchases = filteredExpenses
-    .filter((expense) => isInventoryPurchase(expense.category))
+    .filter((expense) => isInventoryPurchaseExpense(expense))
     .reduce((total, expense) => total + Number(expense.amount ?? 0), 0);
   const totalOperatingExpenses = filteredExpenses
-    .filter((expense) => !isInventoryPurchase(expense.category))
+    .filter((expense) => !isInventoryPurchaseExpense(expense))
     .reduce((total, expense) => total + Number(expense.amount ?? 0), 0);
 
   for (const expense of filteredExpenses) {
@@ -293,13 +326,22 @@ export function calculateDashboardMetrics({
         label: bucketKey,
         ventasNetas: 0,
         gastos: 0,
+        comprasInventario: 0,
       });
     }
-    timelineSeries.get(bucketKey).gastos += Number(expense.amount ?? 0);
+    const amount = Number(expense.amount ?? 0);
+    if (isInventoryPurchaseExpense(expense)) {
+      timelineSeries.get(bucketKey).comprasInventario += amount;
+    } else {
+      timelineSeries.get(bucketKey).gastos += amount;
+    }
   }
 
   const filteredInflows = cashInflows.filter((inflow) =>
-    matchesDateFilter(inflow.inflow_date || inflow.created_at, dateFilterConfig),
+    matchesDateFilter(
+      inflow.inflow_date || inflow.created_at,
+      dateFilterConfig,
+    ),
   );
   const totalInflows = filteredInflows.reduce(
     (total, inflow) => total + Number(inflow.amount ?? 0),
@@ -309,13 +351,15 @@ export function calculateDashboardMetrics({
   const avgTicket = validOrdersCount > 0 ? netSales / validOrdersCount : 0;
   const grossProfitEst = netSales - cogsSold;
   const operatingProfitEst = grossProfitEst - totalOperatingExpenses;
-  const discountRatePct = grossSales > 0 ? (totalDiscounts / grossSales) * 100 : 0;
+  const discountRatePct =
+    grossSales > 0 ? (totalDiscounts / grossSales) * 100 : 0;
 
   const topItems = Array.from(itemStats.values())
     .map(({ productIds, ...item }) => ({
       ...item,
       productIds: Array.from(productIds),
-      productId: productIds.size === 1 ? productIds.values().next().value : null,
+      productId:
+        productIds.size === 1 ? productIds.values().next().value : null,
     }))
     .sort((a, b) => b.netSales - a.netSales || b.units - a.units)
     .slice(0, 10);
@@ -349,12 +393,14 @@ export function calculateDashboardMetrics({
   const missingPricingWithStock = activeProducts.filter(
     (product) =>
       Number(product.stock_qty ?? 0) > 0 &&
-      (Number(product.unit_price ?? 0) <= 0 || Number(product.unit_cost ?? 0) <= 0),
+      (Number(product.unit_price ?? 0) <= 0 ||
+        Number(product.unit_cost ?? 0) <= 0),
   );
   const zeroStockNoPriceProducts = activeProducts.filter(
     (product) =>
       Number(product.stock_qty ?? 0) === 0 &&
-      (Number(product.unit_price ?? 0) <= 0 || Number(product.unit_cost ?? 0) <= 0),
+      (Number(product.unit_price ?? 0) <= 0 ||
+        Number(product.unit_cost ?? 0) <= 0),
   );
   const missingUnitPriceProducts = activeProducts.filter(
     (product) => Number(product.unit_price ?? 0) <= 0,
@@ -412,7 +458,8 @@ export function calculateDashboardMetrics({
       lowStockCount: lowStockProducts.length,
       pendingPayoutCount: pendingPayoutOrders.length,
       pendingPayoutAmount: pendingPayoutOrders.reduce(
-        (total, order) => total + Number(order.net_amount ?? order.total_amount ?? 0),
+        (total, order) =>
+          total + Number(order.net_amount ?? order.total_amount ?? 0),
         0,
       ),
       missingPricingWithStockCount: missingPricingWithStock.length,
