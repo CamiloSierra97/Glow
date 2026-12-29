@@ -599,20 +599,20 @@ export default function OrdersPageView({ page }) {
                             <div className="inline-flex items-center justify-end gap-1.5">
                               <button
                                 type="button"
+                                onClick={() => openOrderDetail(order.id)}
+                                className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg border border-[#a86d43] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#733a22] transition hover:bg-[#e2c6bc]/25"
+                              >
+                                <Eye className="h-3.5 w-3.5" />
+                                Ver pedido
+                              </button>
+                              <button
+                                type="button"
                                 onClick={() => handleEditOrderClick(order)}
                                 title="Editar pedido"
                                 aria-label={`Editar pedido ${order.wc_order_number || order.id}`}
                                 className="inline-flex cursor-pointer items-center justify-center rounded-lg border border-[#e2c6bc] bg-white p-1.5 text-[#733a22] transition hover:bg-[#e2c6bc]/25"
                               >
                                 <Pencil className="h-3.5 w-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => openOrderDetail(order.id)}
-                                className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg border border-[#a86d43] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#733a22] transition hover:bg-[#e2c6bc]/25"
-                              >
-                                <Eye className="h-3.5 w-3.5" />
-                                Ver pedido
                               </button>
                               <button
                                 type="button"
