@@ -1,10 +1,10 @@
 import axios from "axios";
 import { getValidAccessToken } from "./authService";
 
-const SUPABASE_URL = import.meta.env.SUPABASE_URL || import.meta.env.VITE_SUPABASE_URL || "";
+const SUPABASE_URL = import.meta.env.SUPABASE_URL || "";
 
 const SUPABASE_ANON_KEY =
-  import.meta.env.SUPABASE_ANON_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY || "";
+  import.meta.env.SUPABASE_ANON_KEY || "";
 
 export async function askGlowAssistant({ prompt, history = [] }) {
   const token = await getValidAccessToken();
