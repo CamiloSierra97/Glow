@@ -271,57 +271,6 @@ export default function useOrderCreation({
     [products, orderItemsDraft],
   );
 
-  const handleDuplicateItem = useCallback(
-    (item) => {
-      setFormError("");
-      if (!item?.product_id) return;
-
-      const product = products.find((p) => p.id === item.product_id);
-      const stock = getProductStock(item.product_id);
-      const totalInDraft = orderItemsDraft
-        .filter((row) => row.product_id === item.product_id)
-        .reduce((acc, row) => acc + Number(row.quantity || 0), 0);
-
-      if ((Number.isFinite(stock) && stock <= 0) || totalInDraft + 1 > stock) {
-        setFormError(
-          stock <= 0
-            ? `No puedes duplicar ${item.label}: no tiene stock disponible (Stock: 0).`
-            : `No puedes duplicar: ya alcanzaste el stock disponible (${stock}) de ${item.label}.`,
-        );
-        return;
-      }
-
-      const clone = product
-        ? createDraftRow(product, 1, {
-            kit_name: item.kit_name || null,
-            unit_price: item.unit_price,
-            unit_cost: item.unit_cost,
-          })
-        : {
-            draft_id: `${item.product_id}-dup-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            product_id: item.product_id,
-            label: item.label,
-            brand_name: item.brand_name || "Sin marca",
-            product_name: item.product_name || item.label,
-            variant_name: item.variant_name || null,
-            kit_name: item.kit_name || null,
-            quantity: 1,
-            unit_price: item.unit_price,
-            unit_cost: item.unit_cost,
-          };
-
-      setOrderItemsDraft((prev) => {
-        const idx = prev.findIndex(
-          (row) =>
-            (item.draft_id && row.draft_id === item.draft_id) || row === item,
-        );
-        if (idx === -1) return [...prev, clone];
-        return [...prev.slice(0, idx + 1), clone, ...prev.slice(idx + 1)];
-      });
-    },
-    [products, getProductStock, orderItemsDraft],
-  );
-
   const handleUpdateItemQty = useCallback(
     (item, nextQty) => {
       setFormError("");
@@ -549,19 +498,25 @@ export default function useOrderCreation({
       );
 
       const created = await createOrderWithItems(orderPayload, orderItems);
+      const createdId = created?.id ?? created?.order_id ?? null;
 
       setCreatedOrderReceipt({
-        id: created?.id ?? created?.order_id ?? null,
+        id: createdId,
+        order_id: createdId,
+        order_number: created?.order_number ?? created?.wc_order_number ?? null,
         order_date: orderDate,
+        channel,
         payment_method: paymentMethod,
         customer_name: resolvedCustomer.full_name,
         customer_phone: resolvedCustomer.phone,
         customer_city: cleanCity || resolvedCustomer.city,
+        customer_address: cleanAddress || resolvedCustomer.address,
         subtotal_items: itemsSubtotal,
         discount_amount: discountAmount,
         shipping_cost: shippingCharged,
         shipping_cost_actual: shippingActual,
         total_amount: effectiveTotal,
+        net_amount: created?.net_amount ?? draftFinancials.net_amount,
         items: consolidatedItems.map((i) => ({
           label: i.label,
           quantity: i.quantity,
@@ -570,7 +525,6 @@ export default function useOrderCreation({
       });
 
       resetForm();
-      setIsCreateOpen(false);
 
       try {
         await loadData();
@@ -622,7 +576,6 @@ export default function useOrderCreation({
     handleAddKitDraft,
     orderItemsDraft,
     setOrderItemsDraft,
-    handleDuplicateItem,
     handleUpdateItemQty,
     handleRemoveItem,
     orderDate,
@@ -658,3 +611,4 @@ export default function useOrderCreation({
     resetForm,
   };
 }
+s
