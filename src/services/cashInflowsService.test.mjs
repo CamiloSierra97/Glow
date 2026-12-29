@@ -51,16 +51,20 @@ test("getCashInflows consulta orden descendente y normaliza respuesta", async ()
     },
   });
 
-  const { getCashInflows } = await loadCashInflowsService();
-  const rows = await getCashInflows();
+  try {
+    const { getCashInflows } = await loadCashInflowsService();
+    const rows = await getCashInflows();
 
-  assert.equal(captured.url, "/cash_inflows");
-  assert.equal(
-    captured.config.params.order,
-    "inflow_date.desc,created_at.desc",
-  );
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0].id, "inf-1");
+    assert.equal(captured.url, "/cash_inflows");
+    assert.equal(
+      captured.config.params.order,
+      "inflow_date.desc,created_at.desc",
+    );
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].id, "inf-1");
+  } finally {
+    setMockRest(null);
+  }
 });
 
 test("createCashInflow aplica motivo por defecto y convierte amount a número", async () => {
@@ -72,19 +76,23 @@ test("createCashInflow aplica motivo por defecto y convierte amount a número", 
     },
   });
 
-  const { createCashInflow } = await loadCashInflowsService();
-  const created = await createCashInflow({
-    inflow_date: "2026-12-09",
-    amount: "185000",
-    source_reason: "   ",
-  });
+  try {
+    const { createCashInflow } = await loadCashInflowsService();
+    const created = await createCashInflow({
+      inflow_date: "2026-12-09",
+      amount: "185000",
+      source_reason: "   ",
+    });
 
-  assert.equal(posted.url, "/cash_inflows");
-  assert.equal(posted.body.amount, 185000);
-  assert.equal(posted.body.source_reason, "Ingreso en caja");
-  assert.equal(posted.body.inflow_date, "2026-12-09");
-  assert.match(posted.config.headers.Prefer, /return=representation/);
-  assert.equal(created.id, "inf-10");
+    assert.equal(posted.url, "/cash_inflows");
+    assert.equal(posted.body.amount, 185000);
+    assert.equal(posted.body.source_reason, "Ingreso en caja");
+    assert.equal(posted.body.inflow_date, "2026-12-09");
+    assert.match(posted.config.headers.Prefer, /return=representation/);
+    assert.equal(created.id, "inf-10");
+  } finally {
+    setMockRest(null);
+  }
 });
 
 test("createCashInflow normaliza texto y fecha, y rechaza montos inválidos", async () => {
@@ -98,75 +106,77 @@ test("createCashInflow normaliza texto y fecha, y rechaza montos inválidos", as
     },
   });
 
-  const { createCashInflow } = await loadCashInflowsService();
-  for (const amount of [Number.NaN, 0, -4]) {
-    await assert.rejects(() =>
-      createCashInflow({
-        inflow_date: "2026-12-09",
-        amount,
-        source_reason: "Abono",
-      }),
-    );
-  }
-  assert.equal(postCalls, 0);
+  try {
+    const { createCashInflow } = await loadCashInflowsService();
+    for (const amount of [Number.NaN, 0, -4]) {
+      await assert.rejects(() =>
+        createCashInflow({
+          inflow_date: "2026-12-09",
+          amount,
+          source_reason: "Abono",
+        }),
+      );
+    }
+    assert.equal(postCalls, 0);
 
-  await createCashInflow({
-    inflow_date: "2026-12-09T08:30:00Z",
-    amount: "24000",
-    source_reason: "  Abono   pasarela  ",
-  });
-  assert.equal(postedBody.inflow_date, "2026-12-09");
-  assert.equal(postedBody.amount, 24000);
-  assert.equal(postedBody.source_reason, "Abono pasarela");
+    await createCashInflow({
+      inflow_date: "2026-12-09T08:30:00Z",
+      amount: "24000",
+      source_reason: "  Abono   pasarela  ",
+    });
+    assert.equal(postedBody.inflow_date, "2026-12-09");
+    assert.equal(postedBody.amount, 24000);
+    assert.equal(postedBody.source_reason, "Abono pasarela");
+  } finally {
+    setMockRest(null);
+  }
 });
 
-test("settleOrdersPayout crea entrada en caja y liquida órdenes asociadas", async () => {
+test("settleOrdersPayout invoca RPC atómica con órdenes y monto normalizados", async () => {
   const calls = [];
+  const orderIds = [
+    "70000000-0000-4000-8000-000000000011",
+    "70000000-0000-4000-8000-000000000012",
+  ];
   setMockRest({
     async post(url, body) {
       calls.push({ method: "post", url, body });
       return {
-        data: [
-          {
-            id: "70000000-0000-4000-8000-000000000099",
-            ...body,
-          },
-        ],
+        data: {
+          id: "70000000-0000-4000-8000-000000000099",
+          inflow_date: body.p_inflow_date,
+          amount: body.p_amount,
+          source_reason: body.p_source_reason,
+          updated_orders_count: 2,
+        },
       };
     },
-    async patch(url, body, config) {
-      calls.push({ method: "patch", url, body, config });
-      return { data: [] };
-    },
   });
 
-  const { settleOrdersPayout } = await loadCashInflowsService();
-  const inflow = await settleOrdersPayout({
-    orderIds: [
-      "70000000-0000-4000-8000-000000000011",
-      "70000000-0000-4000-8000-000000000012",
-    ],
-    inflow_date: "2026-12-09",
-    amount: 320000,
-    source_reason: "Liquidación Sistecrédito",
-  });
+  try {
+    const { settleOrdersPayout } = await loadCashInflowsService();
+    const inflow = await settleOrdersPayout({
+      orderIds,
+      inflow_date: "2026-12-09",
+      amount: "320000",
+      source_reason: "Liquidación Sistecrédito",
+    });
 
-  assert.equal(inflow.id, "70000000-0000-4000-8000-000000000099");
-  assert.equal(calls.length, 2);
-  assert.equal(calls[1].method, "patch");
-  assert.equal(calls[1].url, "/orders");
-  assert.equal(
-    calls[1].config.params.id,
-    'in.("70000000-0000-4000-8000-000000000011","70000000-0000-4000-8000-000000000012")',
-  );
-  assert.deepEqual(calls[1].body, {
-    payout_status: "Recibido",
-    payout_date: "2026-12-09",
-    cash_inflow_id: "70000000-0000-4000-8000-000000000099",
-  });
+    assert.equal(inflow.id, "70000000-0000-4000-8000-000000000099");
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, "/rpc/settle_orders_payout_atomic");
+    assert.deepEqual(calls[0].body, {
+      p_order_ids: orderIds,
+      p_inflow_date: "2026-12-09",
+      p_amount: 320000,
+      p_source_reason: "Liquidación Sistecrédito",
+    });
+  } finally {
+    setMockRest(null);
+  }
 });
 
-test("settleOrdersPayout normaliza inflow_date también en la liquidación", async () => {
+test("settleOrdersPayout normaliza p_inflow_date y motivo por defecto", async () => {
   const calls = [];
   setMockRest({
     async post(url, body) {
@@ -175,74 +185,111 @@ test("settleOrdersPayout normaliza inflow_date también en la liquidación", asy
         data: [
           {
             id: "70000000-0000-4000-8000-000000000100",
-            ...body,
+            inflow_date: body.p_inflow_date,
+            amount: body.p_amount,
+            source_reason: body.p_source_reason,
           },
         ],
       };
     },
-    async patch(url, body, config) {
-      calls.push({ method: "patch", url, body, config });
-      return { data: [] };
-    },
   });
 
-  const { settleOrdersPayout } = await loadCashInflowsService();
-  await settleOrdersPayout({
-    orderIds: ["70000000-0000-4000-8000-000000000013"],
-    inflow_date: "2026-12-10T12:00:00Z",
-    amount: 1000,
-    source_reason: "  Abono  ",
-  });
-  assert.equal(calls[0].body.inflow_date, "2026-12-10");
-  assert.equal(calls[1].body.payout_date, "2026-12-10");
+  try {
+    const { settleOrdersPayout } = await loadCashInflowsService();
+    await settleOrdersPayout({
+      orderIds: ["70000000-0000-4000-8000-000000000013"],
+      inflow_date: "2026-12-10T12:00:00Z",
+      amount: 1000,
+      source_reason: "  ",
+    });
+    assert.equal(calls[0].body.p_inflow_date, "2026-12-10");
+    assert.equal(calls[0].body.p_source_reason, "Ingreso en caja");
+  } finally {
+    setMockRest(null);
+  }
 });
 
-test("settleOrdersPayout lanza error si no se obtiene id del ingreso", async () => {
+test("settleOrdersPayout rechaza lista vacía o UUID inválido antes de llamar al RPC", async () => {
+  let calls = 0;
   setMockRest({
     async post() {
-      return { data: [{}] };
+      calls += 1;
+      return { data: {} };
     },
   });
 
-  const { settleOrdersPayout } = await loadCashInflowsService();
-  await assert.rejects(
-    () =>
-      settleOrdersPayout({
-        orderIds: ["ord-1"],
-        inflow_date: "2026-12-09",
-        amount: 50000,
-        source_reason: "Abono",
-      }),
-    /No se pudo registrar el abono en entradas de efectivo\./,
-  );
+  try {
+    const { settleOrdersPayout } = await loadCashInflowsService();
+    await assert.rejects(
+      () =>
+        settleOrdersPayout({
+          orderIds: [],
+          inflow_date: "2026-12-09",
+          amount: 50000,
+          source_reason: "Abono",
+        }),
+      /Debes seleccionar al menos un pedido por cobrar\./,
+    );
+    await assert.rejects(
+      () =>
+        settleOrdersPayout({
+          orderIds: ["ord-1"],
+          inflow_date: "2026-12-09",
+          amount: 50000,
+          source_reason: "Abono",
+        }),
+      /El pedido 1 debe ser un UUID válido\./,
+    );
+    assert.equal(calls, 0);
+  } finally {
+    setMockRest(null);
+  }
 });
 
-test("settleOrdersPayout propaga error si falla el PATCH a orders", async () => {
+test("settleOrdersPayout lanza error si el RPC no devuelve id", async () => {
   setMockRest({
-    async post(_url, body) {
-      return {
-        data: [
-          {
-            id: "70000000-0000-4000-8000-000000000099",
-            ...body,
-          },
-        ],
-      };
-    },
-    async patch() {
-      throw new Error("PATCH failed");
+    async post() {
+      return { data: {} };
     },
   });
 
-  const { settleOrdersPayout } = await loadCashInflowsService();
-  await assert.rejects(
-    () =>
-      settleOrdersPayout({
-        orderIds: ["70000000-0000-4000-8000-000000000011"],
-        inflow_date: "2026-12-09",
-        amount: 50000,
-        source_reason: "Abono",
-      }),
-    /PATCH failed/,
-  );
+  try {
+    const { settleOrdersPayout } = await loadCashInflowsService();
+    await assert.rejects(
+      () =>
+        settleOrdersPayout({
+          orderIds: ["70000000-0000-4000-8000-000000000011"],
+          inflow_date: "2026-12-09",
+          amount: 50000,
+          source_reason: "Abono",
+        }),
+      /No se pudo registrar el abono en entradas de efectivo\./,
+    );
+  } finally {
+    setMockRest(null);
+  }
+});
+
+test("settleOrdersPayout propaga error si falla el RPC atómico", async () => {
+  setMockRest({
+    async post() {
+      throw new Error("RPC failed");
+    },
+  });
+
+  try {
+    const { settleOrdersPayout } = await loadCashInflowsService();
+    await assert.rejects(
+      () =>
+        settleOrdersPayout({
+          orderIds: ["70000000-0000-4000-8000-000000000011"],
+          inflow_date: "2026-12-09",
+          amount: 50000,
+          source_reason: "Abono",
+        }),
+      /RPC failed/,
+    );
+  } finally {
+    setMockRest(null);
+  }
 });
