@@ -380,11 +380,6 @@ export function calculateDashboardMetrics({
   const activeProducts = products.filter(
     (product) => product.active !== false && product.deleted !== true,
   );
-  const stockValueCost = activeProducts.reduce((sum, product) => {
-    const qty = Math.max(0, Number(product.stock_qty ?? 0));
-    const cost = Math.max(0, Number(product.unit_cost ?? 0));
-    return sum + qty * cost;
-  }, 0);
   const stockValueRetail = activeProducts.reduce((sum, product) => {
     const qty = Math.max(0, Number(product.stock_qty ?? 0));
     const price = Math.max(0, Number(product.unit_price ?? 0));
