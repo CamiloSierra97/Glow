@@ -1,6 +1,6 @@
 import {
+  Boxes,
   DollarSign,
-  Percent,
   Receipt,
   RotateCcw,
   ShoppingBag,
@@ -43,6 +43,11 @@ export function KpiCard({
 }
 
 export function DashboardMainKpis({ metrics }) {
+  const discountNote =
+    metrics.totalDiscounts > 0
+      ? ` • Dtos: -${formatCOP(metrics.totalDiscounts)}`
+      : "";
+
   return (
     <div
       className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
@@ -51,7 +56,7 @@ export function DashboardMainKpis({ metrics }) {
       <KpiCard
         title="Ventas Netas"
         value={formatCOP(metrics.netSales)}
-        subtitle={`Brutas: ${formatCOP(metrics.grossSales)}`}
+        subtitle={`Brutas: ${formatCOP(metrics.grossSales)}${discountNote}`}
         icon={DollarSign}
       />
       <KpiCard
@@ -103,7 +108,7 @@ export function DashboardDiscountsAndProfitKpis({ metrics }) {
   ];
   if (metrics.totalInventoryPurchases > 0) {
     expensesSubtitleParts.push(
-      `Inv.: ${formatCOP(metrics.totalInventoryPurchases)}`,
+      `Compras hist.: ${formatCOP(metrics.totalInventoryPurchases)}`,
     );
   }
   if (metrics.totalExpenses !== metrics.totalOperatingExpenses) {
@@ -112,16 +117,21 @@ export function DashboardDiscountsAndProfitKpis({ metrics }) {
     );
   }
 
+  const missingCostNote =
+    metrics.alerts?.consistencyAlerts?.missingUnitCostCount > 0
+      ? ` • ${formatNumber(metrics.alerts.consistencyAlerts.missingUnitCostCount)} SKUs sin costo`
+      : "";
+
   return (
     <div
       className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
       data-component="dashboard-profit-kpis"
     >
       <KpiCard
-        title="Descuentos Otorgados"
-        value={formatCOP(metrics.totalDiscounts)}
-        subtitle={`${metrics.discountedOrdersCount} pedidos con dto (${metrics.discountRatePct.toFixed(1)}% bruto)`}
-        icon={Percent}
+        title="Capital en Stock"
+        value={formatCOP(metrics.stockValueCost)}
+        subtitle={`${formatNumber(metrics.stockUnitsTotal)} und • Retail: ${formatCOP(metrics.stockValueRetail)}${missingCostNote}`}
+        icon={Boxes}
       />
       <KpiCard
         title="Gastos Operativos"
@@ -144,7 +154,7 @@ export function DashboardDiscountsAndProfitKpis({ metrics }) {
       <KpiCard
         title="Utilidad Operativa Est."
         value={formatCOP(metrics.operatingProfitEst)}
-        subtitle={`${metrics.recurringCustomersCount} clientes recurrentes • Inv. stock: ${formatCOP(metrics.totalInventoryPurchases)}`}
+        subtitle={`${metrics.recurringCustomersCount} clientes recurrentes • Dtos: ${formatCOP(metrics.totalDiscounts)}`}
         valueTone={operatingTone}
         icon={Users}
       />

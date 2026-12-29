@@ -4,16 +4,23 @@ import {
   updateExpense,
   deleteExpense,
 } from "../../services/expensesService";
-import { getCashInflows, createCashInflow } from "../../services/cashInflowsService";
+import {
+  getCashInflows,
+  createCashInflow,
+} from "../../services/cashInflowsService";
 import ConfirmDeleteModal from "../../components/ConfirmDeleteModal";
 import PaginationBar from "../../components/ui/PaginationBar";
 import ExpensesToolbar from "./ExpensesToolbar";
 import ExpensesTable from "./ExpensesTable";
 import ExpenseFormModal from "./ExpenseFormModal";
 import CashInflowsPanel, { CashInflowModal } from "./CashInflowsPanel";
+import { isInventoryPurchaseExpense } from "../dashboard/components/dashboardHelpers";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { DollarSign, Tag, ArrowDownLeft, Scale } from "lucide-react";
-import { DEFAULT_PAGE_SIZE_OPTIONS, usePagination } from "@/components/ui/hooks/usePagination";
+import {
+  DEFAULT_PAGE_SIZE_OPTIONS,
+  usePagination,
+} from "@/components/ui/hooks/usePagination";
 
 const DEFAULT_CATEGORIES = [
   "Operativo",
@@ -72,7 +79,10 @@ export default function ExpensesPage() {
     setLoading(true);
     setError("");
     try {
-      const [expensesData, inflowsData] = await Promise.all([getExpenses(), getCashInflows()]);
+      const [expensesData, inflowsData] = await Promise.all([
+        getExpenses(),
+        getCashInflows(),
+      ]);
       setExpenses(Array.isArray(expensesData) ? expensesData : []);
       setCashInflows(Array.isArray(inflowsData) ? inflowsData : []);
       setHasLoaded(true);
@@ -80,8 +90,8 @@ export default function ExpensesPage() {
       console.error("Error cargando datos financieros:", err);
       setError(
         err?.response?.data?.message ||
-        err?.message ||
-        "No se pudieron cargar los gastos y entradas de caja desde Supabase.",
+          err?.message ||
+          "No se pudieron cargar los gastos y entradas de caja desde Supabase.",
       );
     } finally {
       setLoading(false);
@@ -93,7 +103,10 @@ export default function ExpensesPage() {
 
     (async () => {
       try {
-        const [expensesData, inflowsData] = await Promise.all([getExpenses(), getCashInflows()]);
+        const [expensesData, inflowsData] = await Promise.all([
+          getExpenses(),
+          getCashInflows(),
+        ]);
         if (!active) return;
         setExpenses(Array.isArray(expensesData) ? expensesData : []);
         setCashInflows(Array.isArray(inflowsData) ? inflowsData : []);
@@ -104,8 +117,8 @@ export default function ExpensesPage() {
         console.error("Error cargando datos financieros:", err);
         setError(
           err?.response?.data?.message ||
-          err?.message ||
-          "No se pudieron cargar los gastos y entradas de caja desde Supabase.",
+            err?.message ||
+            "No se pudieron cargar los gastos y entradas de caja desde Supabase.",
         );
       } finally {
         if (active) setLoading(false);
@@ -132,7 +145,10 @@ export default function ExpensesPage() {
       if (/^\d{4}-\d{2}$/.test(m)) months.add(m);
     }
     for (const inflow of cashInflows) {
-      const m = String(inflow.inflow_date || inflow.created_at || "").slice(0, 7);
+      const m = String(inflow.inflow_date || inflow.created_at || "").slice(
+        0,
+        7,
+      );
       if (/^\d{4}-\d{2}$/.test(m)) months.add(m);
     }
     return Array.from(months).sort((a, b) => b.localeCompare(a));
@@ -142,7 +158,9 @@ export default function ExpensesPage() {
     const base =
       selectedMonth === "TODOS"
         ? expenses
-        : expenses.filter((e) => String(e.expense_date || "").startsWith(selectedMonth));
+        : expenses.filter((e) =>
+            String(e.expense_date || "").startsWith(selectedMonth),
+          );
 
     const counts = new Map();
     for (const item of base) {
@@ -168,13 +186,21 @@ export default function ExpensesPage() {
       const desc = (item.description || "").toLowerCase();
       const dateStr = String(item.expense_date || "");
 
-      const matchesCategory = selectedCategory === "TODAS" || cat === selectedCategory;
-      const matchesMonth = selectedMonth === "TODOS" || dateStr.startsWith(selectedMonth);
-      const matchesUnspecified = !onlyUnspecifiedDate || desc.includes("sin especificar");
+      const matchesCategory =
+        selectedCategory === "TODAS" || cat === selectedCategory;
+      const matchesMonth =
+        selectedMonth === "TODOS" || dateStr.startsWith(selectedMonth);
+      const matchesUnspecified =
+        !onlyUnspecifiedDate || desc.includes("sin especificar");
       const matchesSearch =
-        !q || reason.includes(q) || desc.includes(q) || cat.toLowerCase().includes(q);
+        !q ||
+        reason.includes(q) ||
+        desc.includes(q) ||
+        cat.toLowerCase().includes(q);
 
-      return matchesCategory && matchesMonth && matchesUnspecified && matchesSearch;
+      return (
+        matchesCategory && matchesMonth && matchesUnspecified && matchesSearch
+      );
     });
   }, [expenses, search, selectedCategory, selectedMonth, onlyUnspecifiedDate]);
 
@@ -188,7 +214,8 @@ export default function ExpensesPage() {
       const reason = (item.source_reason || "").toLowerCase();
       const dateStr = String(item.inflow_date || item.created_at || "");
 
-      const matchesMonth = selectedMonth === "TODOS" || dateStr.startsWith(selectedMonth);
+      const matchesMonth =
+        selectedMonth === "TODOS" || dateStr.startsWith(selectedMonth);
       const matchesSearch = !q || reason.includes(q);
 
       return matchesMonth && matchesSearch;
@@ -200,7 +227,14 @@ export default function ExpensesPage() {
 
   useEffect(() => {
     resetExpensesPage();
-  }, [search, selectedCategory, selectedMonth, onlyUnspecifiedDate, activeSection, resetExpensesPage]);
+  }, [
+    search,
+    selectedCategory,
+    selectedMonth,
+    onlyUnspecifiedDate,
+    activeSection,
+    resetExpensesPage,
+  ]);
 
   useEffect(() => {
     resetInflowsPage();
@@ -211,20 +245,38 @@ export default function ExpensesPage() {
     const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 
     let totalFilteredExpenses = 0;
-    let totalCurrentMonthExpenses = 0;
-    const byCategory = new Map();
+    let totalOperatingExpenses = 0;
+    let totalInventoryPurchases = 0;
+    let operatingCount = 0;
+    let totalCurrentMonthOperating = 0;
+    const byOperatingCategory = new Map();
+    const byAllCategory = new Map();
 
     for (const item of filteredExpenses) {
       const amount = Number(item.amount ?? 0);
       totalFilteredExpenses += amount;
 
       const cat = item.category || "Sin categoría";
-      byCategory.set(cat, (byCategory.get(cat) ?? 0) + amount);
+      byAllCategory.set(cat, (byAllCategory.get(cat) ?? 0) + amount);
+
+      if (isInventoryPurchaseExpense(item)) {
+        totalInventoryPurchases += amount;
+      } else {
+        totalOperatingExpenses += amount;
+        operatingCount += 1;
+        byOperatingCategory.set(
+          cat,
+          (byOperatingCategory.get(cat) ?? 0) + amount,
+        );
+      }
     }
 
     for (const item of expenses) {
-      if (String(item.expense_date || "").startsWith(currentMonthKey)) {
-        totalCurrentMonthExpenses += Number(item.amount ?? 0);
+      if (
+        String(item.expense_date || "").startsWith(currentMonthKey) &&
+        !isInventoryPurchaseExpense(item)
+      ) {
+        totalCurrentMonthOperating += Number(item.amount ?? 0);
       }
     }
 
@@ -233,9 +285,11 @@ export default function ExpensesPage() {
       totalFilteredInflows += Number(inflow.amount ?? 0);
     }
 
+    const categorySource =
+      byOperatingCategory.size > 0 ? byOperatingCategory : byAllCategory;
     let topCategory = "—";
     let topAmount = 0;
-    for (const [cat, val] of byCategory.entries()) {
+    for (const [cat, val] of categorySource.entries()) {
       if (val > topAmount) {
         topAmount = val;
         topCategory = cat;
@@ -244,9 +298,13 @@ export default function ExpensesPage() {
 
     return {
       totalFiltered: totalFilteredExpenses,
-      totalCurrentMonth: totalCurrentMonthExpenses,
+      totalOperating: totalOperatingExpenses,
+      totalInventory: totalInventoryPurchases,
+      operatingCount,
+      totalCurrentMonth: totalCurrentMonthOperating,
       totalFilteredInflows,
       netCashFlow: totalFilteredInflows - totalFilteredExpenses,
+      operatingCashFlow: totalFilteredInflows - totalOperatingExpenses,
       topCategory,
       topAmount,
       count: filteredExpenses.length,
@@ -258,7 +316,8 @@ export default function ExpensesPage() {
     setEditingExpense(null);
     setForm({
       expense_date: getTodayISO(),
-      category: selectedCategory !== "TODAS" ? selectedCategory : DEFAULT_CATEGORIES[0],
+      category:
+        selectedCategory !== "TODAS" ? selectedCategory : DEFAULT_CATEGORIES[0],
       reason: "",
       description: "",
       amount: "",
@@ -305,7 +364,9 @@ export default function ExpensesPage() {
         const updated = await updateExpense(editingExpense.id, payload);
         if (updated) {
           setExpenses((prev) =>
-            prev.map((item) => (item.id === editingExpense.id ? updated : item)),
+            prev.map((item) =>
+              item.id === editingExpense.id ? updated : item,
+            ),
           );
         } else {
           await loadFinanceData();
@@ -324,8 +385,10 @@ export default function ExpensesPage() {
       console.error("Error guardando gasto:", err);
       setError(
         err?.response?.data?.message ||
-        err?.message ||
-        (editingExpense ? "No se pudo actualizar el gasto." : "No se pudo registrar el gasto."),
+          err?.message ||
+          (editingExpense
+            ? "No se pudo actualizar el gasto."
+            : "No se pudo registrar el gasto."),
       );
     } finally {
       setSaving(false);
@@ -338,7 +401,9 @@ export default function ExpensesPage() {
       setDeletingExpense(true);
       setError("");
       await deleteExpense(expenseToDelete.id);
-      setExpenses((prev) => prev.filter((item) => item.id !== expenseToDelete.id));
+      setExpenses((prev) =>
+        prev.filter((item) => item.id !== expenseToDelete.id),
+      );
       setExpenseToDelete(null);
     } catch (err) {
       console.error("Error eliminando gasto:", err);
@@ -359,7 +424,8 @@ export default function ExpensesPage() {
 
   const handleSubmitInflow = async (e) => {
     e.preventDefault();
-    if (!inflowForm.source_reason.trim() || Number(inflowForm.amount) <= 0) return;
+    if (!inflowForm.source_reason.trim() || Number(inflowForm.amount) <= 0)
+      return;
 
     try {
       setSavingInflow(true);
@@ -378,12 +444,24 @@ export default function ExpensesPage() {
     } catch (err) {
       console.error("Error registrando entrada en caja:", err);
       setError(
-        err?.response?.data?.message || err?.message || "No se pudo registrar la entrada en caja.",
+        err?.response?.data?.message ||
+          err?.message ||
+          "No se pudo registrar la entrada en caja.",
       );
     } finally {
       setSavingInflow(false);
     }
   };
+
+  const expensesSubtitleParts = [
+    `${stats.operatingCount} op. • Mes: ${formatCOP(stats.totalCurrentMonth)}`,
+  ];
+  if (stats.totalInventory > 0) {
+    expensesSubtitleParts.push(`Inv.: ${formatCOP(stats.totalInventory)}`);
+  }
+  if (stats.totalFiltered !== stats.totalOperating) {
+    expensesSubtitleParts.push(`Total: ${formatCOP(stats.totalFiltered)}`);
+  }
 
   return (
     <div className="space-y-6" data-component="expenses-page">
@@ -429,7 +507,11 @@ export default function ExpensesPage() {
             </div>
           </div>
           <p className="text-2xl font-bold text-emerald-900 mt-3">
-            {hasLoaded ? formatCOP(stats.totalFilteredInflows) : loading ? "Cargando..." : "—"}
+            {hasLoaded
+              ? formatCOP(stats.totalFilteredInflows)
+              : loading
+                ? "Cargando..."
+                : "—"}
           </p>
           <p className="text-xs text-emerald-800/80 mt-1">
             {hasLoaded
@@ -442,17 +524,23 @@ export default function ExpensesPage() {
 
         <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-5 shadow-xs">
           <div className="flex items-center justify-between text-[#733a22]">
-            <span className="text-xs font-semibold uppercase tracking-wide">Gastos Filtrados</span>
+            <span className="text-xs font-semibold uppercase tracking-wide">
+              Gastos Operativos
+            </span>
             <div className="p-2 rounded-lg bg-[#e2c6bc]/35 text-[#a86d43]">
               <DollarSign className="w-4 h-4" />
             </div>
           </div>
           <p className="text-2xl font-bold text-[#222222] mt-3">
-            {hasLoaded ? formatCOP(stats.totalFiltered) : loading ? "Cargando..." : "—"}
-          </p>
-          <p className="text-xs text-[#733a22]/80 mt-1">
             {hasLoaded
-              ? `${stats.count} gastos • Mes actual: ${formatCOP(stats.totalCurrentMonth)}`
+              ? formatCOP(stats.totalOperating)
+              : loading
+                ? "Cargando..."
+                : "—"}
+          </p>
+          <p className="text-xs text-[#733a22]/80 mt-1 truncate">
+            {hasLoaded
+              ? expensesSubtitleParts.join(" • ")
               : loading
                 ? "Consultando gastos..."
                 : "—"}
@@ -461,23 +549,36 @@ export default function ExpensesPage() {
 
         <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-5 shadow-xs">
           <div className="flex items-center justify-between text-[#733a22]">
-            <span className="text-xs font-semibold uppercase tracking-wide">Balance Neto Caja</span>
+            <span className="text-xs font-semibold uppercase tracking-wide">
+              Balance Neto Caja
+            </span>
             <div className="p-2 rounded-lg bg-[#e2c6bc]/35 text-[#a86d43]">
               <Scale className="w-4 h-4" />
             </div>
           </div>
           <p
-            className={`text-2xl font-bold mt-3 ${stats.netCashFlow >= 0 ? "text-emerald-800" : "text-rose-700"
-              }`}
+            className={`text-2xl font-bold mt-3 ${
+              stats.netCashFlow >= 0 ? "text-emerald-800" : "text-rose-700"
+            }`}
           >
-            {hasLoaded ? formatCOP(stats.netCashFlow) : loading ? "Cargando..." : "—"}
+            {hasLoaded
+              ? formatCOP(stats.netCashFlow)
+              : loading
+                ? "Cargando..."
+                : "—"}
           </p>
-          <p className="text-xs text-[#733a22]/80 mt-1">Entradas menos gastos filtrados</p>
+          <p className="text-xs text-[#733a22]/80 mt-1 truncate">
+            {hasLoaded
+              ? `Incl. inv. • Op: ${formatCOP(stats.operatingCashFlow)}`
+              : "Entradas menos gastos filtrados"}
+          </p>
         </div>
 
         <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-5 shadow-xs">
           <div className="flex items-center justify-between text-[#733a22]">
-            <span className="text-xs font-semibold uppercase tracking-wide">Mayor Rubro Gasto</span>
+            <span className="text-xs font-semibold uppercase tracking-wide">
+              Mayor Rubro Operativo
+            </span>
             <div className="p-2 rounded-lg bg-[#e2c6bc]/35 text-[#a86d43]">
               <Tag className="w-4 h-4" />
             </div>
@@ -486,7 +587,11 @@ export default function ExpensesPage() {
             {hasLoaded ? stats.topCategory : loading ? "Cargando..." : "—"}
           </p>
           <p className="text-xs text-[#733a22]/80 mt-1">
-            {hasLoaded ? (stats.topAmount > 0 ? formatCOP(stats.topAmount) : "Sin datos") : "—"}
+            {hasLoaded
+              ? stats.topAmount > 0
+                ? formatCOP(stats.topAmount)
+                : "Sin datos"
+              : "—"}
           </p>
         </div>
       </div>
@@ -563,8 +668,9 @@ export default function ExpensesPage() {
         description="El gasto se marcará como eliminado (deleted = true) y dejará de mostrarse en el listado activo."
         itemLabel={
           expenseToDelete
-            ? `${expenseToDelete.reason || "Gasto"} · ${expenseToDelete.category || "Sin categoría"
-            } (${formatCOP(expenseToDelete.amount)})`
+            ? `${expenseToDelete.reason || "Gasto"} · ${
+                expenseToDelete.category || "Sin categoría"
+              } (${formatCOP(expenseToDelete.amount)})`
             : ""
         }
         loading={deletingExpense}

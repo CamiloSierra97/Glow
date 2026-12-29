@@ -1,8 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculateDashboardMetrics, sortDashboardCustomers } from "./dashboardHelpers.js";
+import {
+  calculateDashboardMetrics,
+  sortDashboardCustomers,
+} from "./dashboardHelpers.js";
 
-test("calculateDashboardMetrics aggregates KPIs, returns, and rankings", () => {
+test("calculateDashboardMetrics aggregates KPIs, returns, stock value, and rankings", () => {
   const product = {
     id: "product-1",
     name: "Serum",
@@ -52,7 +55,9 @@ test("calculateDashboardMetrics aggregates KPIs, returns, and rankings", () => {
       ],
     ]),
     productMap: new Map([[product.id, product]]),
-    customerMap: new Map([["customer-1", { full_name: "Ana", city: "Bogotá" }]]),
+    customerMap: new Map([
+      ["customer-1", { full_name: "Ana", city: "Bogotá" }],
+    ]),
     dateFilterConfig: { periodType: "ALL" },
     expenses: [
       {
@@ -87,6 +92,9 @@ test("calculateDashboardMetrics aggregates KPIs, returns, and rankings", () => {
   assert.equal(metrics.totalExpenses, 35);
   assert.equal(metrics.totalInventoryPurchases, 30);
   assert.equal(metrics.totalOperatingExpenses, 5);
+  assert.equal(metrics.stockValueCost, 40);
+  assert.equal(metrics.stockValueRetail, 100);
+  assert.equal(metrics.stockUnitsTotal, 2);
   assert.equal(metrics.totalInflows, 20);
   assert.equal(metrics.grossProfitEst, 50);
   assert.equal(metrics.operatingProfitEst, 45);
@@ -113,7 +121,9 @@ test("sortDashboardCustomers uses selected metric and does not mutate input", ()
     ["b", "c", "a"],
   );
   assert.deepEqual(
-    sortDashboardCustomers(customers, "ordersCount").map((customer) => customer.id),
+    sortDashboardCustomers(customers, "ordersCount").map(
+      (customer) => customer.id,
+    ),
     ["c", "a", "b"],
   );
   assert.deepEqual(

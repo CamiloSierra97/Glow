@@ -377,7 +377,24 @@ export function calculateDashboardMetrics({
     .sort((a, b) => a.label.localeCompare(b.label))
     .slice(-14);
 
-  const activeProducts = products.filter((product) => product.active !== false);
+  const activeProducts = products.filter(
+    (product) => product.active !== false && product.deleted !== true,
+  );
+  const stockValueRetail = activeProducts.reduce((sum, product) => {
+    const qty = Math.max(0, Number(product.stock_qty ?? 0));
+    const price = Math.max(0, Number(product.unit_price ?? 0));
+    return sum + qty * price;
+  }, 0);
+  const stockUnitsTotal = activeProducts.reduce(
+    (sum, product) => sum + Math.max(0, Number(product.stock_qty ?? 0)),
+    0,
+  );
+  const stockValueCost = activeProducts.reduce((sum, product) => {
+    const qty = Math.max(0, Number(product.stock_qty ?? 0));
+    const cost = Math.max(0, Number(product.unit_cost ?? 0));
+    return sum + qty * cost;
+  }, 0);
+
   const outOfStockProducts = activeProducts.filter(
     (product) => Number(product.stock_qty ?? 0) === 0,
   );
@@ -444,6 +461,9 @@ export function calculateDashboardMetrics({
     totalExpenses,
     totalOperatingExpenses,
     totalInventoryPurchases,
+    stockValueCost,
+    stockValueRetail,
+    stockUnitsTotal,
     totalInflows,
     grossProfitEst,
     operatingProfitEst,
