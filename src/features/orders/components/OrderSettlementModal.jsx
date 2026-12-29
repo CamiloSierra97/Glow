@@ -14,7 +14,11 @@ function computeOrderNet(order) {
   const safeGross = Number.isFinite(gross) ? gross : 0;
   const safeFee = Number.isFinite(fee) ? fee : 0;
   const rawNet = order?.net_amount;
-  if (rawNet !== null && rawNet !== undefined && Number.isFinite(Number(rawNet))) {
+  if (
+    rawNet !== null &&
+    rawNet !== undefined &&
+    Number.isFinite(Number(rawNet))
+  ) {
     return Number(rawNet);
   }
   return safeGross - safeFee;
@@ -44,19 +48,28 @@ export default function OrderSettlementModal({ form }) {
 
   if (!isSettleOpen) return null;
 
+  const eligiblePendingOrders = pendingOrdersForGateway.filter(
+    (o) => !o?.cash_inflow_id,
+  );
   const overrideNumber = Number(settleAmountOverride);
   const hasValidOverride =
-    settleAmountOverride !== "" && Number.isFinite(overrideNumber) && overrideNumber > 0;
+    settleAmountOverride !== "" &&
+    Number.isFinite(overrideNumber) &&
+    overrideNumber > 0;
   const previewTotal = hasValidOverride ? overrideNumber : suggestedSettleTotal;
+  const settlementDelta = previewTotal - suggestedSettleTotal;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#222222]/45 p-4 backdrop-blur-[1px]">
       <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#e2c6bc] bg-[#ffffff] shadow-2xl">
         <div className="flex items-center justify-between border-b border-[#e2c6bc] bg-[#f2f2f2]/70 px-5 py-4">
           <div>
-            <h2 className="text-lg font-bold text-[#222222]">Conciliar abono a caja</h2>
+            <h2 className="text-lg font-bold text-[#222222]">
+              Conciliar abono a caja
+            </h2>
             <p className="text-xs text-[#733a22]/80">
-              Selecciona los pedidos que ya te pagaron para registrar el ingreso real en caja.
+              Selecciona los pedidos que ya te pagaron para registrar el ingreso
+              real en caja.
             </p>
           </div>
           <button
@@ -81,7 +94,9 @@ export default function OrderSettlementModal({ form }) {
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-semibold">Pasarela / Medio</label>
+              <label className="mb-1 block text-xs font-semibold">
+                Pasarela / Medio
+              </label>
               <select
                 value={settleGateway}
                 onChange={(e) => {
@@ -114,34 +129,44 @@ export default function OrderSettlementModal({ form }) {
           <div className="rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/40 p-3">
             <div className="mb-2 flex items-center justify-between">
               <span className="text-xs font-semibold text-[#222222]">
-                Pedidos &ldquo;Por cobrar&rdquo; ({pendingOrdersForGateway.length})
+                Pedidos &ldquo;Por cobrar&rdquo; ({eligiblePendingOrders.length}
+                )
               </span>
-              {pendingOrdersForGateway.length > 0 && (
+              {eligiblePendingOrders.length > 0 && (
                 <button
                   type="button"
                   onClick={() => {
-                    if (selectedOrderIdsToSettle.length === pendingOrdersForGateway.length) {
+                    const eligibleIds = eligiblePendingOrders.map((o) => o.id);
+                    const allSelected =
+                      eligibleIds.length > 0 &&
+                      eligibleIds.every((id) =>
+                        selectedOrderIdsToSettle.includes(id),
+                      );
+                    if (allSelected) {
                       setSelectedOrderIdsToSettle([]);
                     } else {
-                      setSelectedOrderIdsToSettle(pendingOrdersForGateway.map((o) => o.id));
+                      setSelectedOrderIdsToSettle(eligibleIds);
                     }
                   }}
                   className="cursor-pointer text-xs font-semibold text-[#a86d43] underline"
                 >
-                  {selectedOrderIdsToSettle.length === pendingOrdersForGateway.length
+                  {eligiblePendingOrders.length > 0 &&
+                  eligiblePendingOrders.every((o) =>
+                    selectedOrderIdsToSettle.includes(o.id),
+                  )
                     ? "Deseleccionar todos"
                     : "Seleccionar todos"}
                 </button>
               )}
             </div>
 
-            {pendingOrdersForGateway.length === 0 ? (
+            {eligiblePendingOrders.length === 0 ? (
               <p className="py-4 text-center text-xs text-[#733a22]/80">
                 No hay pedidos pendientes de cobro para este filtro.
               </p>
             ) : (
               <div className="max-h-52 divide-y divide-[#e2c6bc]/60 overflow-y-auto rounded-xl border border-[#e2c6bc] bg-white">
-                {pendingOrdersForGateway.map((o) => {
+                {eligiblePendingOrders.map((o) => {
                   const checked = selectedOrderIdsToSettle.includes(o.id);
                   const net = computeOrderNet(o);
                   const fee = Number(o.gateway_fee ?? 0);
@@ -159,15 +184,19 @@ export default function OrderSettlementModal({ form }) {
                         />
                         <div>
                           <p className="font-semibold text-[#222222]">
-                            {o.customers?.full_name || "Cliente"} • {o.order_date}
+                            {o.customers?.full_name || "Cliente"} •{" "}
+                            {o.order_date}
                           </p>
                           <p className="text-[11px] text-[#733a22]/80">
-                            {o.payment_method} • Bruto {formatCOP(o.total_amount)}
+                            {o.payment_method} • Bruto{" "}
+                            {formatCOP(o.total_amount)}
                             {fee > 0 ? ` • Comisión -${formatCOP(fee)}` : ""}
                           </p>
                         </div>
                       </div>
-                      <span className="font-bold text-emerald-800">{formatCOP(net)}</span>
+                      <span className="font-bold text-emerald-800">
+                        {formatCOP(net)}
+                      </span>
                     </label>
                   );
                 })}
@@ -178,7 +207,8 @@ export default function OrderSettlementModal({ form }) {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-semibold">
-                Monto recibido en banco (sugerido: {formatCOP(suggestedSettleTotal)})
+                Monto recibido en banco (sugerido:{" "}
+                {formatCOP(suggestedSettleTotal)})
               </label>
               <input
                 type="number"
@@ -202,6 +232,14 @@ export default function OrderSettlementModal({ form }) {
               />
             </div>
           </div>
+
+          {selectedOrderIdsToSettle.length > 0 && settlementDelta !== 0 && (
+            <p className="text-[11px] font-medium text-[#733a22]">
+              {settlementDelta < 0
+                ? `Diferencia vs. sugerido (comisión / retención / ajuste): ${formatCOP(settlementDelta)}`
+                : `Excedente vs. sugerido: +${formatCOP(settlementDelta)}`}
+            </p>
+          )}
 
           <div className="flex items-center justify-between border-t border-[#e2c6bc]/70 pt-3">
             <span className="text-xs font-bold text-[#222222]">

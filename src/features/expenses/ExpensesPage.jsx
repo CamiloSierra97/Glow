@@ -515,7 +515,7 @@ export default function ExpensesPage() {
           </p>
           <p className="text-xs text-emerald-800/80 mt-1">
             {hasLoaded
-              ? `${stats.inflowsCount} abonos en entradas de efectivo`
+              ? `${stats.inflowsCount} abonos (incl. liquidaciones)`
               : loading
                 ? "Consultando entradas..."
                 : "—"}
@@ -569,7 +569,7 @@ export default function ExpensesPage() {
           </p>
           <p className="text-xs text-[#733a22]/80 mt-1 truncate">
             {hasLoaded
-              ? `Incl. inv. • Op: ${formatCOP(stats.operatingCashFlow)}`
+              ? `Flujo bruto (incl. inv.) • Sin inv.: ${formatCOP(stats.operatingCashFlow)}`
               : "Entradas menos gastos filtrados"}
           </p>
         </div>
