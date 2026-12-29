@@ -1,37 +1,261 @@
-export async function updateProductStock(id, stock_qty) {
-  const productId = toRequiredUuid(id, "El identificador del producto");
-  const normalizedStock = toFiniteInteger(stock_qty, 0, {
-    min: 0,
-    field: "El inventario",
-  });
-  const response = await requestSupabase(
-    () =>
-      supabaseRest.patch(
-        "/products",
-        { stock_qty: normalizedStock },
-        {
-          params: { id: `eq.${productId}` },
-          headers: {
-            Prefer: "return=representation",
-          },
-        },
-      ),
-    "No se pudo actualizar el inventario.",
-  );
+import test, { after } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 
-  const updatedProduct = Array.isArray(response.data)
-    ? response.data[0]
-    : response.data;
-  if (!updatedProduct?.id) {
-    throw new Error(
-      "Supabase no confirmó la actualización del inventario. Verifica los permisos y que el producto exista.",
-    );
-  }
-  return {
-    ...updatedProduct,
-    stock_qty: toFiniteInteger(updatedProduct.stock_qty, normalizedStock, {
-      min: 0,
-      field: "El inventario",
-    }),
-  };
+const servicePath = path.resolve("src/services/inventoryService.js");
+const rawServiceCode = fs.readFileSync(servicePath, "utf8");
+
+const PROD_1_ID = "80000000-0000-4000-8000-000000000001";
+const PROD_88_ID = "80000000-0000-4000-8000-000000000088";
+
+function setMockRest(handler) {
+  globalThis.__MOCK_REST_HANDLER__ = handler;
 }
+
+const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "glow-inv-test-"));
+const mockSupabasePath = path.join(tempDir, "supabaseApi.mjs");
+fs.writeFileSync(
+  mockSupabasePath,
+  `export const supabaseRest = {
+  get: (...args) => globalThis.__MOCK_REST_HANDLER__.get(...args),
+  post: (...args) => globalThis.__MOCK_REST_HANDLER__.post(...args),
+  patch: (...args) => globalThis.__MOCK_REST_HANDLER__.patch(...args),
+};
+`,
+  "utf8",
+);
+
+const mockSupabaseUrl = pathToFileURL(mockSupabasePath).href;
+const validationUrl = pathToFileURL(
+  path.resolve("src/services/dataValidation.js"),
+).href;
+const serviceErrorsUrl = pathToFileURL(
+  path.resolve("src/services/serviceErrors.js"),
+).href;
+
+const patchedServiceCode = rawServiceCode
+  .replaceAll("../lib/supabaseApi", mockSupabaseUrl)
+  .replaceAll("./dataValidation", validationUrl)
+  .replaceAll("./serviceErrors", serviceErrorsUrl);
+
+const patchedServicePath = path.join(tempDir, "inventoryService.patched.mjs");
+fs.writeFileSync(patchedServicePath, patchedServiceCode, "utf8");
+
+after(() => {
+  fs.rmSync(tempDir, { recursive: true, force: true });
+});
+
+let counter = 0;
+async function loadInventoryService() {
+  counter += 1;
+  return import(`${pathToFileURL(patchedServicePath).href}?v=${counter}`);
+}
+
+test("getProducts consulta productos activos ordenados por nombre", async () => {
+  let captured = null;
+  setMockRest({
+    async get(url, config) {
+      captured = { url, config };
+      return {
+        data: [
+          {
+            id: PROD_1_ID,
+            name: "Conjunto Encaje",
+            stock_qty: "12",
+            unit_cost: "25000",
+            unit_price: "55000",
+          },
+        ],
+      };
+    },
+  });
+
+  const { getProducts } = await loadInventoryService();
+  const list = await getProducts({ activeOnly: true });
+
+  assert.equal(captured.url, "/products");
+  assert.equal(captured.config.params.active, "eq.true");
+  assert.equal(captured.config.params.deleted, "eq.false");
+  assert.equal(captured.config.params.order, "name.asc");
+  assert.equal(list.length, 1);
+  assert.equal(list[0].id, PROD_1_ID);
+  assert.equal(list[0].stock_qty, 12);
+  assert.equal(list[0].unit_cost, 25000);
+  assert.equal(list[0].unit_price, 55000);
+});
+
+test("getProducts rechaza valores numéricos inválidos recibidos de Supabase", async () => {
+  setMockRest({
+    async get() {
+      return {
+        data: [
+          {
+            id: PROD_1_ID,
+            stock_qty: "NaN",
+            unit_cost: "100",
+            unit_price: "200",
+          },
+        ],
+      };
+    },
+  });
+
+  const { getProducts } = await loadInventoryService();
+  await assert.rejects(
+    () => getProducts(),
+    /inventario debe ser un número finito/i,
+  );
+});
+
+test("updateProductStock valida UUID y stock no negativo, y envía PATCH correcto", async () => {
+  const patches = [];
+  setMockRest({
+    async patch(url, body, config) {
+      patches.push({ url, body, config });
+      return { data: [{ id: PROD_1_ID, stock_qty: String(body.stock_qty) }] };
+    },
+  });
+
+  const { updateProductStock } = await loadInventoryService();
+  await assert.rejects(() => updateProductStock("prod-1", 5), /UUID válido/i);
+  await assert.rejects(() => updateProductStock(PROD_1_ID, -5));
+  await assert.rejects(() => updateProductStock(PROD_1_ID, Number.NaN));
+  assert.equal(patches.length, 0);
+
+  const updated = await updateProductStock(PROD_1_ID, "5");
+
+  assert.equal(patches[0].url, "/products");
+  assert.equal(patches[0].config.params.id, `eq.${PROD_1_ID}`);
+  assert.equal(patches[0].body.stock_qty, 5);
+  assert.equal(updated.stock_qty, 5);
+});
+
+test("createProduct reutiliza marca existente y normaliza campos", async () => {
+  const calls = [];
+  setMockRest({
+    async get(url, config) {
+      calls.push({ method: "get", url, config });
+      return {
+        data: [
+          {
+            id: "70000000-0000-4000-8000-000000000001",
+            name: "Tracy Store",
+          },
+        ],
+      };
+    },
+    async post(url, body, config) {
+      calls.push({ method: "post", url, body, config });
+      return { data: [{ id: PROD_88_ID, ...body }] };
+    },
+  });
+
+  const { createProduct } = await loadInventoryService();
+  const created = await createProduct({
+    brand_name: "  tracy   store  ",
+    name: "  Body   Tanga  ",
+    variant_name: " Negro / M ",
+    sku: " TS-001 ",
+    stock_qty: 10,
+    unit_cost: "20000",
+    unit_price: 65000,
+  });
+
+  assert.equal(
+    calls.filter((c) => c.method === "post" && c.url === "/brands").length,
+    0,
+  );
+  assert.equal(created.brand_id, "70000000-0000-4000-8000-000000000001");
+  assert.equal(created.name, "Body Tanga");
+  assert.equal(created.variant_name, "Negro / M");
+  assert.equal(created.sku, "TS-001");
+  assert.equal(created.unit_cost, 20000);
+  assert.equal(created.unit_price, 65000);
+  assert.equal(created.brands.name, "Tracy Store");
+});
+
+test("createProduct y updateProduct rechazan datos numéricos inválidos antes de REST", async () => {
+  let restCalls = 0;
+  setMockRest({
+    async get() {
+      restCalls += 1;
+      return { data: [] };
+    },
+    async post() {
+      restCalls += 1;
+      return { data: [] };
+    },
+    async patch() {
+      restCalls += 1;
+      return { data: [] };
+    },
+  });
+
+  const { createProduct, updateProduct } = await loadInventoryService();
+  await assert.rejects(() =>
+    createProduct({
+      brand_name: "Marca",
+      name: "Producto",
+      stock_qty: Number.NaN,
+      unit_cost: 100,
+      unit_price: 100,
+    }),
+  );
+  await assert.rejects(() =>
+    updateProduct(PROD_1_ID, {
+      brand_name: "Marca",
+      name: "Producto",
+      stock_qty: 1,
+      unit_cost: -1,
+      unit_price: 100,
+    }),
+  );
+  assert.equal(restCalls, 0);
+});
+
+test("createProduct crea marca nueva si no existe y deleteProduct aplica soft delete", async () => {
+  const calls = [];
+  setMockRest({
+    async get() {
+      return { data: [] };
+    },
+    async post(url, body) {
+      calls.push({ method: "post", url, body });
+      if (url === "/brands") {
+        return {
+          data: [
+            {
+              id: "70000000-0000-4000-8000-000000000002",
+              name: body.name,
+            },
+          ],
+        };
+      }
+      return { data: [{ id: PROD_88_ID, ...body }] };
+    },
+    async patch(url, body, config) {
+      calls.push({ method: "patch", url, body, config });
+      return { data: [{ id: PROD_88_ID, ...body }] };
+    },
+  });
+
+  const { createProduct, deleteProduct } = await loadInventoryService();
+
+  const created = await createProduct({
+    brand_name: "Tuanny",
+    name: "Brasier Encaje",
+    stock_qty: 4,
+    unit_cost: 25000,
+    unit_price: 55000,
+  });
+
+  assert.equal(created.brand_id, "70000000-0000-4000-8000-000000000002");
+  assert.equal(created.brands.id, "70000000-0000-4000-8000-000000000002");
+
+  const deleted = await deleteProduct(PROD_88_ID);
+  assert.deepEqual(deleted, { id: PROD_88_ID, deleted: true });
+  assert.equal(calls.at(-1).config.params.id, `eq.${PROD_88_ID}`);
+});
