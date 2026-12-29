@@ -4,7 +4,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-const rawServiceCode = fs.readFileSync(path.resolve("src/services/cashInflowsService.js"), "utf8");
+const rawServiceCode = fs.readFileSync(
+  path.resolve("src/services/cashInflowsService.js"),
+  "utf8",
+);
 
 function setMockRest(handler) {
   globalThis.__MOCK_REST_HANDLER__ = handler;
@@ -19,8 +22,12 @@ export const supabaseRest = {
 `;
 
 const mockSupabaseUrl = `data:text/javascript,${encodeURIComponent(mockSupabaseModuleCode)}`;
-const validationUrl = pathToFileURL(path.resolve("src/services/dataValidation.js")).href;
-const serviceErrorsUrl = pathToFileURL(path.resolve("src/services/serviceErrors.js")).href;
+const validationUrl = pathToFileURL(
+  path.resolve("src/services/dataValidation.js"),
+).href;
+const serviceErrorsUrl = pathToFileURL(
+  path.resolve("src/services/serviceErrors.js"),
+).href;
 const patchedServiceCode = rawServiceCode
   .replace("../lib/supabaseApi", mockSupabaseUrl)
   .replace("./dataValidation", validationUrl)
@@ -48,7 +55,10 @@ test("getCashInflows consulta orden descendente y normaliza respuesta", async ()
   const rows = await getCashInflows();
 
   assert.equal(captured.url, "/cash_inflows");
-  assert.equal(captured.config.params.order, "inflow_date.desc,created_at.desc");
+  assert.equal(
+    captured.config.params.order,
+    "inflow_date.desc,created_at.desc",
+  );
   assert.equal(rows.length, 1);
   assert.equal(rows[0].id, "inf-1");
 });
@@ -132,7 +142,10 @@ test("settleOrdersPayout crea entrada en caja y liquida órdenes asociadas", asy
 
   const { settleOrdersPayout } = await loadCashInflowsService();
   const inflow = await settleOrdersPayout({
-    orderIds: ["70000000-0000-4000-8000-000000000011", "70000000-0000-4000-8000-000000000012"],
+    orderIds: [
+      "70000000-0000-4000-8000-000000000011",
+      "70000000-0000-4000-8000-000000000012",
+    ],
     inflow_date: "2026-12-09",
     amount: 320000,
     source_reason: "Liquidación Sistecrédito",
@@ -201,5 +214,35 @@ test("settleOrdersPayout lanza error si no se obtiene id del ingreso", async () 
         source_reason: "Abono",
       }),
     /No se pudo registrar el abono en entradas de efectivo\./,
+  );
+});
+
+test("settleOrdersPayout propaga error si falla el PATCH a orders", async () => {
+  setMockRest({
+    async post(_url, body) {
+      return {
+        data: [
+          {
+            id: "70000000-0000-4000-8000-000000000099",
+            ...body,
+          },
+        ],
+      };
+    },
+    async patch() {
+      throw new Error("PATCH failed");
+    },
+  });
+
+  const { settleOrdersPayout } = await loadCashInflowsService();
+  await assert.rejects(
+    () =>
+      settleOrdersPayout({
+        orderIds: ["70000000-0000-4000-8000-000000000011"],
+        inflow_date: "2026-12-09",
+        amount: 50000,
+        source_reason: "Abono",
+      }),
+    /PATCH failed/,
   );
 });
