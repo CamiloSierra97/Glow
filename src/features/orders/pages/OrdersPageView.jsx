@@ -47,6 +47,7 @@ export default function OrdersPageView({ page }) {
     detailItems,
     detailLoading,
     detailError,
+    catalogProducts,
     assistantReply,
     assistantError,
     askingAssistant,
@@ -101,6 +102,13 @@ export default function OrdersPageView({ page }) {
     orderSettlementForm,
   } = page;
 
+  const resolvedCatalogProducts =
+    Array.isArray(catalogProducts) && catalogProducts.length > 0
+      ? catalogProducts
+      : Array.isArray(orderCreateForm?.products)
+        ? orderCreateForm.products
+        : [];
+
   const handlePageSizeChange = (nextSize) => {
     const parsed = Number(nextSize);
     if (!Number.isFinite(parsed) || parsed <= 0) return;
@@ -126,6 +134,7 @@ export default function OrdersPageView({ page }) {
         <OrderDetailView
           order={selectedOrder}
           items={detailItems}
+          catalogProducts={resolvedCatalogProducts}
           loading={loading || detailLoading}
           error={error}
           itemsError={detailError}
@@ -480,7 +489,7 @@ export default function OrdersPageView({ page }) {
                     <tr className="border-b border-[#e2c6bc] bg-[#f2f2f2]/75 text-xs font-semibold tracking-wide text-[#733a22] uppercase">
                       <th className="px-3.5 py-3.5">Fecha</th>
                       <th className="px-3.5 py-3.5">Cliente / Pago</th>
-                      <th className="px-3 py-3.5">Nota / Guía</th>
+                      <th className="px-3.5 py-3.5">Nota / Guía</th>
                       <th className="px-3.5 py-3.5">Bruto / Neto</th>
                       <th className="px-3.5 py-3.5">Recaudo</th>
                       <th className="px-3.5 py-3.5">Estado</th>

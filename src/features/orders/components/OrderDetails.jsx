@@ -3,8 +3,10 @@ import {
   ArrowLeft,
   CheckCircle2,
   Pencil,
+  Plus,
   Save,
   Sparkles,
+  Trash2,
   X,
 } from "lucide-react";
 import { useState } from "react";
@@ -103,9 +105,31 @@ function buildOrderDraft(order) {
   };
 }
 
+function buildItemsDraft(items = []) {
+  return items.map((item, idx) => {
+    const product = Array.isArray(item.products)
+      ? item.products[0]
+      : item.products;
+    const qty = Number(item.quantity);
+    const unitPrice = Number(item.unit_price ?? product?.unit_price ?? 0);
+    const unitCost = Number(item.unit_cost ?? product?.unit_cost ?? 0);
+
+    return {
+      key: item.id || `${item.product_id}-${idx}`,
+      id: item.id || null,
+      product_id: item.product_id,
+      quantity: Number.isFinite(qty) && qty > 0 ? qty : 1,
+      unit_price: Number.isFinite(unitPrice) && unitPrice >= 0 ? unitPrice : 0,
+      unit_cost: Number.isFinite(unitCost) && unitCost >= 0 ? unitCost : 0,
+      product: product || null,
+    };
+  });
+}
+
 export function OrderDetailView({
   order,
   items,
+  catalogProducts = [],
   loading,
   error,
   itemsError,
@@ -120,6 +144,8 @@ export function OrderDetailView({
 }) {
   const [paymentEditor, setPaymentEditor] = useState(null);
   const [orderEditor, setOrderEditor] = useState(null);
+  const [selectedNewProductId, setSelectedNewProductId] = useState("");
+  const [newProductQty, setNewProductQty] = useState("1");
 
   const initialPaymentEditor = {
     orderId: order?.id,
@@ -140,6 +166,7 @@ export function OrderDetailView({
     error: "",
     notice: "",
     draft: buildOrderDraft(order),
+    draftItems: buildItemsDraft(items),
   };
   const orderEditorState =
     orderEditor?.orderId === order?.id ? orderEditor : initialOrderEditor;
@@ -294,32 +321,137 @@ export function OrderDetailView({
       confirmingReceivedChange: false,
       error: "",
     });
+    setSelectedNewProductId("");
+    setNewProductQty("1");
     updateOrderEditor({
       isEditing: true,
       error: "",
       notice: "",
       draft: buildOrderDraft(order),
+      draftItems: buildItemsDraft(items),
     });
   };
 
   const cancelOrderEdit = () => {
+    setSelectedNewProductId("");
+    setNewProductQty("1");
     updateOrderEditor({
       isEditing: false,
       error: "",
       draft: buildOrderDraft(order),
+      draftItems: buildItemsDraft(items),
     });
+  };
+
+  const computeSuggestedTotal = (nextDraft, nextItems) => {
+    const subtotal = nextItems.reduce(
+      (sum, row) =>
+        sum + Number(row.quantity || 0) * Number(row.unit_price || 0),
+      0,
+    );
+    const ship = Number(nextDraft.shipping_cost);
+    const disc = Number(nextDraft.discount_amount);
+    return Math.max(
+      0,
+      subtotal +
+        (Number.isFinite(ship) ? ship : 0) -
+        (Number.isFinite(disc) ? disc : 0),
+    );
+  };
+
+  const handleDraftItemQtyChange = (key, rawQty) => {
+    const qty = Math.max(1, Math.floor(Number(rawQty) || 1));
+    const nextItems = orderEditorState.draftItems.map((row) =>
+      row.key === key ? { ...row, quantity: qty } : row,
+    );
+    const nextDraft = {
+      ...orderEditorState.draft,
+      total_amount: String(
+        computeSuggestedTotal(orderEditorState.draft, nextItems),
+      ),
+    };
+    updateOrderEditor({ draftItems: nextItems, draft: nextDraft, error: "" });
+  };
+
+  const handleRemoveDraftItem = (key) => {
+    const nextItems = orderEditorState.draftItems.filter(
+      (row) => row.key !== key,
+    );
+    const nextDraft = {
+      ...orderEditorState.draft,
+      total_amount: String(
+        computeSuggestedTotal(orderEditorState.draft, nextItems),
+      ),
+    };
+    updateOrderEditor({ draftItems: nextItems, draft: nextDraft, error: "" });
+  };
+
+  const handleAddDraftItem = () => {
+    const product = catalogProducts.find((p) => p.id === selectedNewProductId);
+    if (!product) {
+      updateOrderEditor({ error: "Selecciona un producto del catálogo." });
+      return;
+    }
+    const qty = Math.floor(Number(newProductQty) || 0);
+    if (!Number.isFinite(qty) || qty < 1) {
+      updateOrderEditor({
+        error: "La cantidad a agregar debe ser al menos 1.",
+      });
+      return;
+    }
+
+    const existingIdx = orderEditorState.draftItems.findIndex(
+      (row) => row.product_id === product.id,
+    );
+
+    let nextItems;
+    if (existingIdx >= 0) {
+      nextItems = orderEditorState.draftItems.map((row, i) =>
+        i === existingIdx ? { ...row, quantity: row.quantity + qty } : row,
+      );
+    } else {
+      nextItems = [
+        ...orderEditorState.draftItems,
+        {
+          key: `new-${product.id}-${Date.now()}`,
+          id: null,
+          product_id: product.id,
+          quantity: qty,
+          unit_price: Number(product.unit_price ?? 0),
+          unit_cost: Number(product.unit_cost ?? 0),
+          product,
+        },
+      ];
+    }
+
+    const nextDraft = {
+      ...orderEditorState.draft,
+      total_amount: String(
+        computeSuggestedTotal(orderEditorState.draft, nextItems),
+      ),
+    };
+
+    setSelectedNewProductId("");
+    setNewProductQty("1");
+    updateOrderEditor({ draftItems: nextItems, draft: nextDraft, error: "" });
   };
 
   const saveOrderDetails = async () => {
     if (!onUpdateOrder || !order?.id) return;
 
-    const { draft } = orderEditorState;
+    const { draft, draftItems } = orderEditorState;
     const parsedShipping = Number(draft.shipping_cost);
     const parsedDiscount = Number(draft.discount_amount);
     const parsedTotal = Number(draft.total_amount);
 
     if (!draft.order_date) {
       updateOrderEditor({ error: "La fecha del pedido es obligatoria." });
+      return;
+    }
+    if (draftItems.length === 0) {
+      updateOrderEditor({
+        error: "El pedido debe tener al menos un producto.",
+      });
       return;
     }
     if (
@@ -337,6 +469,14 @@ export function OrderDetailView({
       return;
     }
 
+    const normalizedItems = draftItems.map((row) => ({
+      id: row.id || undefined,
+      product_id: row.product_id,
+      quantity: Math.floor(Number(row.quantity)),
+      unit_price: Number(row.unit_price ?? 0),
+      unit_cost: Number(row.unit_cost ?? 0),
+    }));
+
     const payload = {
       order_date: draft.order_date,
       channel: draft.channel,
@@ -345,6 +485,7 @@ export function OrderDetailView({
       discount_amount: parsedDiscount,
       total_amount: parsedTotal,
       notes: draft.notes.trim(),
+      items: normalizedItems,
     };
 
     updateOrderEditor({ saving: true, error: "" });
@@ -352,7 +493,7 @@ export function OrderDetailView({
       await onUpdateOrder(order.id, payload);
       updateOrderEditor({
         isEditing: false,
-        notice: "Datos del pedido actualizados.",
+        notice: "Pedido y productos actualizados.",
       });
     } catch (err) {
       updateOrderEditor({
@@ -394,6 +535,10 @@ export function OrderDetailView({
   }
 
   const draft = orderEditorState.draft;
+  const draftSubtotal = orderEditorState.draftItems.reduce(
+    (sum, row) => sum + Number(row.quantity || 0) * Number(row.unit_price || 0),
+    0,
+  );
 
   return (
     <section className="space-y-5 text-[#222222]" data-component="order-detail">
@@ -627,14 +772,19 @@ export function OrderDetailView({
                           type="number"
                           min="0"
                           value={draft.shipping_cost}
-                          onChange={(e) =>
-                            updateOrderEditor({
-                              draft: {
-                                ...draft,
-                                shipping_cost: e.target.value,
-                              },
-                            })
-                          }
+                          onChange={(e) => {
+                            const nextDraft = {
+                              ...draft,
+                              shipping_cost: e.target.value,
+                            };
+                            nextDraft.total_amount = String(
+                              computeSuggestedTotal(
+                                nextDraft,
+                                orderEditorState.draftItems,
+                              ),
+                            );
+                            updateOrderEditor({ draft: nextDraft });
+                          }}
                           disabled={orderEditorState.saving}
                           className="mt-1 w-full rounded-lg border border-[#e2c6bc] bg-white px-2.5 py-2 text-sm"
                         />
@@ -652,14 +802,19 @@ export function OrderDetailView({
                           type="number"
                           min="0"
                           value={draft.discount_amount}
-                          onChange={(e) =>
-                            updateOrderEditor({
-                              draft: {
-                                ...draft,
-                                discount_amount: e.target.value,
-                              },
-                            })
-                          }
+                          onChange={(e) => {
+                            const nextDraft = {
+                              ...draft,
+                              discount_amount: e.target.value,
+                            };
+                            nextDraft.total_amount = String(
+                              computeSuggestedTotal(
+                                nextDraft,
+                                orderEditorState.draftItems,
+                              ),
+                            );
+                            updateOrderEditor({ draft: nextDraft });
+                          }}
                           disabled={orderEditorState.saving}
                           className="mt-1 w-full rounded-lg border border-[#e2c6bc] bg-white px-2.5 py-2 text-sm"
                         />
@@ -894,10 +1049,127 @@ export function OrderDetailView({
             </div>
 
             <div className="overflow-hidden rounded-2xl border border-[#e2c6bc] bg-white">
-              <div className="border-b border-[#e2c6bc]/70 px-5 py-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e2c6bc]/70 px-5 py-4">
                 <h2 className="text-sm font-bold">Productos solicitados</h2>
+                {orderEditorState.isEditing && catalogProducts.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      aria-label="Agregar producto"
+                      value={selectedNewProductId}
+                      onChange={(e) => setSelectedNewProductId(e.target.value)}
+                      disabled={orderEditorState.saving}
+                      className="rounded-lg border border-[#e2c6bc] bg-white px-2.5 py-1.5 text-xs"
+                    >
+                      <option value="">Seleccionar producto...</option>
+                      {catalogProducts.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {formatProductLabel(p)} (
+                          {formatCOP(p.unit_price ?? 0)})
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="number"
+                      min="1"
+                      aria-label="Cantidad a agregar"
+                      value={newProductQty}
+                      onChange={(e) => setNewProductQty(e.target.value)}
+                      disabled={orderEditorState.saving}
+                      className="w-20 rounded-lg border border-[#e2c6bc] bg-white px-2.5 py-1.5 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddDraftItem}
+                      disabled={orderEditorState.saving}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[#733a22] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#a86d43] disabled:opacity-50"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Agregar
+                    </button>
+                  </div>
+                )}
               </div>
-              {itemsError ? (
+
+              {orderEditorState.isEditing ? (
+                orderEditorState.draftItems.length === 0 ? (
+                  <p className="p-5 text-sm text-amber-800">
+                    Agrega al menos un producto al pedido.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table
+                      className="w-full text-left text-sm"
+                      data-table="order-items-edit"
+                    >
+                      <thead className="bg-[#f2f2f2]/70 text-xs uppercase text-[#733a22]">
+                        <tr>
+                          <th className="px-4 py-3">Producto / SKU</th>
+                          <th className="px-4 py-3 text-right">Unidades</th>
+                          <th className="px-4 py-3 text-right">
+                            Precio unitario
+                          </th>
+                          <th className="px-4 py-3 text-right">Subtotal</th>
+                          <th className="px-4 py-3 text-right">Quitar</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#e2c6bc]/55">
+                        {orderEditorState.draftItems.map((row) => {
+                          const rowSubtotal =
+                            Number(row.quantity || 0) *
+                            Number(row.unit_price || 0);
+                          return (
+                            <tr key={row.key}>
+                              <td className="px-4 py-3">
+                                <p className="font-semibold">
+                                  {row.product
+                                    ? formatProductLabel(row.product)
+                                    : row.product_id}
+                                </p>
+                                <p className="text-xs text-[#733a22]/75">
+                                  SKU: {row.product?.sku || "—"} · Stock:{" "}
+                                  {row.product?.stock_qty ?? "—"}
+                                </p>
+                              </td>
+                              <td className="px-4 py-3 text-right">
+                                <input
+                                  type="number"
+                                  min="1"
+                                  value={row.quantity}
+                                  onChange={(e) =>
+                                    handleDraftItemQtyChange(
+                                      row.key,
+                                      e.target.value,
+                                    )
+                                  }
+                                  disabled={orderEditorState.saving}
+                                  className="w-20 rounded-lg border border-[#e2c6bc] bg-white px-2 py-1 text-right text-sm"
+                                />
+                              </td>
+                              <td className="px-4 py-3 text-right">
+                                {formatCOP(row.unit_price)}
+                              </td>
+                              <td className="px-4 py-3 text-right font-semibold">
+                                {formatCOP(rowSubtotal)}
+                              </td>
+                              <td className="px-4 py-3 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveDraftItem(row.key)}
+                                  disabled={orderEditorState.saving}
+                                  title="Quitar producto"
+                                  className="inline-flex cursor-pointer items-center justify-center rounded-lg border border-rose-200 p-1.5 text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )
+              ) : itemsError ? (
                 <p className="p-5 text-sm text-red-700">{itemsError}</p>
               ) : lines.length === 0 ? (
                 <p className="p-5 text-sm text-amber-800">
@@ -962,13 +1234,27 @@ export function OrderDetailView({
                   </table>
                 </div>
               )}
+
               <div className="flex flex-wrap justify-end gap-x-6 gap-y-1 border-t border-[#e2c6bc]/60 px-5 py-3 text-sm">
                 <span>
                   Subtotal productos:{" "}
-                  <strong>{formatCOP(itemsSubtotal)}</strong>
+                  <strong>
+                    {formatCOP(
+                      orderEditorState.isEditing
+                        ? draftSubtotal
+                        : itemsSubtotal,
+                    )}
+                  </strong>
                 </span>
                 <span>
-                  Total guardado: <strong>{formatCOP(total)}</strong>
+                  Total guardado:{" "}
+                  <strong>
+                    {formatCOP(
+                      orderEditorState.isEditing
+                        ? Number(draft.total_amount || 0)
+                        : total,
+                    )}
+                  </strong>
                 </span>
               </div>
             </div>
