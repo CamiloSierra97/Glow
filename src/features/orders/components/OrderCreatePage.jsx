@@ -96,7 +96,6 @@ export default function OrderCreatePage({ form }) {
     orderItemsDraft,
     setOrderItemsDraft,
     handleRemoveItem,
-    handleDuplicateItem,
     handleUpdateItemQty,
     orderDate,
     setOrderDate,
@@ -477,32 +476,6 @@ export default function OrderCreatePage({ form }) {
     setSelectedProductId(product.id);
     setProductOptionsOpen(false);
     setActiveProductIndex(-1);
-  };
-
-  const handleDuplicateDraftRow = (item) => {
-    if (typeof handleDuplicateItem === "function") {
-      handleDuplicateItem(item);
-      return;
-    }
-    const sourceProduct = products.find((p) => p.id === item.product_id);
-    if (sourceProduct) {
-      setSelectedBrandFilter(getBrandName(sourceProduct));
-      setProductSearch("");
-      setSelectedProductId("");
-      setProductOptionsOpen(true);
-      productSearchInputRef.current?.focus();
-    }
-    if (typeof setOrderItemsDraft === "function") {
-      setOrderItemsDraft((prev) => {
-        const idx = prev.findIndex((row) => row === item);
-        const clone = {
-          ...item,
-          _dupKey: `${item.product_id}-dup-${Date.now()}`,
-        };
-        if (idx === -1) return [...prev, clone];
-        return [...prev.slice(0, idx + 1), clone, ...prev.slice(idx + 1)];
-      });
-    }
   };
 
   const handleChangeDraftQty = (item, delta) => {
@@ -1258,7 +1231,7 @@ export default function OrderCreatePage({ form }) {
                   </button>
                 </div>
 
-                {/* Atajos rápidos para duplicar misma marca / otra variante */}
+                {/* Atajos rápidos para agregar misma marca / otra variante */}
                 {selectedProduct && (
                   <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                     <button
@@ -1335,7 +1308,7 @@ export default function OrderCreatePage({ form }) {
                               {formatCOP(item.quantity * item.unit_price)}
                             </p>
                           </div>
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex shrink-0 items-center gap-1.5">
                             <button
                               type="button"
                               onClick={() => handleChangeDraftQty(item, -1)}
@@ -1356,17 +1329,8 @@ export default function OrderCreatePage({ form }) {
                             </button>
                             <button
                               type="button"
-                              onClick={() => handleDuplicateDraftRow(item)}
-                              disabled={atStockLimit}
-                              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#e2c6bc] px-2 py-1 font-semibold text-[#733a22] hover:bg-[#e2c6bc]/25 disabled:cursor-not-allowed disabled:opacity-40"
-                            >
-                              <Copy className="h-3 w-3" />
-                              Duplicar
-                            </button>
-                            <button
-                              type="button"
                               onClick={() => handleRemoveItem(item)}
-                              className="cursor-pointer px-1.5 py-1 font-semibold text-red-600 hover:underline"
+                              className="cursor-pointer whitespace-nowrap px-1.5 py-1 font-semibold text-red-600 hover:underline"
                             >
                               Quitar
                             </button>
