@@ -451,27 +451,27 @@ export default function OrdersPageView({ page }) {
             <>
               <div className="overflow-x-auto">
                 <table
-                  className="w-full min-w-245 table-fixed border-collapse text-left text-sm"
+                  className="w-full min-w-255 table-fixed border-collapse text-left text-sm"
                   data-table="orders"
                 >
                   <colgroup>
-                    <col className="w-[12%]" />
-                    <col className="w-[18%]" />
-                    <col className="w-[12%]" />
-                    <col className="w-[15%]" />
-                    <col className="w-[12%]" />
+                    <col className="w-[10%]" />
+                    <col className="w-[20%]" />
+                    <col className="w-[16%]" />
                     <col className="w-[14%]" />
-                    <col className="w-[17%]" />
+                    <col className="w-[12%]" />
+                    <col className="w-[13%]" />
+                    <col className="w-[15%]" />
                   </colgroup>
                   <thead>
                     <tr className="border-b border-[#e2c6bc] bg-[#f2f2f2]/75 text-xs font-semibold tracking-wide text-[#733a22] uppercase">
-                      <th className="px-4 py-3.5">Fecha</th>
-                      <th className="px-4 py-3.5">Cliente / Pago</th>
+                      <th className="px-3.5 py-3.5">Fecha</th>
+                      <th className="px-3.5 py-3.5">Cliente / Pago</th>
                       <th className="px-3 py-3.5">Nota / Guía</th>
-                      <th className="px-4 py-3.5">Bruto / Neto</th>
-                      <th className="px-4 py-3.5">Recaudo</th>
-                      <th className="px-4 py-3.5">Estado</th>
-                      <th className="px-4 py-3.5 text-right">Acción</th>
+                      <th className="px-3.5 py-3.5">Bruto / Neto</th>
+                      <th className="px-3.5 py-3.5">Recaudo</th>
+                      <th className="px-3.5 py-3.5">Estado</th>
+                      <th className="px-3.5 py-3.5 text-right">Acción</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#e2c6bc]/55">
@@ -485,16 +485,16 @@ export default function OrdersPageView({ page }) {
 
                       return (
                         <tr key={order.id} className="hover:bg-[#e2c6bc]/15">
-                          <td className="px-4 py-3.5 text-xs font-medium whitespace-nowrap">
+                          <td className="px-3.5 py-3.5 text-xs font-medium whitespace-nowrap">
                             {order.order_date ||
                               String(order.created_at || "").slice(0, 10)}
                           </td>
-                          <td className="px-4 py-3.5">
-                            <p className="font-semibold text-[#222222]">
+                          <td className="px-3.5 py-3.5">
+                            <p className="truncate font-semibold text-[#222222]">
                               {order.customers?.full_name ||
                                 "Cliente sin asignar"}
                             </p>
-                            <p className="text-xs text-[#733a22]/80">
+                            <p className="truncate text-xs text-[#733a22]/80">
                               {order.payment_method} • {order.channel}
                               {cityText ? ` • ${cityText}` : ""}
                             </p>
@@ -521,7 +521,7 @@ export default function OrdersPageView({ page }) {
                               </p>
                             )}
                           </td>
-                          <td className="px-4 py-3.5 whitespace-nowrap">
+                          <td className="px-3.5 py-3.5 whitespace-nowrap">
                             <p className="font-bold text-[#222222]">
                               {formatCOP(net)}
                             </p>
@@ -536,7 +536,7 @@ export default function OrdersPageView({ page }) {
                               </p>
                             )}
                           </td>
-                          <td className="px-4 py-3.5 whitespace-nowrap">
+                          <td className="px-3.5 py-3.5 whitespace-nowrap">
                             {payoutStatus === "Por cobrar" ? (
                               <div>
                                 <span className="inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
@@ -565,7 +565,7 @@ export default function OrdersPageView({ page }) {
                               </span>
                             )}
                           </td>
-                          <td className="px-4 py-3.5">
+                          <td className="px-3.5 py-3.5 whitespace-nowrap">
                             <select
                               data-field="order-status"
                               value={String(order.status || "Pagado")}
@@ -573,7 +573,7 @@ export default function OrdersPageView({ page }) {
                                 handleStatusChange(order.id, e.target.value)
                               }
                               disabled={updatingOrderStatus}
-                              className="cursor-pointer rounded-lg border border-[#e2c6bc] bg-[#f2f2f2]/70 px-2.5 py-1 text-xs font-semibold text-[#733a22] outline-none"
+                              className="w-full max-w-[136px] cursor-pointer rounded-lg border border-[#e2c6bc] bg-[#f2f2f2]/70 px-2 py-1 text-xs font-semibold text-[#733a22] outline-none"
                             >
                               {ORDER_STATUSES.map((st) => (
                                 <option key={st.value} value={st.value}>
@@ -581,18 +581,13 @@ export default function OrdersPageView({ page }) {
                                 </option>
                               ))}
                             </select>
-                            {cityText && (
-                              <p className="mt-1 truncate text-[11px] text-[#733a22]/75">
-                                {cityText}
-                              </p>
-                            )}
                           </td>
-                          <td className="px-2 py-3.5 text-right">
-                            <div className="flex flex-wrap justify-end gap-1.5">
+                          <td className="px-3.5 py-3.5 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center justify-end gap-1.5">
                               <button
                                 type="button"
                                 onClick={() => openOrderDetail(order.id)}
-                                className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg border border-[#a86d43] bg-white px-2 py-1 text-[11px] font-semibold text-[#733a22] transition hover:bg-[#e2c6bc]/25"
+                                className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg border border-[#a86d43] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#733a22] transition hover:bg-[#e2c6bc]/25"
                               >
                                 <Eye className="h-3.5 w-3.5" />
                                 Ver pedido
@@ -604,7 +599,7 @@ export default function OrdersPageView({ page }) {
                                 aria-label={`Eliminar pedido ${order.wc_order_number || order.id}`}
                                 className="inline-flex cursor-pointer items-center justify-center rounded-lg border border-rose-200 p-1.5 text-rose-700 transition hover:bg-rose-50"
                               >
-                                <Trash2 className="h-4 w-4" />
+                                <Trash2 className="h-3.5 w-3.5" />
                               </button>
                             </div>
                           </td>
