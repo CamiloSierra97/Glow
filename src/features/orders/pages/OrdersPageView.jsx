@@ -12,7 +12,10 @@ import {
   SELECT_CLASS,
   DATE_INPUT_CLASS,
 } from "../orderUtils";
-import { OrderDetailView, OrderStatusConfirmationModal } from "../components/OrderDetails";
+import {
+  OrderDetailView,
+  OrderStatusConfirmationModal,
+} from "../components/OrderDetails";
 import OrderCreatePage from "../components/OrderCreatePage";
 import OrderSettlementModal from "../components/OrderSettlementModal";
 import GlowLoader, { GlowSpinner } from "../../../components/ui/GlowLoader";
@@ -24,7 +27,11 @@ function resolveOrderNet(order) {
   const safeGross = Number.isFinite(gross) ? gross : 0;
   const safeFee = Number.isFinite(fee) ? fee : 0;
   const rawNet = order?.net_amount;
-  if (rawNet !== null && rawNet !== undefined && Number.isFinite(Number(rawNet))) {
+  if (
+    rawNet !== null &&
+    rawNet !== undefined &&
+    Number.isFinite(Number(rawNet))
+  ) {
     return { fee: safeFee, net: Number(rawNet) };
   }
   return { fee: safeFee, net: safeGross - safeFee };
@@ -99,6 +106,10 @@ export default function OrdersPageView({ page }) {
     setOrdersPage?.(1);
   };
 
+  const isSistecreditoRefundFilterActive =
+    paymentFilter === "Sistecredito" &&
+    statusFilter === "Anulado / Reembolsado";
+
   if (detailOrderId) {
     return (
       <section className="space-y-5" data-component="order-detail-page">
@@ -141,9 +152,15 @@ export default function OrdersPageView({ page }) {
             Ventas Brutas
           </p>
           <p className="mt-1 text-xl font-bold text-[#222222]">
-            {hasLoaded ? formatCOP(kpis.totalGross) : loading ? "Cargando..." : "—"}
+            {hasLoaded
+              ? formatCOP(kpis.totalGross)
+              : loading
+                ? "Cargando..."
+                : "—"}
           </p>
-          <p className="mt-0.5 text-xs text-[#733a22]/80">Total facturado en pedidos</p>
+          <p className="mt-0.5 text-xs text-[#733a22]/80">
+            Total facturado en pedidos
+          </p>
         </div>
 
         <div className="rounded-2xl border border-[#e2c6bc] bg-[#ffffff] p-4 shadow-xs">
@@ -151,9 +168,15 @@ export default function OrdersPageView({ page }) {
             Comisiones Pasarela
           </p>
           <p className="mt-1 text-xl font-bold text-[#a86d43]">
-            {hasLoaded ? formatCOP(kpis.totalFees) : loading ? "Cargando..." : "—"}
+            {hasLoaded
+              ? formatCOP(kpis.totalFees)
+              : loading
+                ? "Cargando..."
+                : "—"}
           </p>
-          <p className="mt-0.5 text-xs text-[#733a22]/80">Sistecrédito 3% / ePayco</p>
+          <p className="mt-0.5 text-xs text-[#733a22]/80">
+            Sistecrédito 3% / ePayco
+          </p>
         </div>
 
         <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 shadow-xs">
@@ -161,7 +184,11 @@ export default function OrdersPageView({ page }) {
             Recaudo pendiente
           </p>
           <p className="mt-1 text-xl font-bold text-amber-900">
-            {hasLoaded ? formatCOP(kpis.receivableNet) : loading ? "Cargando..." : "—"}
+            {hasLoaded
+              ? formatCOP(kpis.receivableNet)
+              : loading
+                ? "Cargando..."
+                : "—"}
           </p>
           <p className="mt-0.5 text-xs text-amber-800/80">
             {hasLoaded
@@ -177,19 +204,32 @@ export default function OrdersPageView({ page }) {
             Neto Recibido en Caja
           </p>
           <p className="mt-1 text-xl font-bold text-emerald-900">
-            {hasLoaded ? formatCOP(kpis.receivedNet) : loading ? "Cargando..." : "—"}
+            {hasLoaded
+              ? formatCOP(kpis.receivedNet)
+              : loading
+                ? "Cargando..."
+                : "—"}
           </p>
-          <p className="mt-0.5 text-xs text-emerald-800/80">Plata efectiva conciliada</p>
+          <p className="mt-0.5 text-xs text-emerald-800/80">
+            Plata efectiva conciliada
+          </p>
         </div>
       </div>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-2" data-role="order-actions">
+        <div
+          className="flex flex-wrap items-center gap-2"
+          data-role="order-actions"
+        >
           <p className="text-xs text-[#733a22]/85 sm:text-sm">
             Control de ventas, comisiones y liquidaciones de pasarela.
           </p>
           <span className="rounded-full bg-[#e2c6bc]/45 px-2.5 py-0.5 text-xs font-semibold text-[#733a22]">
-            {hasLoaded ? `${filteredOrders.length} pedidos` : loading ? "Cargando pedidos..." : "—"}
+            {hasLoaded
+              ? `${filteredOrders.length} pedidos`
+              : loading
+                ? "Cargando pedidos..."
+                : "—"}
           </span>
           {hasActiveFilters && (
             <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
@@ -239,14 +279,16 @@ export default function OrdersPageView({ page }) {
               data-field="order-search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar por cliente, teléfono, ciudad, referencia o nota..."
+              placeholder="Buscar por cliente, teléfono, ciudad, guía, referencia o nota..."
               className="h-10 w-full rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/65 px-3.5 text-sm outline-none transition focus:border-[#a86d43] focus:bg-[#ffffff]"
             />
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex items-center gap-1.5">
-              <span className="text-[11px] font-semibold text-[#733a22] uppercase">Desde</span>
+              <span className="text-[11px] font-semibold text-[#733a22] uppercase">
+                Desde
+              </span>
               <input
                 type="date"
                 data-field="order-date-from"
@@ -258,7 +300,9 @@ export default function OrdersPageView({ page }) {
             </div>
 
             <div className="flex items-center gap-1.5">
-              <span className="text-[11px] font-semibold text-[#733a22] uppercase">Hasta</span>
+              <span className="text-[11px] font-semibold text-[#733a22] uppercase">
+                Hasta
+              </span>
               <input
                 type="date"
                 data-field="order-date-to"
@@ -355,6 +399,29 @@ export default function OrdersPageView({ page }) {
             ))}
           </select>
         </div>
+
+        {/* Fila 3: Atajos operativos */}
+        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+          <button
+            type="button"
+            onClick={() => {
+              if (isSistecreditoRefundFilterActive) {
+                setPaymentFilter("ALL");
+                setStatusFilter("ALL");
+              } else {
+                setPaymentFilter("Sistecredito");
+                setStatusFilter("Anulado / Reembolsado");
+              }
+            }}
+            className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition ${
+              isSistecreditoRefundFilterActive
+                ? "border-[#733a22] bg-[#733a22] text-white"
+                : "border-[#e2c6bc] bg-[#f8f6f5] text-[#733a22] hover:bg-[#e2c6bc]/35"
+            }`}
+          >
+            Sistecrédito · Anulados / Reembolsados
+          </button>
+        </div>
       </div>
 
       {error && (
@@ -390,8 +457,8 @@ export default function OrdersPageView({ page }) {
                   <colgroup>
                     <col className="w-[12%]" />
                     <col className="w-[18%]" />
-                    <col className="w-[11%]" />
-                    <col className="w-[16%]" />
+                    <col className="w-[12%]" />
+                    <col className="w-[15%]" />
                     <col className="w-[12%]" />
                     <col className="w-[14%]" />
                     <col className="w-[17%]" />
@@ -400,7 +467,7 @@ export default function OrdersPageView({ page }) {
                     <tr className="border-b border-[#e2c6bc] bg-[#f2f2f2]/75 text-xs font-semibold tracking-wide text-[#733a22] uppercase">
                       <th className="px-4 py-3.5">Fecha</th>
                       <th className="px-4 py-3.5">Cliente / Pago</th>
-                      <th className="px-3 py-3.5">Nota / Referencia</th>
+                      <th className="px-3 py-3.5">Nota / Guía</th>
                       <th className="px-4 py-3.5">Bruto / Neto</th>
                       <th className="px-4 py-3.5">Recaudo</th>
                       <th className="px-4 py-3.5">Estado</th>
@@ -411,37 +478,62 @@ export default function OrdersPageView({ page }) {
                     {paginatedOrders.map((order) => {
                       const { fee, net } = resolveOrderNet(order);
                       const payoutStatus = order.payout_status || "Recibido";
+                      const cityText = order.customers?.city;
+                      const trackingText = order.tracking_number
+                        ? `${order.shipping_company ? `${order.shipping_company}: ` : "Guía: "}${order.tracking_number}`
+                        : null;
 
                       return (
                         <tr key={order.id} className="hover:bg-[#e2c6bc]/15">
                           <td className="px-4 py-3.5 text-xs font-medium whitespace-nowrap">
-                            {order.order_date || String(order.created_at || "").slice(0, 10)}
+                            {order.order_date ||
+                              String(order.created_at || "").slice(0, 10)}
                           </td>
                           <td className="px-4 py-3.5">
                             <p className="font-semibold text-[#222222]">
-                              {order.customers?.full_name || "Cliente sin asignar"}
+                              {order.customers?.full_name ||
+                                "Cliente sin asignar"}
                             </p>
                             <p className="text-xs text-[#733a22]/80">
                               {order.payment_method} • {order.channel}
-                              {order.customers?.city ? ` • ${order.customers.city}` : ""}
+                              {cityText ? ` • ${cityText}` : ""}
                             </p>
                           </td>
                           <td className="overflow-hidden px-3 py-3.5 text-xs text-[#222222]/85">
                             <p
                               className="line-clamp-2 wrap-break-word"
-                              title={order.notes || order.external_ref || "Sin notas"}
+                              title={
+                                order.notes || order.external_ref || "Sin notas"
+                              }
                             >
-                              {compactText(order.notes || order.external_ref || "Sin notas")}
+                              {compactText(
+                                order.notes ||
+                                  order.external_ref ||
+                                  "Sin notas",
+                              )}
                             </p>
+                            {trackingText && (
+                              <p
+                                className="mt-1 truncate font-mono text-[11px] font-semibold text-[#733a22]"
+                                title={trackingText}
+                              >
+                                {trackingText}
+                              </p>
+                            )}
                           </td>
                           <td className="px-4 py-3.5 whitespace-nowrap">
-                            <p className="font-bold text-[#222222]">{formatCOP(net)}</p>
+                            <p className="font-bold text-[#222222]">
+                              {formatCOP(net)}
+                            </p>
                             {fee > 0 ? (
                               <p className="text-[11px] text-[#733a22]/80">
-                                Bruto {formatCOP(order.total_amount)} (-{formatCOP(fee)})
+                                Bruto {formatCOP(order.total_amount)} (-
+                                {formatCOP(fee)})
                               </p>
                             ) : (
-                              <p className="text-[11px] text-[#733a22]/60">Sin comisión</p>
+                              <p className="text-[11px] text-[#733a22]/60">
+                                Sin comisión
+                              </p>
                             )}
                           </td>
                           <td className="px-4 py-3.5 whitespace-nowrap">
@@ -473,11 +565,13 @@ export default function OrdersPageView({ page }) {
                               </span>
                             )}
                           </td>
-                          <td className="px-4 py-3.5 whitespace-nowrap">
+                          <td className="px-4 py-3.5">
                             <select
                               data-field="order-status"
                               value={String(order.status || "Pagado")}
-                              onChange={(e) => handleStatusChange(order.id, e.target.value)}
+                              onChange={(e) =>
+                                handleStatusChange(order.id, e.target.value)
+                              }
                               disabled={updatingOrderStatus}
                               className="cursor-pointer rounded-lg border border-[#e2c6bc] bg-[#f2f2f2]/70 px-2.5 py-1 text-xs font-semibold text-[#733a22] outline-none"
                             >
@@ -487,6 +581,11 @@ export default function OrdersPageView({ page }) {
                                 </option>
                               ))}
                             </select>
+                            {cityText && (
+                              <p className="mt-1 truncate text-[11px] text-[#733a22]/75">
+                                {cityText}
+                              </p>
+                            )}
                           </td>
                           <td className="px-2 py-3.5 text-right">
                             <div className="flex flex-wrap justify-end gap-1.5">
@@ -538,10 +637,11 @@ export default function OrdersPageView({ page }) {
         description="El pedido se marcará como eliminado (deleted = true) y dejará de mostrarse en el listado activo."
         itemLabel={
           orderToDelete
-            ? `${orderToDelete.wc_order_number
-              ? `WC #${orderToDelete.wc_order_number}`
-              : orderToDelete.external_ref || "Pedido"
-            } · ${orderToDelete.customers?.full_name || "Cliente sin asignar"} (${formatCOP(orderToDelete.total_amount)})`
+            ? `${
+                orderToDelete.wc_order_number
+                  ? `WC #${orderToDelete.wc_order_number}`
+                  : orderToDelete.external_ref || "Pedido"
+              } · ${orderToDelete.customers?.full_name || "Cliente sin asignar"} (${formatCOP(orderToDelete.total_amount)})`
             : ""
         }
         loading={deletingOrder}
@@ -560,25 +660,30 @@ export default function OrdersPageView({ page }) {
         >
           <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[#e2c6bc] bg-white shadow-2xl">
             <div className="border-b border-[#e2c6bc] bg-[#f2f2f2]/70 px-5 py-4">
-              <h2 id="confirm-order-status-title" className="text-sm font-bold text-[#222222]">
+              <h2
+                id="confirm-order-status-title"
+                className="text-sm font-bold text-[#222222]"
+              >
                 Confirmar cambio de estado
               </h2>
             </div>
             <div className="space-y-2 p-5 text-sm text-[#733a22]">
               <p>
-                ¿Cambiar el estado de <strong>{pendingStatusChange.previousStatus}</strong> a{" "}
+                ¿Cambiar el estado de{" "}
+                <strong>{pendingStatusChange.previousStatus}</strong> a{" "}
                 <strong>{pendingStatusChange.nextStatus}</strong>?
               </p>
               {isNonRevenueOrderStatus(pendingStatusChange.nextStatus) && (
                 <p className="text-xs">
-                  Esta acción excluye el pedido de los ingresos y reintegra sus unidades al
-                  inventario.
+                  Esta acción excluye el pedido de los ingresos y reintegra sus
+                  unidades al inventario.
                 </p>
               )}
               {pendingStatusChange.nextStatus === "Devolución" &&
                 pendingStatusChange.wasReceived && (
                   <p className="text-xs font-semibold text-amber-800">
-                    Si se devolvió dinero al cliente, registra el reembolso en Gastos.
+                    Si se devolvió dinero al cliente, registra el reembolso en
+                    Gastos.
                   </p>
                 )}
             </div>

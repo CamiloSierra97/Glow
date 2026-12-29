@@ -1,7 +1,9 @@
 import { BUSINESS_RULES } from "./businessRules.js";
 
 function parseISODate(isoDateStr) {
-  const clean = String(isoDateStr || new Date().toISOString().slice(0, 10)).slice(0, 10);
+  const clean = String(
+    isoDateStr || new Date().toISOString().slice(0, 10),
+  ).slice(0, 10);
   const [y, m, d] = clean.split("-").map(Number);
   return new Date(Date.UTC(y, (m || 1) - 1, d || 1));
 }
@@ -37,18 +39,24 @@ function addBusinessDays(isoDateStr, daysToAdd) {
  */
 export function calculateSistecreditoPayoutDate(orderDateStr) {
   const payoutRule = BUSINESS_RULES.sistecredito.payout;
-  const matureDate = parseISODate(addCalendarDays(orderDateStr, payoutRule.maturityDays));
+  const matureDate = parseISODate(
+    addCalendarDays(orderDateStr, payoutRule.maturityDays),
+  );
   const dow = matureDate.getUTCDay(); // 0=Dom, 1=Lun, 2=Mar, 3=Mié, 4=Jue, 5=Vie, 6=Sáb
 
   if (dow <= payoutRule.cycleCutoffWeekday) {
     const daysUntilSettlement =
-      (payoutRule.settlementWeekday - dow + payoutRule.cycleDays) % payoutRule.cycleDays;
-    return addCalendarDays(toISODate(matureDate), daysUntilSettlement + payoutRule.cycleDays);
+      (payoutRule.settlementWeekday - dow + payoutRule.cycleDays) %
+      payoutRule.cycleDays;
+    return addCalendarDays(
+      toISODate(matureDate),
+      daysUntilSettlement + payoutRule.cycleDays,
+    );
   }
 
   const daysToNextSettlement =
-    (payoutRule.settlementWeekday - dow + payoutRule.cycleDays) % payoutRule.cycleDays ||
-    payoutRule.cycleDays;
+    (payoutRule.settlementWeekday - dow + payoutRule.cycleDays) %
+      payoutRule.cycleDays || payoutRule.cycleDays;
   return addCalendarDays(toISODate(matureDate), daysToNextSettlement);
 }
 
@@ -79,18 +87,29 @@ export function isNonRevenueOrderStatus(status) {
 }
 
 export function shouldRestockOrder(previousStatus, nextStatus) {
-  return isNonRevenueOrderStatus(nextStatus) && !isNonRevenueOrderStatus(previousStatus);
+  return (
+    isNonRevenueOrderStatus(nextStatus) &&
+    !isNonRevenueOrderStatus(previousStatus)
+  );
 }
 
-export function calculateOrderFinancials({ totalAmount, paymentMethod, orderDate, status }) {
+export function calculateOrderFinancials({
+  totalAmount,
+  paymentMethod,
+  orderDate,
+  status,
+}) {
   const gross = Math.max(0, Number(totalAmount || 0));
   const method = String(paymentMethod || "Transferencia");
-  const dateStr = String(orderDate || new Date().toISOString().slice(0, 10)).slice(0, 10);
+  const dateStr = String(
+    orderDate || new Date().toISOString().slice(0, 10),
+  ).slice(0, 10);
   const orderStatus = String(status || "Pagado");
   const isCancelled = orderStatus.trim().toLowerCase() === "cancelado";
   const providerRule =
-    Object.values(BUSINESS_RULES).find((rule) => rule.paymentMethods.includes(method)) ||
-    BUSINESS_RULES.direct;
+    Object.values(BUSINESS_RULES).find((rule) =>
+      rule.paymentMethods.includes(method),
+    ) || BUSINESS_RULES.direct;
 
   if (isNonRevenueOrderStatus(orderStatus)) {
     return {
@@ -105,7 +124,8 @@ export function calculateOrderFinancials({ totalAmount, paymentMethod, orderDate
 
   const gatewayFee =
     gross > 0
-      ? Math.round(gross * providerRule.commission.rate) + providerRule.commission.fixedFee
+      ? Math.round(gross * providerRule.commission.rate) +
+        providerRule.commission.fixedFee
       : 0;
 
   const netAmount = Math.max(0, gross - gatewayFee);
