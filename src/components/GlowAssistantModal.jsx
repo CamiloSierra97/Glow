@@ -21,8 +21,6 @@ export default function GlowAssistantModal() {
     },
   ]);
 
-
-  
   const handleSend = async (customText) => {
     const question = String(customText ?? input).trim();
     if (!question || loading) return;
@@ -40,8 +38,13 @@ export default function GlowAssistantModal() {
       setMessages((prev) => [...prev, { role: "assistant", text: reply }]);
     } catch (err) {
       const msg =
-        err?.response?.data?.error || err?.message || "No se pudo conectar con Asistente Glow.";
-      setMessages((prev) => [...prev, { role: "assistant", text: `⚠️ ${msg}` }]);
+        err?.response?.data?.error ||
+        err?.message ||
+        "No se pudo conectar con Asistente Glow.";
+      setMessages((prev) => [
+        ...prev,
+        { role: "assistant", text: `⚠️ ${msg}` },
+      ]);
     } finally {
       setLoading(false);
     }
@@ -97,7 +100,9 @@ export default function GlowAssistantModal() {
                   <Sparkles className="w-4 h-4 text-[#a86d43]" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-[#222222]">Asistente Glow</h3>
+                  <h3 className="text-sm font-bold text-[#222222]">
+                    Asistente Glow
+                  </h3>
                   <p className="text-[11px] text-[#733a22]/80">
                     Consultas puntuales y recomendaciones en tiempo real
                   </p>
