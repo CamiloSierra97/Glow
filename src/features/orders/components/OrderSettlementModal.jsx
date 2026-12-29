@@ -34,7 +34,7 @@ export default function OrderSettlementModal({ form }) {
     setSettleGateway,
     setSelectedOrderIdsToSettle,
     settleDate,
-    setSettleDate,
+    settleDate,
     pendingOrdersForGateway,
     selectedOrderIdsToSettle,
     toggleOrderToSettle,
@@ -42,7 +42,7 @@ export default function OrderSettlementModal({ form }) {
     setSettleAmountOverride,
     suggestedSettleTotal,
     settleReason,
-    setSettleReason,
+    settleReason,
     settling,
   } = form;
 
