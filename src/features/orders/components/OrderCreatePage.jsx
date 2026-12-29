@@ -219,11 +219,13 @@ export default function OrderCreatePage({ form }) {
   const handleCloseReceipt = () => {
     setCopiedReceipt(false);
     clearOrderReceipt?.();
+    setIsCreateOpen(false);
   };
 
   const handleGoToOrderDetail = () => {
     const orderId = createdOrderReceipt?.order_id || createdOrderReceipt?.id;
-    handleCloseReceipt();
+    setCopiedReceipt(false);
+    clearOrderReceipt?.();
     if (typeof onOpenCreatedOrder === "function" && orderId) {
       onOpenCreatedOrder(orderId);
       return;
@@ -235,7 +237,8 @@ export default function OrderCreatePage({ form }) {
   };
 
   const handleCreateAnother = () => {
-    handleCloseReceipt();
+    setCopiedReceipt(false);
+    clearOrderReceipt?.();
     if (typeof onCreateAnotherOrder === "function") {
       onCreateAnotherOrder();
       return;
@@ -244,7 +247,8 @@ export default function OrderCreatePage({ form }) {
   };
 
   const handleGoToOrdersList = () => {
-    handleCloseReceipt();
+    setCopiedReceipt(false);
+    clearOrderReceipt?.();
     if (typeof onGoToOrders === "function") {
       onGoToOrders();
       return;
