@@ -1241,11 +1241,16 @@ export default function OrderCreatePage({ form }) {
                                       ? `Tono / variante: ${product.variant_name}`
                                       : "Sin tono o variante"}
                                   </span>
-                                  <span className="mt-0.5 block truncate text-[10px] text-[#733a22]/65">
-                                    {product.sku
-                                      ? `SKU: ${product.sku} · `
-                                      : ""}
-                                    Stock: {stock}
+                                  <span className="mt-0.5 flex items-center gap-2 text-[11px]">
+                                    <span
+                                      className={`rounded-full px-1.5 py-0.5 font-semibold ${
+                                        stock > 0
+                                          ? "bg-emerald-50 text-emerald-800"
+                                          : "bg-rose-50 text-rose-700"
+                                      }`}
+                                    >
+                                      Stock: {stock}
+                                    </span>
                                   </span>
                                 </span>
                                 <span className="shrink-0 font-semibold text-[#733a22]">
