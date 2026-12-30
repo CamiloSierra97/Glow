@@ -292,6 +292,101 @@ test("createOrderWithItems normaliza números y rechaza ítems inválidos", asyn
   );
 });
 
+test("updateOrderWithItems llama a /rpc/update_order_atomic y valida ítems y conciliación", async () => {
+  const orderId = "70000000-0000-4000-8000-000000000022";
+  const productId = "70000000-0000-4000-8000-000000000021";
+  let posted = null;
+
+  setMockRest({
+    async get() {
+      return {
+        data: [
+          {
+            id: orderId,
+            status: "Pagado",
+            order_date: "2026-12-07",
+            channel: "WhatsApp",
+            payment_method: "Transferencia",
+            shipping_cost: 0,
+            discount_amount: 0,
+            total_amount: 100000,
+            notes: "Inicial",
+            payout_status: "Recibido",
+            payout_date: "2026-12-07",
+            expected_payout_date: "2026-12-07",
+            cash_inflow_id: null,
+          },
+        ],
+      };
+    },
+    async post(url, body, config) {
+      posted = { url, body, config };
+      return { data: [{ id: orderId, ...body.p_order }] };
+    },
+  });
+
+  const { updateOrderWithItems } = await loadOrdersService();
+  const updated = await updateOrderWithItems(
+    orderId,
+    {
+      order_date: "2026-12-08",
+      channel: "Instagram",
+      payment_method: "PSE",
+      total_amount: 110000,
+      notes: "Actualizado",
+    },
+    [
+      {
+        product_id: productId,
+        quantity: "2",
+        unit_price: "55000",
+        unit_cost: "30000",
+      },
+    ],
+  );
+
+  assert.equal(posted.url, "/rpc/update_order_atomic");
+  assert.equal(posted.body.p_order_id, orderId);
+  assert.equal(posted.body.p_order.payment_method, "PSE");
+  assert.equal(posted.body.p_order.payout_status, "Por cobrar");
+  assert.equal(posted.body.p_items[0].quantity, 2);
+  assert.equal(posted.body.p_items[0].unit_price, 55000);
+  assert.equal(updated.total_amount, 110000);
+
+  await assert.rejects(
+    () => updateOrderWithItems(orderId, { total_amount: 1000 }, []),
+    /al menos un producto/,
+  );
+
+  setMockRest({
+    async get() {
+      return {
+        data: [
+          {
+            id: orderId,
+            status: "Pagado",
+            payment_method: "Transferencia",
+            total_amount: 100000,
+            order_date: "2026-12-07",
+            cash_inflow_id: "70000000-0000-4000-8000-000000000024",
+          },
+        ],
+      };
+    },
+    async post() {
+      return { data: [] };
+    },
+  });
+
+  await assert.rejects(
+    () =>
+      updateOrderWithItems(orderId, { notes: "Bloqueado" }, [
+        { product_id: productId, quantity: 1, unit_price: 1000 },
+      ]),
+    /ya está conciliado en caja/,
+  );
+});
+
 test("deleteOrder llama a /rpc/delete_order_atomic y valida UUID", async () => {
   const orderId = "70000000-0000-4000-8000-000000000029";
   let captured = null;
