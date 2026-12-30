@@ -430,6 +430,154 @@ export async function updateOrder(id, patch = {}) {
   return updatedOrder;
 }
 
+export async function updateOrderWithItems(id, patch = {}, items = []) {
+  const orderId = toRequiredUuid(id, "El pedido");
+  const normalizedItems = normalizeOrderItems(items, {
+    requireProductId: true,
+  });
+  if (normalizedItems.length === 0) {
+    throw new TypeError("El pedido debe tener al menos un producto.");
+  }
+
+  const { data: existingRows } = await requestSupabase(
+    () =>
+      supabaseRest.get("/orders", {
+        params: {
+          select:
+            "id,status,order_date,channel,payment_method,shipping_company,tracking_number,shipping_cost,shipping_cost_actual,discount_amount,total_amount,notes,payout_status,payout_date,expected_payout_date,cash_inflow_id",
+          id: `eq.${orderId}`,
+          limit: 1,
+        },
+      }),
+    "No se pudieron consultar los datos actuales del pedido.",
+  );
+  const current = Array.isArray(existingRows) ? existingRows[0] : existingRows;
+  if (!current?.id) {
+    throw new Error("No se encontró el pedido para actualizar.");
+  }
+  if (current.cash_inflow_id) {
+    throw new Error(
+      "Este pedido ya está conciliado en caja. Deshaz o ajusta la conciliación antes de editarlo.",
+    );
+  }
+
+  const nextPaymentMethod =
+    patch.payment_method !== undefined
+      ? String(patch.payment_method || "").trim()
+      : current.payment_method;
+  if (!PAYMENT_METHODS.includes(nextPaymentMethod)) {
+    throw new TypeError("Selecciona un método de pago válido.");
+  }
+
+  const nextStatus = patch.status ?? current.status;
+  const nextOrderDate =
+    patch.order_date !== undefined
+      ? toIsoDateOrNull(patch.order_date) || current.order_date
+      : current.order_date;
+  const nextTotalAmount =
+    patch.total_amount !== undefined
+      ? toFiniteNumber(patch.total_amount, 0, {
+          min: 0,
+          field: "El total del pedido",
+        })
+      : Number(current.total_amount ?? 0);
+  const nextShippingCost =
+    patch.shipping_cost !== undefined
+      ? toFiniteNumber(patch.shipping_cost, 0, {
+          min: 0,
+          field: "El costo de envío",
+        })
+      : Number(current.shipping_cost ?? 0);
+  const nextShippingActual =
+    patch.shipping_cost_actual !== undefined
+      ? toFiniteNumber(patch.shipping_cost_actual, 0, {
+          min: 0,
+          field: "El costo real del envío",
+        })
+      : Number(current.shipping_cost_actual ?? 0);
+  const nextDiscountAmount =
+    patch.discount_amount !== undefined
+      ? toFiniteNumber(patch.discount_amount, 0, {
+          min: 0,
+          field: "El descuento",
+        })
+      : Number(current.discount_amount ?? 0);
+
+  const financials = calculateOrderFinancials({
+    totalAmount: nextTotalAmount,
+    paymentMethod: nextPaymentMethod,
+    orderDate: nextOrderDate,
+    status: nextStatus,
+  });
+
+  const isNonRevenue = isNonRevenueOrderStatus(nextStatus);
+  let payoutDate = financials.payout_date;
+  if (
+    !isNonRevenue &&
+    financials.payout_status === "Recibido" &&
+    current.payout_status === "Recibido" &&
+    current.payout_date
+  ) {
+    try {
+      payoutDate = toIsoDateOrNull(current.payout_date);
+    } catch {
+      payoutDate = financials.payout_date;
+    }
+  }
+
+  const orderPatch = pickAllowedOrderColumns({
+    order_date: nextOrderDate,
+    channel: patch.channel ?? current.channel,
+    payment_method: nextPaymentMethod,
+    shipping_company:
+      patch.shipping_company !== undefined
+        ? toNullableText(patch.shipping_company)
+        : current.shipping_company,
+    tracking_number:
+      patch.tracking_number !== undefined
+        ? toNullableText(patch.tracking_number)
+        : current.tracking_number,
+    shipping_cost: nextShippingCost,
+    shipping_cost_actual: nextShippingActual,
+    discount_amount: nextDiscountAmount,
+    total_amount: nextTotalAmount,
+    notes:
+      patch.notes !== undefined ? toNullableText(patch.notes) : current.notes,
+    gateway_fee: financials.gateway_fee,
+    net_amount: financials.net_amount,
+    payout_status: financials.payout_status,
+    expected_payout_date: isNonRevenue ? null : financials.expected_payout_date,
+    payout_date: isNonRevenue ? null : payoutDate,
+  });
+
+  const { data } = await requestSupabase(
+    () =>
+      supabaseRest.post(
+        "/rpc/update_order_atomic",
+        {
+          p_order_id: orderId,
+          p_order: orderPatch,
+          p_items: normalizedItems,
+        },
+        {
+          headers: {
+            Prefer: "return=representation",
+          },
+        },
+      ),
+    "No se pudo actualizar el pedido con sus productos.",
+  );
+
+  const updatedOrder = Array.isArray(data) ? data[0] : data;
+  if (!updatedOrder?.id) {
+    throw new Error(
+      "Supabase no confirmó la actualización atómica del pedido. Verifica permisos RLS y que no se haya conciliado en caja.",
+    );
+  }
+
+  return updatedOrder;
+}
+
 export async function updateOrderStatus(id, status, currentOrder = null) {
   const orderId = toRequiredUuid(id, "El pedido");
   let orderForUpdate = currentOrder;

@@ -9,15 +9,21 @@ import {
   deleteOrder,
   getOrderItems,
   getOrders,
+  updateOrder,
   updateOrderPaymentMethod,
   updateOrderStatus,
+  updateOrderWithItems,
 } from "../../../services/ordersService";
 import { getCustomersForOrders } from "../../../services/customersService";
 import { getProducts } from "../../../services/inventoryService";
 import { settleOrdersPayout } from "../../../services/cashInflowsService";
 import { toFiniteNumber } from "../../../services/dataValidation";
 import { askGlowAssistant } from "../../../services/assistantService";
-import { EMPTY_LABEL, formatProductLabel, getOrderIdFromHash } from "../orderUtils";
+import {
+  EMPTY_LABEL,
+  formatProductLabel,
+  getOrderIdFromHash,
+} from "../orderUtils";
 
 const DEFAULT_ORDERS_PAGE_SIZE = 20;
 
@@ -31,7 +37,9 @@ export default function useOrdersPageController(preselectedCustomer) {
   const [statusNotice, setStatusNotice] = useState("");
   const [detailOrderId, setDetailOrderId] = useState(getOrderIdFromHash);
   const [detailItems, setDetailItems] = useState([]);
-  const [detailLoading, setDetailLoading] = useState(() => Boolean(getOrderIdFromHash()));
+  const [detailLoading, setDetailLoading] = useState(() =>
+    Boolean(getOrderIdFromHash()),
+  );
   const [detailError, setDetailError] = useState("");
   const [assistantReply, setAssistantReply] = useState("");
   const [assistantError, setAssistantError] = useState("");
@@ -46,7 +54,9 @@ export default function useOrdersPageController(preselectedCustomer) {
   const [channelFilter, setChannelFilterState] = useState("ALL");
   const [cityFilter, setCityFilterState] = useState("ALL");
   const [ordersPage, setOrdersPage] = useState(1);
-  const [ordersPageSize, setOrdersPageSize] = useState(DEFAULT_ORDERS_PAGE_SIZE);
+  const [ordersPageSize, setOrdersPageSize] = useState(
+    DEFAULT_ORDERS_PAGE_SIZE,
+  );
 
   const setSearch = useCallback((value) => {
     setSearchState(value);
@@ -88,7 +98,9 @@ export default function useOrdersPageController(preselectedCustomer) {
   const [isSettleOpen, setIsSettleOpen] = useState(false);
   const [settleGateway, setSettleGateway] = useState("ALL");
   const [selectedOrderIdsToSettle, setSelectedOrderIdsToSettle] = useState([]);
-  const [settleDate, setSettleDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [settleDate, setSettleDate] = useState(() =>
+    new Date().toISOString().slice(0, 10),
+  );
   const [settleAmountOverride, setSettleAmountOverride] = useState("");
   const [settleReason, setSettleReason] = useState("");
   const [settling, setSettling] = useState(false);
@@ -112,7 +124,9 @@ export default function useOrdersPageController(preselectedCustomer) {
       setHasLoaded(true);
     } catch (err) {
       setError(
-        err?.response?.data?.message || err?.message || "No se pudieron cargar los pedidos.",
+        err?.response?.data?.message ||
+          err?.message ||
+          "No se pudieron cargar los pedidos.",
       );
     } finally {
       setLoading(false);
@@ -122,7 +136,11 @@ export default function useOrdersPageController(preselectedCustomer) {
   useEffect(() => {
     let cancelled = false;
 
-    Promise.all([getOrders(), getCustomersForOrders(), getProducts({ activeOnly: true })])
+    Promise.all([
+      getOrders(),
+      getCustomersForOrders(),
+      getProducts({ activeOnly: true }),
+    ])
       .then(([ordersData, customersData, productsData]) => {
         if (cancelled) return;
         setOrders(Array.isArray(ordersData) ? ordersData : []);
@@ -134,7 +152,9 @@ export default function useOrdersPageController(preselectedCustomer) {
       .catch((err) => {
         if (cancelled) return;
         setError(
-          err?.response?.data?.message || err?.message || "No se pudieron cargar los pedidos.",
+          err?.response?.data?.message ||
+            err?.message ||
+            "No se pudieron cargar los pedidos.",
         );
       })
       .finally(() => {
@@ -202,7 +222,10 @@ export default function useOrdersPageController(preselectedCustomer) {
         new Set(
           orders
             .map((order) => String(order.customers?.city || "").trim())
-            .filter((city) => city && city.toLowerCase() !== EMPTY_LABEL.toLowerCase()),
+            .filter(
+              (city) =>
+                city && city.toLowerCase() !== EMPTY_LABEL.toLowerCase(),
+            ),
         ),
       ).sort((a, b) => a.localeCompare(b, "es")),
     [orders],
@@ -211,16 +234,28 @@ export default function useOrdersPageController(preselectedCustomer) {
   const filteredOrders = useMemo(() => {
     const q = search.trim().toLowerCase();
     return orders.filter((order) => {
-      if (statusFilter !== "ALL" && String(order.status || "") !== statusFilter) {
+      if (
+        statusFilter !== "ALL" &&
+        String(order.status || "") !== statusFilter
+      ) {
         return false;
       }
-      if (payoutFilter !== "ALL" && String(order.payout_status || "") !== payoutFilter) {
+      if (
+        payoutFilter !== "ALL" &&
+        String(order.payout_status || "") !== payoutFilter
+      ) {
         return false;
       }
-      if (paymentFilter !== "ALL" && String(order.payment_method || "") !== paymentFilter) {
+      if (
+        paymentFilter !== "ALL" &&
+        String(order.payment_method || "") !== paymentFilter
+      ) {
         return false;
       }
-      if (channelFilter !== "ALL" && String(order.channel || "") !== channelFilter) {
+      if (
+        channelFilter !== "ALL" &&
+        String(order.channel || "") !== channelFilter
+      ) {
         return false;
       }
       if (
@@ -279,7 +314,10 @@ export default function useOrdersPageController(preselectedCustomer) {
     setOrdersPage(1);
   }, []);
 
-  const totalOrderPages = Math.max(1, Math.ceil(filteredOrders.length / ordersPageSize));
+  const totalOrderPages = Math.max(
+    1,
+    Math.ceil(filteredOrders.length / ordersPageSize),
+  );
   const safeOrdersPage = Math.min(ordersPage, totalOrderPages);
 
   const paginatedOrders = useMemo(() => {
@@ -370,7 +408,9 @@ export default function useOrdersPageController(preselectedCustomer) {
       })
       .catch((err) => {
         if (!cancelled) {
-          setDetailError(err?.message || "No se pudieron cargar los productos del pedido.");
+          setDetailError(
+            err?.message || "No se pudieron cargar los productos del pedido.",
+          );
           setDetailLoading(false);
         }
       });
@@ -394,10 +434,50 @@ export default function useOrdersPageController(preselectedCustomer) {
   const handleUpdatePaymentMethod = async (orderId, paymentMethod, options) => {
     setError("");
     try {
-      const updatedOrder = await updateOrderPaymentMethod(orderId, paymentMethod, options);
-      setOrders((prev) =>
-        prev.map((order) => (order.id === orderId ? { ...order, ...updatedOrder } : order)),
+      const updatedOrder = await updateOrderPaymentMethod(
+        orderId,
+        paymentMethod,
+        options,
       );
+      setOrders((prev) =>
+        prev.map((order) =>
+          order.id === orderId ? { ...order, ...updatedOrder } : order,
+        ),
+      );
+      return updatedOrder;
+    } catch (err) {
+      await loadData();
+      throw err;
+    }
+  };
+
+  const handleUpdateOrder = async (orderId, payload) => {
+    setError("");
+    setStatusNotice("");
+    try {
+      const currentOrder = orders.find((o) => o.id === orderId);
+      const hasItems =
+        Array.isArray(payload?.items) && payload.items.length > 0;
+
+      const updatedOrder = hasItems
+        ? await updateOrderWithItems(orderId, payload, payload.items)
+        : await updateOrder(orderId, payload);
+
+      await loadData();
+      if (detailOrderId === orderId) {
+        setDetailItems(await getOrderItems(orderId));
+      }
+
+      setStatusNotice(
+        hasItems
+          ? "Pedido, líneas y stock actualizados."
+          : currentOrder?.payment_method &&
+              payload?.payment_method &&
+              payload.payment_method !== currentOrder.payment_method
+            ? "Pedido y recaudo actualizados."
+            : "Cambios del pedido guardados.",
+      );
+
       return updatedOrder;
     } catch (err) {
       await loadData();
@@ -414,7 +494,10 @@ export default function useOrdersPageController(preselectedCustomer) {
       return;
     }
 
-    const isBecomingNonRevenue = shouldRestockOrder(prevOrder?.status, nextStatus);
+    const isBecomingNonRevenue = shouldRestockOrder(
+      prevOrder?.status,
+      nextStatus,
+    );
     const shouldShowRefundNotice =
       nextStatus === "Devolución" &&
       isBecomingNonRevenue &&
@@ -426,10 +509,16 @@ export default function useOrdersPageController(preselectedCustomer) {
 
     let statusSaved = false;
     try {
-      const updatedOrder = await updateOrderStatus(orderId, nextStatus, prevOrder);
+      const updatedOrder = await updateOrderStatus(
+        orderId,
+        nextStatus,
+        prevOrder,
+      );
       statusSaved = true;
       setAssistantReply("");
-      setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, ...updatedOrder } : o)));
+      setOrders((prev) =>
+        prev.map((o) => (o.id === orderId ? { ...o, ...updatedOrder } : o)),
+      );
       setPendingStatusChange(null);
 
       await loadData();
@@ -442,7 +531,10 @@ export default function useOrdersPageController(preselectedCustomer) {
         );
       }
     } catch (err) {
-      const detail = err?.response?.data?.message || err?.message || "Ocurrió un error inesperado.";
+      const detail =
+        err?.response?.data?.message ||
+        err?.message ||
+        "Ocurrió un error inesperado.";
       await loadData();
       setError(
         statusSaved
@@ -461,6 +553,11 @@ export default function useOrdersPageController(preselectedCustomer) {
     setDetailLoading(true);
     setDetailError("");
     window.location.hash = `orders/${encodeURIComponent(orderId)}`;
+  };
+
+  const openEditOrder = (order) => {
+    if (!order?.id) return;
+    openOrderDetail(order.id);
   };
 
   const closeOrderDetail = () => {
@@ -488,7 +585,9 @@ export default function useOrdersPageController(preselectedCustomer) {
       gateway_fee: selectedOrder.gateway_fee,
       net_amount: selectedOrder.net_amount,
       items: detailItems.map((item) => {
-        const product = Array.isArray(item.products) ? item.products[0] : item.products;
+        const product = Array.isArray(item.products)
+          ? item.products[0]
+          : item.products;
         return {
           product: formatProductLabel(product),
           sku: product?.sku,
@@ -516,7 +615,9 @@ export default function useOrdersPageController(preselectedCustomer) {
       setAssistantReply(reply);
     } catch (err) {
       setAssistantError(
-        err?.response?.data?.error || err?.message || "No se pudo consultar al Asistente Glow.",
+        err?.response?.data?.error ||
+          err?.message ||
+          "No se pudo consultar al Asistente Glow.",
       );
     } finally {
       setAskingAssistant(false);
@@ -530,13 +631,15 @@ export default function useOrdersPageController(preselectedCustomer) {
     try {
       await deleteOrder(orderToDelete.id);
       setOrders((prev) => prev.filter((o) => o.id !== orderToDelete.id));
-      setSelectedOrderIdsToSettle((prev) => prev.filter((id) => id !== orderToDelete.id));
+      setSelectedOrderIdsToSettle((prev) =>
+        prev.filter((id) => id !== orderToDelete.id),
+      );
       setOrderToDelete(null);
     } catch (err) {
       setError(
         err?.response?.data?.message ||
-        err?.message ||
-        "No se pudo marcar el pedido como eliminado.",
+          err?.message ||
+          "No se pudo marcar el pedido como eliminado.",
       );
     } finally {
       setDeletingOrder(false);
@@ -572,7 +675,10 @@ export default function useOrdersPageController(preselectedCustomer) {
   }, [orders, settleGateway]);
 
   const selectedSettleOrders = useMemo(
-    () => pendingOrdersForGateway.filter((o) => selectedOrderIdsToSettle.includes(o.id)),
+    () =>
+      pendingOrdersForGateway.filter((o) =>
+        selectedOrderIdsToSettle.includes(o.id),
+      ),
     [pendingOrdersForGateway, selectedOrderIdsToSettle],
   );
 
@@ -587,10 +693,10 @@ export default function useOrdersPageController(preselectedCustomer) {
               min: 0,
               field: "El total del pedido",
             }) -
-            toFiniteNumber(o.gateway_fee, 0, {
-              min: 0,
-              field: "La comisión de pasarela",
-            }),
+              toFiniteNumber(o.gateway_fee, 0, {
+                min: 0,
+                field: "La comisión de pasarela",
+              }),
             { min: 0, field: "El valor neto del pedido" },
           ),
         0,
@@ -610,7 +716,9 @@ export default function useOrdersPageController(preselectedCustomer) {
 
   const toggleOrderToSettle = (orderId) => {
     setSelectedOrderIdsToSettle((prev) =>
-      prev.includes(orderId) ? prev.filter((id) => id !== orderId) : [...prev, orderId],
+      prev.includes(orderId)
+        ? prev.filter((id) => id !== orderId)
+        : [...prev, orderId],
     );
   };
 
@@ -619,12 +727,15 @@ export default function useOrdersPageController(preselectedCustomer) {
     setSettleError("");
 
     if (selectedOrderIdsToSettle.length === 0) {
-      setSettleError("Selecciona al menos un pedido por cobrar para conciliar.");
+      setSettleError(
+        "Selecciona al menos un pedido por cobrar para conciliar.",
+      );
       return;
     }
 
     const finalAmount =
-      settleAmountOverride !== "" && Number.isFinite(Number(settleAmountOverride))
+      settleAmountOverride !== "" &&
+      Number.isFinite(Number(settleAmountOverride))
         ? Number(settleAmountOverride)
         : suggestedSettleTotal;
 
@@ -647,7 +758,9 @@ export default function useOrdersPageController(preselectedCustomer) {
       await loadData();
     } catch (err) {
       setSettleError(
-        err?.response?.data?.message || err?.message || "No se pudo registrar el abono.",
+        err?.response?.data?.message ||
+          err?.message ||
+          "No se pudo registrar el abono.",
       );
     } finally {
       setSettling(false);
@@ -758,8 +871,10 @@ export default function useOrdersPageController(preselectedCustomer) {
     selectedOrder,
     handleStatusChange,
     handleUpdatePaymentMethod,
+    handleUpdateOrder,
     handleConfirmStatusChange,
     openOrderDetail,
+    openEditOrder,
     closeOrderDetail,
     handleAskAssistant,
     handleConfirmDeleteOrder,
