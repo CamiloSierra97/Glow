@@ -5,20 +5,30 @@ import {
   Pencil,
   Plus,
   Save,
+  Search,
   Sparkles,
   Trash2,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import GlowLoader, { GlowSpinner } from "../../../components/ui/GlowLoader";
 import { isNonRevenueOrderStatus } from "../../../lib/paymentRules";
 import {
   CHANNELS,
   ORDER_STATUSES,
   PAYMENT_METHODS,
+  filterOrderProducts,
   formatCOP,
   formatProductLabel,
 } from "../orderUtils";
+
+function getBrandName(product) {
+  return (
+    String(
+      product?.brands?.name || product?.brand_name || "Sin marca",
+    ).trim() || "Sin marca"
+  );
+}
 
 export function OrderStatusConfirmationModal({
   change,
@@ -146,6 +156,10 @@ export function OrderDetailView({
   const [orderEditor, setOrderEditor] = useState(null);
   const [selectedNewProductId, setSelectedNewProductId] = useState("");
   const [newProductQty, setNewProductQty] = useState("1");
+  const [productSearch, setProductSearch] = useState("");
+  const [selectedBrandFilter, setSelectedBrandFilter] = useState("TODAS");
+  const [productOptionsOpen, setProductOptionsOpen] = useState(false);
+  const [activeProductIndex, setActiveProductIndex] = useState(-1);
 
   const orderId = order?.id ?? null;
 
@@ -188,6 +202,32 @@ export function OrderDetailView({
       orderId,
     }));
   };
+
+  const brandOptions = useMemo(() => {
+    const counts = new Map();
+    for (const product of catalogProducts) {
+      const brand = getBrandName(product);
+      counts.set(brand, (counts.get(brand) || 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .sort((a, b) => a[0].localeCompare(b[0], "es"))
+      .map(([name, count]) => ({ name, count }));
+  }, [catalogProducts]);
+
+  const matchingProducts = useMemo(() => {
+    const byBrand =
+      selectedBrandFilter === "TODAS"
+        ? catalogProducts
+        : catalogProducts.filter(
+            (p) => getBrandName(p) === selectedBrandFilter,
+          );
+    return filterOrderProducts(byBrand, productSearch).slice(0, 20);
+  }, [catalogProducts, selectedBrandFilter, productSearch]);
+
+  const selectedNewProduct = useMemo(
+    () => catalogProducts.find((p) => p.id === selectedNewProductId) ?? null,
+    [catalogProducts, selectedNewProductId],
+  );
 
   const customer = order?.customers;
   const lines = items.map((item) => {
@@ -328,6 +368,10 @@ export function OrderDetailView({
     });
     setSelectedNewProductId("");
     setNewProductQty("1");
+    setProductSearch("");
+    setSelectedBrandFilter("TODAS");
+    setProductOptionsOpen(false);
+    setActiveProductIndex(-1);
     updateOrderEditor({
       isEditing: true,
       error: "",
@@ -340,6 +384,10 @@ export function OrderDetailView({
   const cancelOrderEdit = () => {
     setSelectedNewProductId("");
     setNewProductQty("1");
+    setProductSearch("");
+    setSelectedBrandFilter("TODAS");
+    setProductOptionsOpen(false);
+    setActiveProductIndex(-1);
     updateOrderEditor({
       isEditing: false,
       error: "",
@@ -391,8 +439,43 @@ export function OrderDetailView({
     updateOrderEditor({ draftItems: nextItems, draft: nextDraft, error: "" });
   };
 
+  const chooseNewProduct = (product) => {
+    setSelectedNewProductId(product.id);
+    setProductOptionsOpen(false);
+    setActiveProductIndex(-1);
+  };
+
+  const handleProductSearchKeyDown = (event) => {
+    if (event.key === "Escape") {
+      setProductOptionsOpen(false);
+      return;
+    }
+    if (event.key === "ArrowDown" && matchingProducts.length > 0) {
+      event.preventDefault();
+      setProductOptionsOpen(true);
+      setActiveProductIndex((index) =>
+        Math.min(index + 1, matchingProducts.length - 1),
+      );
+    } else if (event.key === "ArrowUp" && matchingProducts.length > 0) {
+      event.preventDefault();
+      setProductOptionsOpen(true);
+      setActiveProductIndex((index) =>
+        index < 0 ? matchingProducts.length - 1 : Math.max(index - 1, 0),
+      );
+    } else if (
+      event.key === "Enter" &&
+      productOptionsOpen &&
+      matchingProducts.length > 0
+    ) {
+      event.preventDefault();
+      chooseNewProduct(
+        matchingProducts[activeProductIndex] || matchingProducts[0],
+      );
+    }
+  };
+
   const handleAddDraftItem = () => {
-    const product = catalogProducts.find((p) => p.id === selectedNewProductId);
+    const product = selectedNewProduct;
     if (!product) {
       updateOrderEditor({ error: "Selecciona un producto del catálogo." });
       return;
@@ -1052,43 +1135,217 @@ export function OrderDetailView({
             </div>
 
             <div className="overflow-hidden rounded-2xl border border-[#e2c6bc] bg-white">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e2c6bc]/70 px-5 py-4">
-                <h2 className="text-sm font-bold">Productos solicitados</h2>
+              <div className="space-y-3 border-b border-[#e2c6bc]/70 px-5 py-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-sm font-bold">Productos solicitados</h2>
+                  {orderEditorState.isEditing &&
+                    (selectedBrandFilter !== "TODAS" ||
+                      productSearch.trim()) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedBrandFilter("TODAS");
+                          setProductSearch("");
+                        }}
+                        className="cursor-pointer text-xs font-semibold text-[#733a22] underline"
+                      >
+                        Limpiar filtros
+                      </button>
+                    )}
+                </div>
+
                 {orderEditorState.isEditing && catalogProducts.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <select
-                      aria-label="Agregar producto"
-                      value={selectedNewProductId}
-                      onChange={(e) => setSelectedNewProductId(e.target.value)}
-                      disabled={orderEditorState.saving}
-                      className="rounded-lg border border-[#e2c6bc] bg-white px-2.5 py-1.5 text-xs"
-                    >
-                      <option value="">Seleccionar producto...</option>
-                      {catalogProducts.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {formatProductLabel(p)} (
-                          {formatCOP(p.unit_price ?? 0)})
-                        </option>
+                  <div className="space-y-2.5 rounded-xl border border-[#e2c6bc] bg-[#f2f2f2]/45 p-3">
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedBrandFilter("TODAS");
+                          setProductOptionsOpen(true);
+                        }}
+                        className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                          selectedBrandFilter === "TODAS"
+                            ? "bg-[#733a22] text-white"
+                            : "border border-[#e2c6bc] bg-white text-[#733a22] hover:bg-[#e2c6bc]/25"
+                        }`}
+                      >
+                        Todas ({catalogProducts.length})
+                      </button>
+                      {brandOptions.map((b) => (
+                        <button
+                          key={b.name}
+                          type="button"
+                          onClick={() => {
+                            setSelectedBrandFilter(b.name);
+                            setProductOptionsOpen(true);
+                          }}
+                          className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                            selectedBrandFilter === b.name
+                              ? "bg-[#733a22] text-white"
+                              : "border border-[#e2c6bc] bg-white text-[#733a22] hover:bg-[#e2c6bc]/25"
+                          }`}
+                        >
+                          {b.name} ({b.count})
+                        </button>
                       ))}
-                    </select>
-                    <input
-                      type="number"
-                      min="1"
-                      aria-label="Cantidad a agregar"
-                      value={newProductQty}
-                      onChange={(e) => setNewProductQty(e.target.value)}
-                      disabled={orderEditorState.saving}
-                      className="w-20 rounded-lg border border-[#e2c6bc] bg-white px-2.5 py-1.5 text-xs"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleAddDraftItem}
-                      disabled={orderEditorState.saving}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[#733a22] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#a86d43] disabled:opacity-50"
+                    </div>
+
+                    <div
+                      className="relative"
+                      onBlur={(event) => {
+                        if (
+                          !event.currentTarget.contains(event.relatedTarget)
+                        ) {
+                          setProductOptionsOpen(false);
+                        }
+                      }}
                     >
-                      <Plus className="h-3.5 w-3.5" />
-                      Agregar
-                    </button>
+                      <Search
+                        aria-hidden="true"
+                        className="absolute left-3 top-2.5 z-10 h-3.5 w-3.5 text-[#733a22]/70"
+                      />
+                      <input
+                        type="search"
+                        role="combobox"
+                        aria-label="Buscar producto, tono o SKU"
+                        aria-autocomplete="list"
+                        aria-expanded={productOptionsOpen}
+                        aria-controls={
+                          productOptionsOpen
+                            ? "detail-product-options"
+                            : undefined
+                        }
+                        value={productSearch}
+                        onFocus={() => setProductOptionsOpen(true)}
+                        onChange={(e) => {
+                          setProductSearch(e.target.value);
+                          setActiveProductIndex(-1);
+                          setProductOptionsOpen(true);
+                        }}
+                        onKeyDown={handleProductSearchKeyDown}
+                        disabled={orderEditorState.saving}
+                        placeholder="Filtrar producto, tono/variante o SKU..."
+                        className="h-9 w-full rounded-xl border border-[#e2c6bc] bg-white pl-8 pr-7 text-xs outline-none transition focus:border-[#a86d43] focus:ring-2 focus:ring-[#e2c6bc]/50"
+                      />
+                      {productSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setProductSearch("")}
+                          aria-label="Limpiar búsqueda"
+                          className="absolute right-2 top-2 cursor-pointer text-[#733a22]/70 hover:text-[#222222]"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      )}
+
+                      {productOptionsOpen && (
+                        <div
+                          id="detail-product-options"
+                          role="listbox"
+                          className="absolute left-0 right-0 top-full z-30 mt-1 max-h-72 overflow-y-auto rounded-xl border border-[#e2c6bc] bg-white p-1 shadow-lg"
+                        >
+                          {matchingProducts.length > 0 ? (
+                            matchingProducts.map((product, index) => {
+                              const stock = Number(product.stock_qty ?? 0);
+                              return (
+                                <button
+                                  key={product.id}
+                                  type="button"
+                                  role="option"
+                                  aria-selected={
+                                    product.id === selectedNewProductId
+                                  }
+                                  onMouseDown={(e) => e.preventDefault()}
+                                  onMouseEnter={() =>
+                                    setActiveProductIndex(index)
+                                  }
+                                  onClick={() => chooseNewProduct(product)}
+                                  className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-xs transition ${
+                                    product.id === selectedNewProductId
+                                      ? "bg-[#e2c6bc]/45 text-[#222222]"
+                                      : activeProductIndex === index
+                                        ? "bg-[#e2c6bc]/35 text-[#222222]"
+                                        : "text-[#222222] hover:bg-[#e2c6bc]/25"
+                                  }`}
+                                >
+                                  <span className="min-w-0">
+                                    <span className="block font-semibold">
+                                      {product.name || "Producto"}
+                                    </span>
+                                    <span className="block text-[11px] font-medium text-[#a86d43]">
+                                      {getBrandName(product)}
+                                    </span>
+                                    <span className="block text-[11px] text-[#733a22]/75">
+                                      {product.variant_name
+                                        ? `Tono / variante: ${product.variant_name}`
+                                        : "Sin tono o variante"}{" "}
+                                      · SKU: {product.sku || "—"}
+                                    </span>
+                                    <span
+                                      className={`mt-0.5 inline-block rounded-full px-1.5 py-0.5 text-[11px] font-semibold ${
+                                        stock > 0
+                                          ? "bg-emerald-50 text-emerald-800"
+                                          : "bg-rose-50 text-rose-700"
+                                      }`}
+                                    >
+                                      Stock: {stock}
+                                    </span>
+                                  </span>
+                                  <span className="shrink-0 font-semibold text-[#733a22]">
+                                    {formatCOP(product.unit_price)}
+                                  </span>
+                                </button>
+                              );
+                            })
+                          ) : (
+                            <p className="px-3 py-4 text-center text-xs text-[#733a22]/80">
+                              No hay productos que coincidan con el filtro.
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                      <div className="min-w-0 flex-1 rounded-xl border border-[#e2c6bc] bg-white px-3 py-2 text-xs">
+                        {selectedNewProduct ? (
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-semibold text-[#222222]">
+                              {formatProductLabel(selectedNewProduct)}
+                            </span>
+                            <span className="font-semibold text-[#733a22]">
+                              {formatCOP(selectedNewProduct.unit_price)} ·
+                              Stock: {Number(selectedNewProduct.stock_qty ?? 0)}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-[#733a22]/70">
+                            Elige un producto o variante del filtro para
+                            agregarlo.
+                          </span>
+                        )}
+                      </div>
+                      <input
+                        type="number"
+                        min="1"
+                        aria-label="Cantidad a agregar"
+                        value={newProductQty}
+                        onChange={(e) => setNewProductQty(e.target.value)}
+                        disabled={orderEditorState.saving}
+                        className="h-9 w-20 rounded-xl border border-[#e2c6bc] bg-white px-2.5 text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddDraftItem}
+                        disabled={
+                          orderEditorState.saving || !selectedNewProductId
+                        }
+                        className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-xl bg-[#733a22] px-3.5 text-xs font-semibold text-white transition hover:bg-[#a86d43] disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        Agregar
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
@@ -1359,3 +1616,4 @@ function MoneyField({ label, value, strong = false }) {
     </div>
   );
 }
+s

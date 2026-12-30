@@ -9,8 +9,10 @@ import {
   deleteOrder,
   getOrderItems,
   getOrders,
+  updateOrder,
   updateOrderPaymentMethod,
   updateOrderStatus,
+  updateOrderWithItems,
 } from "../../../services/ordersService";
 import { getCustomersForOrders } from "../../../services/customersService";
 import { getProducts } from "../../../services/inventoryService";
@@ -451,44 +453,30 @@ export default function useOrdersPageController(preselectedCustomer) {
 
   const handleUpdateOrder = async (orderId, payload) => {
     setError("");
+    setStatusNotice("");
     try {
       const currentOrder = orders.find((o) => o.id === orderId);
-      const nextPaymentMethod = payload?.payment_method;
-      let updatedOrder = currentOrder
-        ? { ...currentOrder, ...payload }
-        : { id: orderId, ...payload };
+      const hasItems =
+        Array.isArray(payload?.items) && payload.items.length > 0;
 
-      if (
-        currentOrder &&
-        nextPaymentMethod &&
-        nextPaymentMethod !== currentOrder.payment_method
-      ) {
-        updatedOrder = await updateOrderPaymentMethod(
-          orderId,
-          nextPaymentMethod,
-          {
-            confirmReceivedChange: currentOrder.payout_status === "Recibido",
-          },
-        );
-      }
+      const updatedOrder = hasItems
+        ? await updateOrderWithItems(orderId, payload, payload.items)
+        : await updateOrder(orderId, payload);
 
-      setOrders((prev) =>
-        prev.map((order) =>
-          order.id === orderId
-            ? { ...order, ...updatedOrder, ...payload }
-            : order,
-        ),
-      );
-
+      await loadData();
       if (detailOrderId === orderId) {
         setDetailItems(await getOrderItems(orderId));
       }
 
-      if (Array.isArray(payload?.items)) {
-        setStatusNotice(
-          "Cambios de cabecera guardados. Para persistir cambios de líneas y stock en base de datos, conecta un RPC/endpoint atómico en ordersService.",
-        );
-      }
+      setStatusNotice(
+        hasItems
+          ? "Pedido, líneas y stock actualizados."
+          : currentOrder?.payment_method &&
+              payload?.payment_method &&
+              payload.payment_method !== currentOrder.payment_method
+            ? "Pedido y recaudo actualizados."
+            : "Cambios del pedido guardados.",
+      );
 
       return updatedOrder;
     } catch (err) {
