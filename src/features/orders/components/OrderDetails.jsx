@@ -147,8 +147,10 @@ export function OrderDetailView({
   const [selectedNewProductId, setSelectedNewProductId] = useState("");
   const [newProductQty, setNewProductQty] = useState("1");
 
+  const orderId = order?.id ?? null;
+
   const initialPaymentEditor = {
-    orderId: order?.id,
+    orderId,
     draftPaymentMethod: order?.payment_method || "",
     isEditing: false,
     saving: false,
@@ -157,10 +159,10 @@ export function OrderDetailView({
     notice: "",
   };
   const paymentEditorState =
-    paymentEditor?.orderId === order?.id ? paymentEditor : initialPaymentEditor;
+    paymentEditor?.orderId === orderId ? paymentEditor : initialPaymentEditor;
 
   const initialOrderEditor = {
-    orderId: order?.id,
+    orderId,
     isEditing: false,
     saving: false,
     error: "",
@@ -169,21 +171,21 @@ export function OrderDetailView({
     draftItems: buildItemsDraft(items),
   };
   const orderEditorState =
-    orderEditor?.orderId === order?.id ? orderEditor : initialOrderEditor;
+    orderEditor?.orderId === orderId ? orderEditor : initialOrderEditor;
 
   const updatePaymentEditor = (updates) => {
     setPaymentEditor((previous) => ({
-      ...(previous?.orderId === order?.id ? previous : initialPaymentEditor),
+      ...(previous?.orderId === orderId ? previous : initialPaymentEditor),
       ...updates,
-      orderId: order?.id,
+      orderId,
     }));
   };
 
   const updateOrderEditor = (updates) => {
     setOrderEditor((previous) => ({
-      ...(previous?.orderId === order?.id ? previous : initialOrderEditor),
+      ...(previous?.orderId === orderId ? previous : initialOrderEditor),
       ...updates,
-      orderId: order?.id,
+      orderId,
     }));
   };
 
@@ -259,6 +261,7 @@ export function OrderDetailView({
   const isConciliated = Boolean(order?.cash_inflow_id);
 
   const beginPaymentMethodEdit = () => {
+    if (!order) return;
     updateOrderEditor({ isEditing: false, error: "" });
     updatePaymentEditor({
       draftPaymentMethod: order.payment_method || "",
@@ -271,7 +274,7 @@ export function OrderDetailView({
 
   const cancelPaymentMethodEdit = () => {
     updatePaymentEditor({
-      draftPaymentMethod: order.payment_method || "",
+      draftPaymentMethod: order?.payment_method || "",
       isEditing: false,
       confirmingReceivedChange: false,
       error: "",
@@ -279,6 +282,7 @@ export function OrderDetailView({
   };
 
   const savePaymentMethod = async () => {
+    if (!order) return;
     if (paymentEditorState.draftPaymentMethod === order.payment_method) {
       cancelPaymentMethodEdit();
       return;
@@ -316,6 +320,7 @@ export function OrderDetailView({
   };
 
   const beginOrderEdit = () => {
+    if (!order) return;
     updatePaymentEditor({
       isEditing: false,
       confirmingReceivedChange: false,
@@ -404,25 +409,23 @@ export function OrderDetailView({
       (row) => row.product_id === product.id,
     );
 
-    let nextItems;
-    if (existingIdx >= 0) {
-      nextItems = orderEditorState.draftItems.map((row, i) =>
-        i === existingIdx ? { ...row, quantity: row.quantity + qty } : row,
-      );
-    } else {
-      nextItems = [
-        ...orderEditorState.draftItems,
-        {
-          key: `new-${product.id}`,
-          id: null,
-          product_id: product.id,
-          quantity: qty,
-          unit_price: Number(product.unit_price ?? 0),
-          unit_cost: Number(product.unit_cost ?? 0),
-          product,
-        },
-      ];
-    }
+    const nextItems =
+      existingIdx >= 0
+        ? orderEditorState.draftItems.map((row, i) =>
+            i === existingIdx ? { ...row, quantity: row.quantity + qty } : row,
+          )
+        : [
+            ...orderEditorState.draftItems,
+            {
+              key: `new-${product.id}`,
+              id: null,
+              product_id: product.id,
+              quantity: qty,
+              unit_price: Number(product.unit_price ?? 0),
+              unit_cost: Number(product.unit_cost ?? 0),
+              product,
+            },
+          ];
 
     const nextDraft = {
       ...orderEditorState.draft,

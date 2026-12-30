@@ -131,6 +131,11 @@ export default function OrdersPageView({ page }) {
   if (detailOrderId) {
     return (
       <section className="space-y-5" data-component="order-detail-page">
+        {statusNotice && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+            {statusNotice}
+          </div>
+        )}
         <OrderDetailView
           order={selectedOrder}
           items={detailItems}
@@ -145,8 +150,6 @@ export default function OrdersPageView({ page }) {
           onStatusChange={handleStatusChange}
           onUpdatePaymentMethod={handleUpdatePaymentMethod}
           onUpdateOrder={handleUpdateOrder}
-          onEditOrder={handleEditOrderClick}
-          canEditOrder
           onAskAssistant={handleAskAssistant}
         />
         <OrderStatusConfirmationModal
