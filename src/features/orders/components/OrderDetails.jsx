@@ -1616,4 +1616,3 @@ function MoneyField({ label, value, strong = false }) {
     </div>
   );
 }
-s
